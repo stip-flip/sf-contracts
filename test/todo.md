@@ -1,0 +1,4 @@
+- test scenario where funding rate is negative, make sure the LP are loosing money
+- when a trader pnl is negative, make sure he is loosing money, and the LP are gaining money
+- when there is price variabtion, it seems like we are not back to the intitial funding rate
+- ~~when there is 2 subsequents LP minting, the FR seems off~~

@@ -1,0 +1,5 @@
+- handle the case where the pool lack LP funds, is not 100% collateralized
+- handle the case where a swap cannot be completed fully
+- have swap fees adjust depending on the trade age (the longer the trade the lower the swap fees)
+- have oracles support a path, ie ETH/USD => USD/JPY would give us a relation between ETH and JPY
+- always use the native token as the quote token, add the native token to the poolFactory as a public variable

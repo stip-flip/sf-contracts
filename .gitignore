@@ -1,0 +1,10 @@
+artifacts/
+crytic-export/
+node_modules/
+typechain/
+cache/
+out/
+test_/
+broadcast/
+lib/
+.env
