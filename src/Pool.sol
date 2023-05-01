@@ -469,11 +469,11 @@ contract Pool is PoolERC20, IPool {
         if (long) {
             liquidityToMove =
                 (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(p.price);
+                int(lastPrice);
         } else {
             liquidityToMove =
                 (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(p.price);
+                int(lastPrice);
         }
         if (liquidityToMove != 0) {
             lastPrice = p.price;

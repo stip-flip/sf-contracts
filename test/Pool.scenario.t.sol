@@ -133,7 +133,7 @@ contract PoolFactoryTest is Test {
         vm.stopPrank();
     }
 
-    function testMintThenBurnAndCollect() public {
+    function testMintThenBurnAndCollectOnly() public {
         vm.startPrank(vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
         long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
@@ -144,14 +144,15 @@ contract PoolFactoryTest is Test {
             (80_000 ether * 500) / 1e4,
             'pnl'
         );
-        uint balanceBeforeExit = long.balanceOf(vm.addr(2));
+        uint traderBalanceBeforeExit = long.balanceOf(vm.addr(2));
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
         vm.stopPrank();
         // swap fees should have accumulated again
         assertEq(
             uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
-            ((80_000 ether * 500) / 1e4) + ((balanceBeforeExit * 500) / 1e4),
+            ((80_000 ether * 500) / 1e4) +
+                ((traderBalanceBeforeExit * 500) / 1e4),
             'pnl2'
         );
 
@@ -166,12 +167,14 @@ contract PoolFactoryTest is Test {
             keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
         );
         uint enterAndExitFees = ((80_000 ether * 500) / 1e4) +
-            ((balanceBeforeExit * 500) / 1e4);
+            ((traderBalanceBeforeExit * 500) / 1e4);
         assertEq(liquidity, 0, 'liquidity');
         uint expectedTokensOwed = 500_000 ether +
             ((80_000 ether * 500) / 1e4) +
-            ((balanceBeforeExit * 500) / 1e4);
+            ((traderBalanceBeforeExit * 500) / 1e4);
         console.log('expectedTokensOwed', expectedTokensOwed);
+        assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
+        assertEq(getSlot0(long).tick, -1201, 'tick');
         assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         long.collect(vm.addr(1), -1200, 1200, uint128(expectedTokensOwed));
 
@@ -182,5 +185,71 @@ contract PoolFactoryTest is Test {
         );
     }
 
-    function testEnterWithLeverage() public {}
+    function testMintThenBurnAndCollectWithPriceChanges() public {
+        vm.startPrank(vm.addr(2));
+        console.log('balance', mockERC20.balanceOf(address(long)));
+        // set the price to 1 ether on the oracle
+        mockOracle.setPrice(1 ether);
+
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+        console.log('balance', mockERC20.balanceOf(address(long)));
+        console.log('shares', long.balanceOf(vm.addr(2)));
+        console.log('sv', long.sharesValue(long.balanceOf(vm.addr(2))));
+        // swap fees should have accumulated in the long pool
+        assertEq(
+            long.getPositionPnL(-1200, 1200, vm.addr(1)),
+            (80_000 ether * 500) / 1e4,
+            'position pnl'
+        );
+        uint traderBalanceBeforeExit = long.balanceOf(vm.addr(2));
+        uint traderSharesValueBeforeExit = long.sharesValue(
+            long.balanceOf(vm.addr(2))
+        );
+        // have a 10% decrease in price
+        mockOracle.setPrice(0.9 ether);
+
+        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+        console.log('balance', mockERC20.balanceOf(address(long)));
+        console.log('traderSharesValueBeforeExit', traderSharesValueBeforeExit);
+
+        vm.stopPrank();
+        // swap fees should have accumulated again
+        assertEq(
+            uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
+            ((80_000 ether * 500) / 1e4) +
+                ((((traderBalanceBeforeExit * (1e4 - 1000)) / 1e4) * 500) /
+                    1e4) + // swap fees
+                ((traderSharesValueBeforeExit * 1000) / 1e4), // 10% decrease in price
+            'position pnl2'
+        );
+
+        vm.startPrank(vm.addr(1));
+
+        uint balanceBeforeCollect = mockERC20.balanceOf(vm.addr(1));
+
+        // burn the position
+        long.burn(vm.addr(1), -1200, 1200, 500_000 ether);
+
+        (uint liquidity, , int128 tokensOwed) = long.positions(
+            keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
+        );
+        uint enterAndExitFees = ((80_000 ether * 500) / 1e4) +
+            ((traderBalanceBeforeExit * 500) / 1e4);
+        assertEq(liquidity, 0, 'liquidity');
+        uint expectedTokensOwed = 500_000 ether +
+            ((80_000 ether * 500) / 1e4) +
+            ((traderBalanceBeforeExit * 500) / 1e4);
+
+        assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
+        assertEq(getSlot0(long).tick, -1201, 'tick');
+        assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
+
+        long.collect(vm.addr(1), -1200, 1200, uint128(expectedTokensOwed));
+
+        assertEq(
+            mockERC20.balanceOf(vm.addr(1)),
+            balanceBeforeCollect + expectedTokensOwed,
+            'balance'
+        );
+    }
 }
