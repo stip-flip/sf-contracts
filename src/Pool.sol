@@ -297,11 +297,11 @@ contract Pool is PoolERC20, IPool {
         if (long) {
             liquidityToMove =
                 (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(p.price);
+                int(lastPrice);
         } else {
             liquidityToMove =
                 (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(p.price);
+                int(lastPrice);
         }
         bool zeroForOne = liquidityToMove < 0;
         SwapMath.SwapState memory state = SwapMath.SwapState({
@@ -326,9 +326,10 @@ contract Pool is PoolERC20, IPool {
             frLimit,
             true
         );
-        shares =
-            ((liquidityMoved - feeAmount) * traderLiquidities) /
-            ttlAfterRebalancing;
+        shares = ttlAfterRebalancing > 0
+            ? ((liquidityMoved - feeAmount) * traderLiquidities) /
+                ttlAfterRebalancing
+            : (liquidityMoved - feeAmount);
         frAfter = state.fr;
     }
 
@@ -426,7 +427,8 @@ contract Pool is PoolERC20, IPool {
                 trade.debt;
 
             traderPnl =
-                (int(trade.debt) * (int(pnlRatio) - PRECISION)) /
+                (int((trade.debt * shares) / sharesBalance) *
+                    (int(pnlRatio) - PRECISION)) /
                 PRECISION;
         } else {
             // if the trader has no debt, all the sharesValue are considered as profit
@@ -444,8 +446,10 @@ contract Pool is PoolERC20, IPool {
         );
 
         uint totalEarned = liquidityMoved - feeAmount;
-        uint earned = ((liquidityMoved * trade.collateral) / trade.debt) -
-            feeAmount;
+        // uint earned = traderPnl - feeAmount;
+        // if earned goes below 0, the position was actually under water, and should have been liquidated
+        uint earned = totalEarned -
+            (((trade.debt - trade.collateral) * shares) / sharesBalance);
         // effects
         // update the Trade debt and collateral
         if (totalEarned >= trade.debt) {
@@ -454,7 +458,8 @@ contract Pool is PoolERC20, IPool {
         } else {
             // @todo this is likely incorrect
             unchecked {
-                trade.collateral -= earned;
+                trade.collateral = ((trade.collateral * shares) /
+                    sharesBalance);
                 trade.debt -= totalEarned;
             }
         }

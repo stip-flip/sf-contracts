@@ -190,9 +190,11 @@ contract PoolFactoryTest is Test {
         console.log('balance', mockERC20.balanceOf(address(long)));
         // set the price to 1 ether on the oracle
         mockOracle.setPrice(1 ether);
+        console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
 
         long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
+        console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
         console.log('shares', long.balanceOf(vm.addr(2)));
         console.log('sv', long.sharesValue(long.balanceOf(vm.addr(2))));
         // swap fees should have accumulated in the long pool
@@ -205,21 +207,34 @@ contract PoolFactoryTest is Test {
         uint traderSharesValueBeforeExit = long.sharesValue(
             long.balanceOf(vm.addr(2))
         );
+        uint traderSharesValueBeforeExitWithPriceChange = (traderSharesValueBeforeExit *
+                (1e4 - 1000)) / 1e4;
+        console.log(
+            'traderSharesValueBeforeExitWithPriceChange',
+            traderSharesValueBeforeExitWithPriceChange
+        );
+        uint positionPnlAfterExit = (((80_000 ether * 500) / 1e4) +
+            ((traderSharesValueBeforeExitWithPriceChange * 500) / 1e4) + // swap fees
+            ((traderSharesValueBeforeExit * 1000) / 1e4));
         // have a 10% decrease in price
         mockOracle.setPrice(0.9 ether);
 
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
+        assertEq(
+            mockERC20.balanceOf(vm.addr(2)),
+            (1e6 * 1e18) - positionPnlAfterExit, // 10% decrease in price
+            'trader balance after exit'
+        );
+        console.log('positionPnlAfterExit', positionPnlAfterExit);
+        console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
         console.log('traderSharesValueBeforeExit', traderSharesValueBeforeExit);
 
         vm.stopPrank();
         // swap fees should have accumulated again
         assertEq(
             uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
-            ((80_000 ether * 500) / 1e4) +
-                ((((traderBalanceBeforeExit * (1e4 - 1000)) / 1e4) * 500) /
-                    1e4) + // swap fees
-                ((traderSharesValueBeforeExit * 1000) / 1e4), // 10% decrease in price
+            positionPnlAfterExit, // 10% decrease in price
             'position pnl2'
         );
 
@@ -236,14 +251,12 @@ contract PoolFactoryTest is Test {
         uint enterAndExitFees = ((80_000 ether * 500) / 1e4) +
             ((traderBalanceBeforeExit * 500) / 1e4);
         assertEq(liquidity, 0, 'liquidity');
-        uint expectedTokensOwed = 500_000 ether +
-            ((80_000 ether * 500) / 1e4) +
-            ((traderBalanceBeforeExit * 500) / 1e4);
+        uint expectedTokensOwed = 500_000 ether + positionPnlAfterExit; // 10% decrease in price;
 
         assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
         assertEq(getSlot0(long).tick, -1201, 'tick');
         assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
-
+        console.log(mockERC20.balanceOf(address(long)), expectedTokensOwed);
         long.collect(vm.addr(1), -1200, 1200, uint128(expectedTokensOwed));
 
         assertEq(

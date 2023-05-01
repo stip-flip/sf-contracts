@@ -87,6 +87,24 @@ contract PoolTest is Test {
         return Slot0(fr, tick, feeProtocol, unlocked);
     }
 
+    function testPreviewEnter() public {
+        vm.startPrank(vm.addr(1));
+        pool.mint(vm.addr(1), -1200, 1200, 1000 ether);
+        vm.stopPrank();
+
+        (
+            uint liquidityMoved,
+            uint feeAmount,
+            uint shares,
+            int160 frAfter
+        ) = pool.previewEnter(100 ether, 1000 ether, 1200 * 1e9);
+
+        assertEq(liquidityMoved, 1000 ether);
+        assertEq(feeAmount, (1000 ether * 500) / 1e4);
+        assertEq(shares, ((1000 ether * (1e4 - 500)) / 1e4));
+        assertEq(frAfter, 1080 * 1e9);
+    }
+
     function testMintOnly() public {
         vm.startPrank(vm.addr(1));
         assertEq(getSlot0().tick, 0, 'ct=0');

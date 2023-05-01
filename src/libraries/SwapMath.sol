@@ -246,6 +246,7 @@ library SwapMath {
                 params.fee,
                 totalFees
             );
+            state.feeAmount += step.feeAmount;
             if (params.zeroForOne) {
                 state.totalLiquidities -= step.liquidityMoved;
             } else {
@@ -267,6 +268,9 @@ library SwapMath {
             } else if (state.fr != step.frStart) {
                 state.tick = TickMath.getTickAtFR(state.fr);
             }
+        }
+        if (!params.zeroForOne) {
+            state.totalLiquidities -= state.feeAmount;
         }
         return state;
     }
