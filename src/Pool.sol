@@ -458,7 +458,7 @@ contract Pool is PoolERC20, IPool {
         } else {
             // @todo this is likely incorrect
             unchecked {
-                trade.collateral = ((trade.collateral * shares) /
+                trade.collateral -= ((trade.collateral * shares) /
                     sharesBalance);
                 trade.debt -= totalEarned;
             }
