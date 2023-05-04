@@ -49,16 +49,6 @@ contract PoolTest is Test {
         return Position(liquidity, feeGrowthInsideLast, tokensOwed);
     }
 
-    struct Trade {
-        uint collateral;
-        uint debt;
-    }
-
-    function getTrade(address owner) public view returns (Trade memory) {
-        (uint collateral, uint debt) = pool.trades(owner);
-        return Trade(collateral, debt);
-    }
-
     function logPoolState() public {
         (int160 fr, int24 tick, , ) = pool.slot0();
 
@@ -150,12 +140,9 @@ contract PoolTest is Test {
 
         vm.startPrank(vm.addr(2));
         // enter without leverage
-        pool.enter(1000 ether, 1000 ether, type(int160).max, vm.addr(2));
-        Trade memory t = getTrade(vm.addr(2));
-        console.log('t.collateral', t.collateral);
-        console.log('t.debt', t.debt);
-        assertGt(t.collateral, 0, 't.collateral>0');
-        assertGt(t.debt, 0, 't.debt>0');
+        pool.enter(500 ether, 1000 ether, type(int160).max, vm.addr(2));
+        console.log('t.debt', pool.debt(vm.addr(2)));
+        assertGt(pool.debt(vm.addr(2)), 0, 't.debt>0');
         vm.stopPrank();
     }
 

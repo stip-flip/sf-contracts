@@ -231,7 +231,7 @@ contract PoolFactoryTest is Test {
         console.log('traderSharesValueBeforeExit', traderSharesValueBeforeExit);
 
         vm.stopPrank();
-        // swap fees should have accumulated again
+        // swap fees and trader pnl should have accumulated
         assertEq(
             uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
             positionPnlAfterExit, // 10% decrease in price

@@ -353,14 +353,8 @@ contract Pool is PoolERC20, IPool {
         (liquidityMoved, feeAmount) = _swap(int(amount), 0, frLimit, true);
         // after the swap, we expect totalLiquidities to be above 0
         require(totalLiquidities != 0, 'EP');
-        Trade.Info storage trade = trades[recipient];
-        trade.collateral += collateralAmount - feeAmount;
-        trade.debt += liquidityMoved - feeAmount;
-        _mint(
-            recipient,
-            ((liquidityMoved - feeAmount) * traderLiquidities) /
-                totalLiquidities
-        );
+        debt[recipient] += liquidityMoved - collateralAmount;
+        _mint(recipient, sharesValue(liquidityMoved - feeAmount));
     }
 
     function previewExit(
@@ -408,7 +402,7 @@ contract Pool is PoolERC20, IPool {
     }
 
     function exit(uint shares, address recipient) external {
-        Trade.Info storage trade = trades[msg.sender];
+        uint debt_ = debt[msg.sender];
 
         uint sharesBalance = balanceOf[msg.sender];
 
@@ -418,25 +412,11 @@ contract Pool is PoolERC20, IPool {
         updatePrice();
 
         uint sv = sharesValue(shares);
-
-        int traderPnl;
-        if (trade.debt != 0) {
-            // the profit ratio on that trade at this time in wad for maximum precision
-            // if above 1, the trader is in profit, or else in loss
-            uint pnlRatio = (sharesValue(sharesBalance) * uint(PRECISION)) /
-                trade.debt;
-
-            traderPnl =
-                (int((trade.debt * shares) / sharesBalance) *
-                    (int(pnlRatio) - PRECISION)) /
-                PRECISION;
-        } else {
-            // if the trader has no debt, all the sharesValue are considered as profit
-            traderPnl = int(sv);
-        }
+        int traderPnl = int(sv) -
+            (int(shares * averageSharesValue[msg.sender]) / int(PRECISION));
 
         // increase the total pnl of the pool with the trader pnl
-        pnl -= (traderPnl * PRECISION) / int(totalLiquidities);
+        pnl -= (traderPnl * int(PRECISION)) / int(totalLiquidities);
 
         (uint liquidityMoved, uint feeAmount) = _swap(
             -int(sv),
@@ -446,27 +426,24 @@ contract Pool is PoolERC20, IPool {
         );
 
         uint totalEarned = liquidityMoved - feeAmount;
-        // uint earned = traderPnl - feeAmount;
-        // if earned goes below 0, the position was actually under water, and should have been liquidated
-        uint earned = totalEarned -
-            (((trade.debt - trade.collateral) * shares) / sharesBalance);
+
         // effects
-        // update the Trade debt and collateral
-        if (totalEarned >= trade.debt) {
-            // if the debt is fully reimbursed, we delete the trade
-            delete trades[msg.sender];
+        if (totalEarned > debt_) {
+            // if totalEarned is more than the debt, we pocket some profit
+            TransferHelper.safeTransfer(
+                collateral,
+                recipient,
+                totalEarned - debt_
+            );
+            // if the debt is fully reimbursed, we delete it
+            delete debt[msg.sender];
         } else {
-            // @todo this is likely incorrect
             unchecked {
-                trade.collateral -= ((trade.collateral * shares) /
-                    sharesBalance);
-                trade.debt -= totalEarned;
+                debt[msg.sender] -= totalEarned;
             }
         }
 
         _burn(msg.sender, shares);
-
-        TransferHelper.safeTransfer(collateral, recipient, earned);
     }
 
     function updatePrice() public returns (int liquidityToMove) {

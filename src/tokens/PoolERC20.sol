@@ -28,13 +28,17 @@ abstract contract PoolERC20 {
 
     mapping(address => mapping(address => uint)) public allowance;
 
-    mapping(address => Trade.Info) public trades;
+    mapping(address => uint) internal averageSharesValue;
+
+    mapping(address => uint) public debt;
+
+    uint internal constant PRECISION = 1e18;
 
     uint internal INITIAL_CHAIN_ID;
 
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
-    uint24 public constant collateralRatio = 110;
+    uint24 public constant collateralRatio = 11000; // in bps (1e4)
 
     mapping(address => uint) public nonces;
 
@@ -72,15 +76,15 @@ abstract contract PoolERC20 {
     }
 
     function isLiquidatable(address owner) public view returns (bool) {
-        if (trades[owner].debt == 0) return false;
-        return
-            (sharesValue(balanceOf[owner]) + trades[owner].collateral) <
-            trades[owner].debt.bps(collateralRatio);
+        if (debt[owner] == 0) return false;
+        return sharesValue(balanceOf[owner]) < debt[owner].bps(collateralRatio);
     }
 
     function transfer(address to, uint amount) public virtual returns (bool) {
         balanceOf[msg.sender] -= amount;
         require(!isLiquidatable(msg.sender), 'UW');
+
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
@@ -105,7 +109,7 @@ abstract contract PoolERC20 {
         balanceOf[from] -= amount;
 
         require(!isLiquidatable(msg.sender), 'UW');
-
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
@@ -188,9 +192,21 @@ abstract contract PoolERC20 {
             );
     }
 
+    function _recomputeAverageSharesValue(
+        address to,
+        uint amount
+    ) internal view returns (uint) {
+        unchecked {
+            return
+                (((balanceOf[to] * averageSharesValue[to]) +
+                    sharesValue(amount)) * PRECISION) /
+                (balanceOf[to] + amount);
+        }
+    }
+
     function _mint(address to, uint amount) internal virtual {
         totalSupply += amount;
-
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
