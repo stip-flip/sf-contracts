@@ -265,4 +265,16 @@ contract PoolFactoryTest is Test {
             'balance'
         );
     }
+
+    function testExitInMultipleSteps() public {
+        vm.startPrank(vm.addr(2));
+        // enter the long pool with a 4X leverage, make sure the funding rate remains negative
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+
+        long.exit(74_000 ether, vm.addr(2));
+
+        long.exit(2_000 ether, vm.addr(2));
+
+        vm.stopPrank();
+    }
 }
