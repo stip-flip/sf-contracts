@@ -251,7 +251,7 @@ contract Pool is PoolERC20, IPool {
         emit Burn(owner, tickLower, tickUpper, amount);
     }
 
-    function getPositionPnL(
+    function positionPnL(
         int24 tickLower,
         int24 tickUpper,
         address owner
@@ -261,17 +261,21 @@ contract Pool is PoolERC20, IPool {
             tickLower,
             tickUpper
         );
+
+        SwapMath.SwapState memory state = _previewUpdate();
+
         int fgi = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
-                pnl: pnl,
-                tick: slot0.tick,
+                pnl: state.pnl,
+                tick: state.tick,
                 tickSpacing: tickSpacing,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
                 liquidity: position.liquidity
             })
         );
+
         return fgi - position.feeGrowthInsideLast;
     }
 
@@ -290,35 +294,9 @@ contract Pool is PoolERC20, IPool {
         )
     {
         require(amount >= collateralAmount, 'AM');
+        // virtually update price and accumulated FR
+        SwapMath.SwapState memory state = _previewUpdate();
 
-        // virtually update the pool to the latest price
-        PriceData memory p = oracle.getPrice();
-        int liquidityToMove;
-        if (long) {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(lastPrice);
-        } else {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(lastPrice);
-        }
-        bool zeroForOne = liquidityToMove < 0;
-        SwapMath.SwapState memory state = SwapMath.SwapState({
-            amountSpecifiedRemaining: uint(
-                zeroForOne ? -liquidityToMove : liquidityToMove
-            ),
-            fr: slot0.fr,
-            tick: slot0.tick,
-            totalLiquidities: totalLiquidities,
-            pnl: pnl,
-            protocolFee: 0,
-            liquidityPerTickX24: liquidityPerTickX24,
-            feeAmount: 0
-        });
-        // cache the totalLiquidities after the rebalancing
-        _previewSwap(state, liquidityToMove, frLimit, false);
-        uint ttlAfterRebalancing = state.totalLiquidities;
         state.amountSpecifiedRemaining = amount;
         (liquidityMoved, feeAmount) = _previewSwap(
             state,
@@ -326,9 +304,12 @@ contract Pool is PoolERC20, IPool {
             frLimit,
             true
         );
-        shares = ttlAfterRebalancing > 0
+        uint tdl = traderLiquidities + totalLiquidities > 0
             ? ((liquidityMoved - feeAmount) * traderLiquidities) /
-                ttlAfterRebalancing
+                totalLiquidities
+            : (liquidityMoved - feeAmount);
+        shares = state.totalLiquidities > 0
+            ? ((liquidityMoved - feeAmount) * tdl) / state.totalLiquidities
             : (liquidityMoved - feeAmount);
         frAfter = state.fr;
     }
@@ -351,8 +332,7 @@ contract Pool is PoolERC20, IPool {
         updatePrice();
 
         (liquidityMoved, feeAmount) = _swap(int(amount), 0, frLimit, true);
-        // after the swap, we expect totalLiquidities to be above 0
-        require(totalLiquidities != 0, 'EP');
+
         debt[recipient] += liquidityMoved - collateralAmount;
         _mint(recipient, sharesValue(liquidityMoved - feeAmount));
     }
@@ -364,33 +344,13 @@ contract Pool is PoolERC20, IPool {
         view
         returns (uint liquidityMoved, uint feeAmount, int160 frAfter)
     {
-        uint sv = sharesValue(shares);
-        // virtually update the pool to the latest price
-        PriceData memory p = oracle.getPrice();
-        int liquidityToMove;
-        if (long) {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(p.price);
-        } else {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(p.price);
-        }
-        bool zeroForOne = liquidityToMove < 0;
-        SwapMath.SwapState memory state = SwapMath.SwapState({
-            amountSpecifiedRemaining: uint(
-                zeroForOne ? -liquidityToMove : liquidityToMove
-            ),
-            fr: slot0.fr,
-            tick: slot0.tick,
-            totalLiquidities: totalLiquidities,
-            pnl: pnl,
-            protocolFee: 0,
-            liquidityPerTickX24: liquidityPerTickX24,
-            feeAmount: 0
-        });
-        _previewSwap(state, liquidityToMove, type(int160).max, false);
+        SwapMath.SwapState memory state = _previewUpdate();
+
+        uint sv = FixedPointMathLib.mulDivDown(
+            shares,
+            state.totalLiquidities,
+            traderLiquidities
+        );
         state.amountSpecifiedRemaining = sv;
         (liquidityMoved, feeAmount) = _previewSwap(
             state,
@@ -561,6 +521,52 @@ contract Pool is PoolERC20, IPool {
         }
 
         position.update(params.liquidityDelta, feeGrowthInside);
+    }
+
+    /// @dev used by all preview function in order to rebalance the pool without impacting any storage variable
+    function _previewUpdate()
+        internal
+        view
+        returns (SwapMath.SwapState memory state)
+    {
+        // virtually update the pool to the latest price
+        PriceData memory p = oracle.getPrice();
+        int liquidityToMove;
+        if (long) {
+            liquidityToMove =
+                (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
+                int(lastPrice);
+        } else {
+            liquidityToMove =
+                (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
+                int(lastPrice);
+        }
+        // add the accumulated FR to the liquidity to move
+        liquidityToMove -=
+            (slot0.fr *
+                int(block.timestamp - lastUpdate) *
+                int(totalLiquidities)).iFromFR() /
+            (int(FR_TIME_BASIS) * FinMath.iBPS);
+        bool zeroForOne = liquidityToMove < 0;
+        state = SwapMath.SwapState({
+            amountSpecifiedRemaining: uint(
+                zeroForOne ? -liquidityToMove : liquidityToMove
+            ),
+            fr: slot0.fr,
+            tick: slot0.tick,
+            totalLiquidities: totalLiquidities,
+            pnl: pnl,
+            protocolFee: 0,
+            liquidityPerTickX24: liquidityPerTickX24,
+            feeAmount: 0
+        });
+        // cache the totalLiquidities after the rebalancing
+        _previewSwap(
+            state,
+            liquidityToMove,
+            zeroForOne ? type(int160).min : type(int160).max,
+            false
+        );
     }
 
     /// @notice update the global fee accounting for this pool

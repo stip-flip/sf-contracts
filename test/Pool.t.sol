@@ -223,7 +223,7 @@ contract PoolTest is Test {
         );
 
         // get the feeGrowth since the pool inception
-        int positionPnL = pool.getPositionPnL(-1200, 1200, vm.addr(1));
+        int positionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
         // the trader did not realise his loss yet, so the positionPnL should be equal to the swap fees
         assertEq(positionPnL, int(50 ether), 'positionPnL');
 
@@ -286,11 +286,7 @@ contract PoolTest is Test {
         );
 
         // get the feeGrowth since the pool inception
-        int positionPnLBeforeExit = pool.getPositionPnL(
-            -1200,
-            1200,
-            vm.addr(1)
-        );
+        int positionPnLBeforeExit = pool.positionPnL(-1200, 1200, vm.addr(1));
         int pnlBeforeExit = pool.pnl();
         // only the swap fees on enter should accumulate on the position, ie 50 ether
         assertEq(positionPnLBeforeExit, 50 ether, 'positionPnL');
@@ -301,7 +297,7 @@ contract PoolTest is Test {
         pool.exit(pool.balanceOf(vm.addr(2)), vm.addr(2));
         vm.stopPrank();
 
-        int positionPnLAfterExit = pool.getPositionPnL(-1200, 1200, vm.addr(1));
+        int positionPnLAfterExit = pool.positionPnL(-1200, 1200, vm.addr(1));
         int pnlAfterExit = pool.pnl();
         // now the position pnl should have increased by the swap fees from the exit
         assertEq(

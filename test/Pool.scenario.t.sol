@@ -140,7 +140,7 @@ contract PoolFactoryTest is Test {
         console.log('balance', mockERC20.balanceOf(address(long)));
         // swap fees should have accumulated in the long pool
         assertEq(
-            long.getPositionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, 1200, vm.addr(1)),
             (80_000 ether * 500) / 1e4,
             'pnl'
         );
@@ -150,7 +150,7 @@ contract PoolFactoryTest is Test {
         vm.stopPrank();
         // swap fees should have accumulated again
         assertEq(
-            uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
+            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
             ((80_000 ether * 500) / 1e4) +
                 ((traderBalanceBeforeExit * 500) / 1e4),
             'pnl2'
@@ -199,7 +199,7 @@ contract PoolFactoryTest is Test {
         console.log('sv', long.sharesValue(long.balanceOf(vm.addr(2))));
         // swap fees should have accumulated in the long pool
         assertEq(
-            long.getPositionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, 1200, vm.addr(1)),
             (80_000 ether * 500) / 1e4,
             'position pnl'
         );
@@ -233,7 +233,7 @@ contract PoolFactoryTest is Test {
         vm.stopPrank();
         // swap fees and trader pnl should have accumulated
         assertEq(
-            uint(long.getPositionPnL(-1200, 1200, vm.addr(1))),
+            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
             positionPnlAfterExit, // 10% decrease in price
             'position pnl2'
         );
