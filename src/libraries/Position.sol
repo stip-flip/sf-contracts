@@ -20,7 +20,7 @@ library Position {
         // uint256 feeGrowthInside0LastX128;
         // uint256 feeGrowthInside1LastX128;
         int feeGrowthInsideLast;
-        // the fees owed to the position owner in token0/token1
+        // the fees owed to the position owner
         int128 tokensOwed;
         // uint128 tokensOwed1;
     }
@@ -69,7 +69,13 @@ library Position {
 
         // update the position
         if (liquidityDelta != 0) self.liquidity = liquidityNext;
-        self.feeGrowthInsideLast = feeGrowthInside;
+        if (_self.liquidity > 0) {
+            self.feeGrowthInsideLast =
+                (feeGrowthInside * int(liquidityNext)) /
+                int(_self.liquidity);
+        } else {
+            self.feeGrowthInsideLast = feeGrowthInside;
+        }
         if (tokensOwed > 0) {
             self.tokensOwed += tokensOwed;
         }

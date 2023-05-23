@@ -47,14 +47,25 @@ interface IPoolActions {
     /// @param tickLower The lower tick of the position for which to burn liquidity
     /// @param tickUpper The upper tick of the position for which to burn liquidity
     /// @param amount How much liquidity to burn
-    /// @return amount0 The amount of token0 sent to the recipient
-    /// @return amount1 The amount of token1 sent to the recipient
+    /// @return the amount of token owed to the LP after the burn
     function burn(
-        address recipient,
         int24 tickLower,
         int24 tickUpper,
         uint128 amount
-    ) external returns (uint amount0, uint amount1);
+    ) external returns (int128);
+
+    /// @notice Burn liquidity from the sender and account tokens owed to the liquidity provider
+    /// @param recipient The address which should receive the tokens owed
+    /// @param tickLower The lower tick of the position for which to burn liquidity
+    /// @param tickUpper The upper tick of the position for which to burn liquidity
+    /// @param amountRequested How much liquidity to burn
+    /// @return amountCollected The amount of token sent to the recipient
+    function burnAndCollect(
+        address recipient,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 amountRequested
+    ) external returns (uint128 amountCollected);
 
     /// @notice Swap token0 for token1, or token1 for token0
     /// @dev The caller of this method receives a callback in the form of IUniswapV3SwapCallback#uniswapV3SwapCallback

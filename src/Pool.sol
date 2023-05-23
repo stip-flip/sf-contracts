@@ -147,6 +147,11 @@ contract Pool is PoolERC20, IPool {
         int128 liquidityDelta;
     }
 
+    /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
+    function getPrice() external view returns (PriceData memory) {
+        return oracle.getPrice();
+    }
+
     /// @dev noDelegateCall is applied indirectly via _modifyPosition
     function mint(
         address recipient,
@@ -196,7 +201,7 @@ contract Pool is PoolERC20, IPool {
         int24 tickLower,
         int24 tickUpper,
         uint128 amountRequested
-    ) external override lock returns (uint128 amount) {
+    ) public override lock returns (uint128 amount) {
         // we don't need to checkTicks here, because invalid positions will never have non-zero tokensOwed{0,1}
         Position.Info storage position = positions.get(
             msg.sender,
@@ -219,11 +224,10 @@ contract Pool is PoolERC20, IPool {
     /// @inheritdoc IPoolActions
     /// @dev noDelegateCall is applied indirectly via _modifyPosition
     function burn(
-        address owner,
         int24 tickLower,
         int24 tickUpper,
         uint128 amount
-    ) external override lock returns (uint amount0, uint amount1) {
+    ) public override lock returns (int128) {
         // mark a checkpoint and update the pool to the last price if not already done
         updatePrice();
         (
@@ -232,15 +236,12 @@ contract Pool is PoolERC20, IPool {
             int amount1Int
         ) = _modifyPosition(
                 ModifyPositionParams({
-                    owner: owner,
+                    owner: msg.sender,
                     tickLower: tickLower,
                     tickUpper: tickUpper,
                     liquidityDelta: -int128(amount)
                 })
             );
-
-        amount0 = uint(-amount0Int);
-        amount1 = uint(-amount1Int);
 
         if (amount0Int > 0) {
             _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
@@ -248,7 +249,20 @@ contract Pool is PoolERC20, IPool {
 
         position.tokensOwed = position.tokensOwed + int128(amount);
 
-        emit Burn(owner, tickLower, tickUpper, amount);
+        emit Burn(msg.sender, tickLower, tickUpper, amount);
+
+        return position.tokensOwed;
+    }
+
+    /// @inheritdoc IPoolActions
+    function burnAndCollect(
+        address recipient,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 amount
+    ) external override returns (uint128) {
+        int128 tokensOwed = burn(tickLower, tickUpper, amount);
+        return collect(recipient, tickLower, tickUpper, uint128(tokensOwed));
     }
 
     function positionPnL(
@@ -275,7 +289,6 @@ contract Pool is PoolERC20, IPool {
                 liquidity: position.liquidity
             })
         );
-
         return fgi - position.feeGrowthInsideLast;
     }
 
@@ -342,7 +355,7 @@ contract Pool is PoolERC20, IPool {
     )
         external
         view
-        returns (uint liquidityMoved, uint feeAmount, int160 frAfter)
+        returns (uint liquidityMoved, uint feeAmount, int160 frAfter, int pnl_)
     {
         SwapMath.SwapState memory state = _previewUpdate();
 
@@ -351,13 +364,19 @@ contract Pool is PoolERC20, IPool {
             state.totalLiquidities,
             traderLiquidities
         );
+
         state.amountSpecifiedRemaining = sv;
+
         (liquidityMoved, feeAmount) = _previewSwap(
             state,
             -int(sv),
             type(int160).min,
             true
         );
+        pnl_ =
+            int(liquidityMoved - feeAmount) -
+            int((shares * averageSharesValue[msg.sender]) / PRECISION);
+
         frAfter = state.fr;
     }
 
@@ -439,9 +458,6 @@ contract Pool is PoolERC20, IPool {
 
         uint24 tickDelta = uint24(params.tickUpper - params.tickLower);
 
-        // tickBitmap.flipTick(params.tickLower, tickSpacing);
-        // tickBitmap.flipTick(params.tickUpper, tickSpacing);
-
         int _pnl = pnl; // SLOAD for gas optimization
         Slot0 memory _slot0 = slot0; // SLOAD for gas optimization
 
@@ -450,7 +466,6 @@ contract Pool is PoolERC20, IPool {
             params.tickLower,
             params.tickUpper
         );
-
         if (params.liquidityDelta != 0) {
             bool flipped = ticks.update(
                 tickBitmap,
@@ -497,7 +512,6 @@ contract Pool is PoolERC20, IPool {
                 liquidity: position.liquidity
             })
         );
-
         int liquidityDeltaPerTickX24;
 
         (amount0, amount1, liquidityDeltaPerTickX24) = TickMath.getAmounts(

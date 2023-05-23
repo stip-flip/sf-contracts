@@ -213,6 +213,8 @@ contract PoolTest is Test {
         // change the price so that we can then trigger an updatePrice and move liquidities around
         // in effect diminish the price to avoid running out of liquidity, which is a scenario that will be covered later
         mockOracle.setPrice(0.9 ether);
+        // test that the positionPnL view function do not need an actual updatePrice to reflect the most up to date pnl
+        int previewPositionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
         // trigger an updatePrice to move the tick and accumulate some more FR
         pool.updatePrice();
         // trader pnl only get realised once the trader exits the pool, so we should still have pnl including only the swap fees
@@ -226,6 +228,7 @@ contract PoolTest is Test {
         int positionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
         // the trader did not realise his loss yet, so the positionPnL should be equal to the swap fees
         assertEq(positionPnL, int(50 ether), 'positionPnL');
+        assertEq(previewPositionPnL, positionPnL, 'previewPositionPnL');
 
         console.log('position pnl: ', uint(positionPnL));
     }
