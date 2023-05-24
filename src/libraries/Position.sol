@@ -73,8 +73,8 @@ library Position {
             self.feeGrowthInsideLast =
                 (feeGrowthInside * int(liquidityNext)) /
                 int(_self.liquidity);
-        } else {
-            self.feeGrowthInsideLast = feeGrowthInside;
+            // } else {
+            //     self.feeGrowthInsideLast = feeGrowthInside;
         }
         if (tokensOwed > 0) {
             self.tokensOwed += tokensOwed;

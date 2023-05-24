@@ -352,6 +352,23 @@ contract PoolFactoryTest is Test {
             0,
             'position pnl'
         );
+
+        // deposit another position
+        long.mint(vm.addr(1), 0, 1200, 10_000 ether);
+        console.log(
+            'fee growth inside last',
+            uint(getPosition(long, vm.addr(1), 0, 1200).feeGrowthInsideLast)
+        );
+        assertEq(
+            uint(long.positionPnL(0, 1200, vm.addr(1))),
+            0,
+            'just minted position pnl'
+        );
+        assertEq(
+            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
+            0,
+            'position pnl'
+        );
         // long.collect(vm.addr(2), -1200, 1200, )
         vm.stopPrank();
     }

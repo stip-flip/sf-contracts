@@ -192,6 +192,21 @@ contract Pool is PoolERC20, IPool {
             _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
         }
 
+        // update the position's feeGrowthInsideLast
+        positions
+            .get(recipient, tickLower, tickUpper)
+            .feeGrowthInsideLast = ticks.getFeeGrowthInside(
+            tickBitmap,
+            Tick.FeeGrowthInsideParams({
+                pnl: pnl,
+                tick: slot0.tick,
+                tickSpacing: tickSpacing,
+                tickLower: tickLower,
+                tickUpper: tickUpper,
+                liquidity: amount
+            })
+        );
+
         emit Mint(msg.sender, recipient, tickLower, tickUpper, amount);
     }
 
@@ -500,7 +515,7 @@ contract Pool is PoolERC20, IPool {
                 tickBitmap.flipTick(params.tickUpper, tickSpacing);
             }
         }
-
+        console.log('position liquidity', position.liquidity);
         int feeGrowthInside = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
@@ -512,6 +527,8 @@ contract Pool is PoolERC20, IPool {
                 liquidity: position.liquidity
             })
         );
+
+        console.log('feeGrowthInside', uint(feeGrowthInside));
         int liquidityDeltaPerTickX24;
 
         (amount0, amount1, liquidityDeltaPerTickX24) = TickMath.getAmounts(
@@ -533,6 +550,23 @@ contract Pool is PoolERC20, IPool {
                 );
             }
         }
+
+        console.log(
+            'fgi after',
+            uint(
+                ticks.getFeeGrowthInside(
+                    tickBitmap,
+                    Tick.FeeGrowthInsideParams({
+                        pnl: _pnl,
+                        tick: _slot0.tick,
+                        tickSpacing: tickSpacing,
+                        tickLower: params.tickLower,
+                        tickUpper: params.tickUpper,
+                        liquidity: position.liquidity
+                    })
+                )
+            )
+        );
 
         position.update(params.liquidityDelta, feeGrowthInside);
     }
