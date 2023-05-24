@@ -1,3 +1,8 @@
+## Pools
+
+Each market define 2 pools, a long and a short. Liquidities are not shared between pools, ie if I provide liquidity to the long pool, I will not earn fees from the short pool.
+Each pool is isolated, ie if I swap for Stup-BTC, I will not affect the Flip-BTC pool.
+
 ## Swap fees
 
 Swap fees accumulate at a given rate, ie 1% swap fees.

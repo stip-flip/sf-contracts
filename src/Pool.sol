@@ -92,6 +92,7 @@ contract Pool is PoolERC20, IPool {
         uint24 fee_,
         address collateral_,
         address oracle_,
+        string memory name_,
         bool long_
     ) external {
         require(slot0.unlocked == false, 'initialized');
@@ -105,11 +106,11 @@ contract Pool is PoolERC20, IPool {
         // initialize the ERC20 attached to that pool
         initialize(
             long_
-                ? string(abi.encodePacked(oracle.getName()))
-                : string(abi.encodePacked('short-', oracle.getName())),
+                ? string(abi.encodePacked('flip-', name))
+                : string(abi.encodePacked('stup-', name)),
             long_
-                ? string(abi.encodePacked(oracle.getName()))
-                : string(abi.encodePacked('s-', oracle.getName())),
+                ? string(abi.encodePacked('f-', name))
+                : string(abi.encodePacked('s-', name)),
             18
         );
         // @todo this should also be a constant

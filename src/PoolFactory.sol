@@ -35,7 +35,8 @@ contract PoolFactory is IPoolFactory, NoDelegateCall {
 
     function createMarket(
         address collateral,
-        IOracle oracle
+        IOracle oracle,
+        string memory name
     ) external override noDelegateCall returns (address short, address long) {
         require(collateral != address(0));
 
@@ -50,12 +51,14 @@ contract PoolFactory is IPoolFactory, NoDelegateCall {
             oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
             collateral,
             address(oracle),
+            name,
             false
         );
         Pool(long).initialize(
             oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network,
             collateral,
             address(oracle),
+            name,
             true
         );
 

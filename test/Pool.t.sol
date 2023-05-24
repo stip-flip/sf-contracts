@@ -20,7 +20,13 @@ contract PoolTest is Test {
 
         pool = new Pool();
 
-        pool.initialize(500, address(mockERC20), address(mockOracle), true);
+        pool.initialize(
+            500,
+            address(mockERC20),
+            address(mockOracle),
+            'TST',
+            true
+        );
 
         for (uint i = 1; i < 10; i++) {
             vm.startPrank(vm.addr(i));

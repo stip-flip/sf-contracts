@@ -31,7 +31,8 @@ contract PoolFactoryTest is Test {
 
         (address short_, address long_) = factory.createMarket(
             address(mockERC20),
-            mockOracle
+            mockOracle,
+            'TST'
         );
 
         short = Pool(short_);

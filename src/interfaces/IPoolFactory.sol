@@ -57,7 +57,8 @@ interface IPoolFactory {
     /// short The address of the newly created short pool
     function createMarket(
         address collateral,
-        IOracle oracle
+        IOracle oracle,
+        string memory name
     ) external returns (address long, address short);
 
     /// @notice Updates the owner of the factory

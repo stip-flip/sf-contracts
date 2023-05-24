@@ -46,7 +46,8 @@ contract PoolScript is Script {
 
         (address short, address long) = factory.createMarket(
             mockERC20,
-            btcConsumer
+            btcConsumer,
+            'BTC'
         );
         // deposit some initial liquidities in the pool
         fillMarket(short, long);
@@ -60,7 +61,7 @@ contract PoolScript is Script {
             8
         );
 
-        (short, long) = factory.createMarket(mockERC20, ethConsumer);
+        (short, long) = factory.createMarket(mockERC20, ethConsumer, 'ETH');
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
