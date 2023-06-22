@@ -385,4 +385,70 @@ contract PoolFactoryTest is Test {
 
         vm.stopPrank();
     }
+
+    function testEntryExitAndAnotherEntryExitLater() public {
+        vm.startPrank(vm.addr(2));
+        uint balanceBeforeEnter1 = mockERC20.balanceOf(vm.addr(2));
+        console.log('balance before enter 1:', balanceBeforeEnter1);
+        // enter the long pool with a 4X leverage, make sure the funding rate remains negative
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+
+        console.log('before exit 1: ', long.balanceOf(vm.addr(2)));
+
+        // make the price increase 2 times
+        mockOracle.setPrice(0.99 ether);
+        // go forward in time to accumulate one day worth of funding rate
+        // vm.warp(block.timestamp + 1 days);
+
+        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+
+        console.log('after exit 1: ', long.balanceOf(vm.addr(2)));
+        // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
+        vm.warp(block.timestamp + 10 days);
+
+        uint balanceBeforeEnter2 = mockERC20.balanceOf(vm.addr(2));
+        console.log('balance before enter 2:', balanceBeforeEnter2);
+
+        assertEq(
+            long.positionPnL(-1200, 1200, vm.addr(1)),
+            int(balanceBeforeEnter1) - int(balanceBeforeEnter2),
+            'pnl 1'
+        );
+
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+
+        console.log('before exit 2: ', long.balanceOf(vm.addr(2)));
+
+        // make the price decrease 4 times and go forward in time to accumulate one day worth of funding rate
+        mockOracle.setPrice(1 ether);
+        // vm.warp(block.timestamp + 1 days);
+
+        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+
+        console.log('after exit 2: ', long.balanceOf(vm.addr(2)));
+        // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
+        vm.warp(block.timestamp + 10 days);
+
+        uint balanceBeforeEnter3 = mockERC20.balanceOf(vm.addr(2));
+        console.log('balance before enter 3:', balanceBeforeEnter3);
+
+        assertEq(
+            long.positionPnL(-1200, 1200, vm.addr(1)),
+            int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
+            'pnl 2'
+        );
+
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+
+        console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
+
+        vm.warp(block.timestamp + 1 days);
+
+        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+
+        assertEq(long.totalLiquidities(), 0, 'total liquidities');
+        assertEq(long.traderLiquidities(), 0, 'trader liquidities');
+
+        vm.stopPrank();
+    }
 }

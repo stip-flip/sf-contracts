@@ -62,6 +62,7 @@ contract Pool is PoolERC20, IPool {
     uint public constant FR_TIME_BASIS = 1 days;
 
     // timestamp of the last fee update
+    // @todo should be called last FR update
     uint public lastUpdate;
 
     // the last price of the pool
@@ -106,11 +107,11 @@ contract Pool is PoolERC20, IPool {
         // initialize the ERC20 attached to that pool
         initialize(
             long_
-                ? string(abi.encodePacked('flip-', name))
-                : string(abi.encodePacked('stup-', name)),
+                ? string(abi.encodePacked('flip-', name_))
+                : string(abi.encodePacked('stup-', name_)),
             long_
-                ? string(abi.encodePacked('f-', name))
-                : string(abi.encodePacked('s-', name)),
+                ? string(abi.encodePacked('f-', name_))
+                : string(abi.encodePacked('s-', name_)),
             18
         );
         // @todo this should also be a constant
@@ -444,9 +445,24 @@ contract Pool is PoolERC20, IPool {
     function updatePrice() public returns (int liquidityToMove) {
         PriceData memory p = oracle.getPrice();
         if (long) {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(lastPrice);
+            liquidityToMove = p.price > lastPrice
+                ? -int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        p.price - lastPrice,
+                        lastPrice
+                    )
+                )
+                : int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        lastPrice - p.price,
+                        lastPrice
+                    )
+                );
+            // liquidityToMove =
+            //     (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
+            //     int(lastPrice);
         } else {
             liquidityToMove =
                 (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
@@ -582,9 +598,24 @@ contract Pool is PoolERC20, IPool {
         PriceData memory p = oracle.getPrice();
         int liquidityToMove;
         if (long) {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-                int(lastPrice);
+            liquidityToMove = p.price > lastPrice
+                ? -int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        p.price - lastPrice,
+                        lastPrice
+                    )
+                )
+                : int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        lastPrice - p.price,
+                        lastPrice
+                    )
+                );
+            // liquidityToMove =
+            //     (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
+            //     int(lastPrice);
         } else {
             liquidityToMove =
                 (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
@@ -618,15 +649,41 @@ contract Pool is PoolERC20, IPool {
         );
     }
 
+    function _accumulatedFR() internal returns (int frAccumulated) {
+        // int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
+        //     .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
+
+        frAccumulated = slot0.fr > 0
+            ? int(
+                FixedPointMathLib.mulDivUp(
+                    uint160(slot0.fr) * (block.timestamp - lastUpdate),
+                    totalLiquidities,
+                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                )
+            )
+            : -int(
+                FixedPointMathLib.mulDivUp(
+                    uint160(-slot0.fr) * (block.timestamp - lastUpdate),
+                    totalLiquidities,
+                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                )
+            );
+    }
+
     /// @notice update the global fee accounting for this pool
     function _update(int liquidityToMove) internal {
-        uint timeElapsed = block.timestamp - lastUpdate;
-        lastUpdate = block.timestamp;
-        if ((timeElapsed == 0 && liquidityToMove == 0) || totalLiquidities == 0)
-            return;
+        if (
+            (block.timestamp - lastUpdate == 0 && liquidityToMove == 0) ||
+            totalLiquidities == 0
+        ) return;
 
-        int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
-            .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
+        int accFR = _accumulatedFR();
+        // int accFR = (slot0.fr *
+        //     int(block.timestamp - lastUpdate) *
+        //     int(totalLiquidities)).iFromFR() /
+        //     (int(FR_TIME_BASIS) * FinMath.iBPS);
+
+        lastUpdate = block.timestamp;
 
         // pnl += (accFR * PRECISION) / int(totalLiquidities);
         // if the accumulated FR is positive, it is a gain for the pool, so we remove active liquidities (totalLiquidities)
@@ -759,13 +816,18 @@ contract Pool is PoolERC20, IPool {
         if (fees) {
             if (zeroForOne) {
                 // @todo this translate to shares minted
-                traderLiquidities -=
-                    (liquidityMoved * traderLiquidities) /
-                    totalLiquidities;
+                traderLiquidities -= FixedPointMathLib.mulDivUp(
+                    liquidityMoved,
+                    traderLiquidities,
+                    totalLiquidities
+                );
             } else {
                 traderLiquidities += totalLiquidities > 0
-                    ? ((liquidityMoved - state.feeAmount) * traderLiquidities) /
+                    ? FixedPointMathLib.mulDivUp(
+                        (liquidityMoved - state.feeAmount),
+                        traderLiquidities,
                         totalLiquidities
+                    )
                     : (liquidityMoved - state.feeAmount);
             }
         }

@@ -22,6 +22,9 @@ library TickMath {
 
     int internal constant Q24 = 2 ** 24;
 
+    uint internal constant FR_PRECISION = 1e9;
+    int internal constant IFR_PRECISION = 1e9;
+
     function sqrt(uint y) internal pure returns (uint z) {
         if (y > 3) {
             z = y;
