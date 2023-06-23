@@ -290,7 +290,7 @@ library SwapMath {
         uint totalFees
     )
         internal
-        pure
+        view
         returns (uint liquidityMoved, uint liquidityAvailable, uint feeAmount)
     {
         // we move from 0 to 1, or from 1 to 0
@@ -319,8 +319,19 @@ library SwapMath {
             (state.amountSpecifiedRemaining - (zeroForOne ? 0 : totalFees)) >=
             liquidityMoved
         ) {
+            console.log(
+                'aie',
+                liquidityMoved,
+                uint160(-state.fr),
+                state.amountSpecifiedRemaining
+            );
             state.fr = frTarget;
             state.amountSpecifiedRemaining -= liquidityMoved;
+            console.log(
+                'aie',
+                uint160(-state.fr),
+                state.amountSpecifiedRemaining
+            );
         }
         // if liquidity remaining is lower that liquidity moved, we compute the price after the swap
         else {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0;
 
+import '@solmate/utils/FixedPointMathLib.sol';
 import './TickMath.sol';
 
 /// @title Math library for liquidity
@@ -95,6 +96,11 @@ library LiquidityMath {
         int liquidityPerTickX24
     ) internal pure returns (int liquidityDelta) {
         unchecked {
+            // liquidityDelta = FixedPointMathLib.mulDivUp(
+            //     uint160toInt(frRange),
+            //     liquidityPerTickX24,
+            //     IMAX_UINT24
+            // );
             liquidityDelta = ((uint160toInt(frRange) * liquidityPerTickX24) /
                 IMAX_UINT24).iFromFR();
         }
@@ -105,8 +111,13 @@ library LiquidityMath {
         uint liquidityPerTickX24
     ) internal pure returns (uint liquidityDelta) {
         unchecked {
-            liquidityDelta = ((frRange * liquidityPerTickX24) / MAX_UINT24)
-                .fromFR();
+            liquidityDelta = FixedPointMathLib.mulDivUp(
+                frRange,
+                liquidityPerTickX24,
+                MAX_UINT24 * TickMath.FR_PRECISION
+            );
+            // liquidityDelta = ((frRange * liquidityPerTickX24) / MAX_UINT24)
+            //     .fromFR();
         }
     }
 

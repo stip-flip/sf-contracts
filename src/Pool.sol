@@ -421,6 +421,8 @@ contract Pool is PoolERC20, IPool {
             true
         );
 
+        console.log(shares, sv, liquidityMoved, feeAmount);
+
         uint totalEarned = liquidityMoved - feeAmount;
 
         // effects
@@ -446,6 +448,22 @@ contract Pool is PoolERC20, IPool {
         PriceData memory p = oracle.getPrice();
         if (long) {
             liquidityToMove = p.price > lastPrice
+                ? int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        p.price - lastPrice,
+                        lastPrice
+                    )
+                )
+                : -int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        lastPrice - p.price,
+                        lastPrice
+                    )
+                );
+        } else {
+            liquidityToMove = p.price > lastPrice
                 ? -int(
                     FixedPointMathLib.mulDivUp(
                         totalLiquidities,
@@ -460,13 +478,6 @@ contract Pool is PoolERC20, IPool {
                         lastPrice
                     )
                 );
-            // liquidityToMove =
-            //     (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-            //     int(lastPrice);
-        } else {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(lastPrice);
         }
         if (liquidityToMove != 0) {
             lastPrice = p.price;
@@ -672,16 +683,17 @@ contract Pool is PoolERC20, IPool {
 
     /// @notice update the global fee accounting for this pool
     function _update(int liquidityToMove) internal {
-        if (
-            (block.timestamp - lastUpdate == 0 && liquidityToMove == 0) ||
-            totalLiquidities == 0
-        ) return;
-
+        // if no time has passed and price did not change, do nothing
+        if (block.timestamp - lastUpdate == 0 && liquidityToMove == 0) {
+            // do nothing as no time has passed
+            return;
+        }
+        if (totalLiquidities == 0) {
+            // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
+            lastUpdate = block.timestamp;
+            return;
+        }
         int accFR = _accumulatedFR();
-        // int accFR = (slot0.fr *
-        //     int(block.timestamp - lastUpdate) *
-        //     int(totalLiquidities)).iFromFR() /
-        //     (int(FR_TIME_BASIS) * FinMath.iBPS);
 
         lastUpdate = block.timestamp;
 
@@ -811,6 +823,11 @@ contract Pool is PoolERC20, IPool {
         if (cache.liquidityStartX24 != state.liquidityPerTickX24)
             liquidityPerTickX24 = state.liquidityPerTickX24;
 
+        console.log(
+            'hooy',
+            cache.amountSpecified,
+            state.amountSpecifiedRemaining
+        );
         liquidityMoved = cache.amountSpecified - state.amountSpecifiedRemaining;
 
         if (fees) {

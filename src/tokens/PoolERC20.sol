@@ -68,7 +68,7 @@ abstract contract PoolERC20 {
 
     function sharesValue(uint shares) public view returns (uint) {
         return
-            FixedPointMathLib.mulDivDown(
+            FixedPointMathLib.mulDivUp(
                 shares,
                 totalLiquidities,
                 traderLiquidities

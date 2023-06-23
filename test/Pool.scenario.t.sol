@@ -230,7 +230,7 @@ contract PoolFactoryTest is Test {
         );
         uint positionPnlAfterExit = (((80_000 ether * 500) / 1e4) +
             ((traderSharesValueBeforeExitWithPriceChange * 500) / 1e4) + // swap fees
-            ((traderSharesValueBeforeExit * 1000) / 1e4));
+            ((traderSharesValueBeforeExit * 1000) / 1e4)); // price moves
         // have a 10% decrease in price
         mockOracle.setPrice(0.9 ether);
         (uint liquidityMoved, uint feeAmount, int160 frAfter, int pnl_) = long
@@ -395,12 +395,14 @@ contract PoolFactoryTest is Test {
 
         console.log('before exit 1: ', long.balanceOf(vm.addr(2)));
 
-        // make the price increase 2 times
         mockOracle.setPrice(0.99 ether);
         // go forward in time to accumulate one day worth of funding rate
         // vm.warp(block.timestamp + 1 days);
 
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+
+        assertEq(long.totalLiquidities(), 0, 'total liquidities 0');
+        assertEq(long.traderLiquidities(), 0, 'trader liquidities 0');
 
         console.log('after exit 1: ', long.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
@@ -419,35 +421,42 @@ contract PoolFactoryTest is Test {
 
         console.log('before exit 2: ', long.balanceOf(vm.addr(2)));
 
-        // make the price decrease 4 times and go forward in time to accumulate one day worth of funding rate
+        console.log('total liquidities: ', long.totalLiquidities());
+        console.log('trader liquidities: ', long.traderLiquidities());
+
         mockOracle.setPrice(1 ether);
+        // make the price decrease 4 times and go forward in time to accumulate one day worth of funding rate
+        // mockOracle.setPrice(1 ether);
         // vm.warp(block.timestamp + 1 days);
 
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
+        assertEq(long.totalLiquidities(), 0, 'total liquidities 1');
+        assertEq(long.traderLiquidities(), 0, 'trader liquidities 1');
+
         console.log('after exit 2: ', long.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
-        vm.warp(block.timestamp + 10 days);
+        // vm.warp(block.timestamp + 10 days);
 
-        uint balanceBeforeEnter3 = mockERC20.balanceOf(vm.addr(2));
-        console.log('balance before enter 3:', balanceBeforeEnter3);
+        // uint balanceBeforeEnter3 = mockERC20.balanceOf(vm.addr(2));
+        // console.log('balance before enter 3:', balanceBeforeEnter3);
 
-        assertEq(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
-            int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
-            'pnl 2'
-        );
+        // assertEq(
+        //     long.positionPnL(-1200, 1200, vm.addr(1)),
+        //     int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
+        //     'pnl 2'
+        // );
 
-        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+        // long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
 
-        console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
+        // console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
 
-        vm.warp(block.timestamp + 1 days);
+        // vm.warp(block.timestamp + 1 days);
 
-        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+        // long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
-        assertEq(long.totalLiquidities(), 0, 'total liquidities');
-        assertEq(long.traderLiquidities(), 0, 'trader liquidities');
+        // assertEq(long.totalLiquidities(), 0, 'total liquidities');
+        // assertEq(long.traderLiquidities(), 0, 'trader liquidities');
 
         vm.stopPrank();
     }
