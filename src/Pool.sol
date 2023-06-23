@@ -417,8 +417,6 @@ contract Pool is PoolERC20, IPool {
             true
         );
 
-        console.log(shares, sv, liquidityMoved, feeAmount);
-
         uint totalEarned = liquidityMoved - feeAmount;
 
         // effects
@@ -539,7 +537,6 @@ contract Pool is PoolERC20, IPool {
                 tickBitmap.flipTick(params.tickUpper, tickSpacing);
             }
         }
-        console.log('position liquidity', position.liquidity);
         int feeGrowthInside = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
@@ -552,7 +549,6 @@ contract Pool is PoolERC20, IPool {
             })
         );
 
-        console.log('feeGrowthInside', uint(feeGrowthInside));
         int liquidityDeltaPerTickX24;
 
         (amount0, amount1, liquidityDeltaPerTickX24) = TickMath.getAmounts(
@@ -574,23 +570,6 @@ contract Pool is PoolERC20, IPool {
                 );
             }
         }
-
-        console.log(
-            'fgi after',
-            uint(
-                ticks.getFeeGrowthInside(
-                    tickBitmap,
-                    Tick.FeeGrowthInsideParams({
-                        pnl: _pnl,
-                        tick: _slot0.tick,
-                        tickSpacing: tickSpacing,
-                        tickLower: params.tickLower,
-                        tickUpper: params.tickUpper,
-                        liquidity: position.liquidity
-                    })
-                )
-            )
-        );
 
         position.update(params.liquidityDelta, feeGrowthInside);
     }
@@ -819,11 +798,6 @@ contract Pool is PoolERC20, IPool {
         if (cache.liquidityStartX24 != state.liquidityPerTickX24)
             liquidityPerTickX24 = state.liquidityPerTickX24;
 
-        console.log(
-            'hooy',
-            cache.amountSpecified,
-            state.amountSpecifiedRemaining
-        );
         liquidityMoved = cache.amountSpecified - state.amountSpecifiedRemaining;
 
         if (fees) {
