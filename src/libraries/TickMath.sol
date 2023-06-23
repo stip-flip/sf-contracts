@@ -22,8 +22,8 @@ library TickMath {
 
     int internal constant Q24 = 2 ** 24;
 
-    uint internal constant FR_PRECISION = 1e9;
-    int internal constant IFR_PRECISION = 1e9;
+    uint internal constant FR_PRECISION = 1e18;
+    int160 internal constant IFR_PRECISION = 1e18;
 
     function sqrt(uint y) internal pure returns (uint z) {
         if (y > 3) {
@@ -40,7 +40,7 @@ library TickMath {
 
     function getTickAtFR(int160 fr) internal pure returns (int24 tick) {
         // fr precision is 9 decimals
-        int frInt = (fr - (fr % 1e9)) / 1e9;
+        int frInt = (fr - (fr % IFR_PRECISION)) / IFR_PRECISION;
         tick = int24(frInt);
     }
 
@@ -51,20 +51,20 @@ library TickMath {
 
     function iToFR(int tick) internal pure returns (int160 fr) {
         // fr precision is 9 decimals
-        fr = int160(tick) * 1e9;
+        fr = int160(tick) * IFR_PRECISION;
     }
 
     function toFR(uint amount) internal pure returns (uint fr) {
         // fr precision is 9 decimals
-        fr = amount * 1e9;
+        fr = amount * FR_PRECISION;
     }
 
     function iFromFR(int fr) internal pure returns (int tick) {
-        tick = int(fr / 1e9);
+        tick = fr / IFR_PRECISION;
     }
 
     function fromFR(uint fr) internal pure returns (uint amount) {
-        amount = fr / 1e9;
+        amount = fr / FR_PRECISION;
     }
 
     /// @dev Returns the amount deposited below and above the currentTick, + the liquidity delta fo all impacted ticks.
