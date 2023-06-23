@@ -82,7 +82,7 @@ library TickMath {
         int160 fr
     )
         public
-        view
+        pure
         returns (int amount0, int amount1, int liquidityDeltaPerTickX24)
     {
         uint24 tickDelta = LiquidityMath.tickDelta(tickLower, tickUpper);

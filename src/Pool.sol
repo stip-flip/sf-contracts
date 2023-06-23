@@ -247,18 +247,14 @@ contract Pool is PoolERC20, IPool {
     ) public override lock returns (int128) {
         // mark a checkpoint and update the pool to the last price if not already done
         updatePrice();
-        (
-            Position.Info storage position,
-            int amount0Int,
-            int amount1Int
-        ) = _modifyPosition(
-                ModifyPositionParams({
-                    owner: msg.sender,
-                    tickLower: tickLower,
-                    tickUpper: tickUpper,
-                    liquidityDelta: -int128(amount)
-                })
-            );
+        (Position.Info storage position, int amount0Int, ) = _modifyPosition(
+            ModifyPositionParams({
+                owner: msg.sender,
+                tickLower: tickLower,
+                tickUpper: tickUpper,
+                liquidityDelta: -int128(amount)
+            })
+        );
 
         if (amount0Int > 0) {
             _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
@@ -660,7 +656,7 @@ contract Pool is PoolERC20, IPool {
         );
     }
 
-    function _accumulatedFR() internal returns (int frAccumulated) {
+    function _accumulatedFR() internal view returns (int frAccumulated) {
         // int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
         //     .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
 
