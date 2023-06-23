@@ -112,7 +112,11 @@ contract PoolFactoryTest is Test {
         vm.startPrank(vm.addr(2));
         // the current tick and fr should be at -1201
         assertEq(getSlot0(long).tick, -1201, 'tick');
-        assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
+        assertEq(
+            getSlot0(long).fr,
+            -1200 * TickMath.IFR_PRECISION,
+            'funding rate'
+        );
         // make another deposit in the -500 / 500 tick range
         long.mint(vm.addr(2), -500, 500, 20_000 ether);
         vm.stopPrank();
@@ -188,7 +192,11 @@ contract PoolFactoryTest is Test {
             ((80_000 ether * 500) / 1e4) +
             ((traderBalanceBeforeExit * 500) / 1e4);
         console.log('expectedTokensOwed', expectedTokensOwed);
-        assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
+        assertEq(
+            getSlot0(long).fr,
+            -1200 * TickMath.IFR_PRECISION,
+            'funding rate'
+        );
         assertEq(getSlot0(long).tick, -1201, 'tick');
         assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         long.collect(vm.addr(1), -1200, 1200, uint128(expectedTokensOwed));
@@ -273,7 +281,11 @@ contract PoolFactoryTest is Test {
         assertEq(liquidity, 0, 'liquidity');
         uint expectedTokensOwed = 500_000 ether + positionPnlAfterExit; // 10% decrease in price;
 
-        assertEq(getSlot0(long).fr, -1200 * 1e9, 'funding rate');
+        assertEq(
+            getSlot0(long).fr,
+            -1200 * TickMath.IFR_PRECISION,
+            'funding rate'
+        );
         assertEq(getSlot0(long).tick, -1201, 'tick');
         assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         console.log(mockERC20.balanceOf(address(long)), expectedTokensOwed);

@@ -69,25 +69,43 @@ library LiquidityMath {
         }
     }
 
+    // @note this is actually not used
     /// @notice Multiply an usigned range delta by a signed liquidityPerTickX24 and revert if it overflows or underflows
     function liquidityDeltaFromTick(
         uint24 tickRange,
         int liquidityPerTickX24
     ) internal pure returns (int liquidityDelta) {
         unchecked {
-            liquidityDelta =
-                (uint24toInt(tickRange) * liquidityPerTickX24) /
-                IMAX_UINT24;
+            liquidityDelta = liquidityPerTickX24 > 0
+                ? int(
+                    FixedPointMathLib.mulDivUp(
+                        tickRange,
+                        uint(liquidityPerTickX24),
+                        MAX_UINT24
+                    )
+                )
+                : -int(
+                    FixedPointMathLib.mulDivUp(
+                        tickRange,
+                        uint(-liquidityPerTickX24),
+                        MAX_UINT24
+                    )
+                );
         }
     }
 
+    // @note this is actually not used
     /// @notice Multiply an usigned range delta by a signed liquidityPerTickX24 and revert if it overflows or underflows
     function liquidityDeltaFromTick(
         uint24 tickRange,
         uint liquidityPerTickX24
     ) internal pure returns (uint liquidityDelta) {
         unchecked {
-            liquidityDelta = (tickRange * liquidityPerTickX24) / MAX_UINT24;
+            liquidityDelta = FixedPointMathLib.mulDivUp(
+                tickRange,
+                liquidityPerTickX24,
+                MAX_UINT24
+            );
         }
     }
 
@@ -96,13 +114,21 @@ library LiquidityMath {
         int liquidityPerTickX24
     ) internal pure returns (int liquidityDelta) {
         unchecked {
-            // liquidityDelta = FixedPointMathLib.mulDivUp(
-            //     uint160toInt(frRange),
-            //     liquidityPerTickX24,
-            //     IMAX_UINT24
-            // );
-            liquidityDelta = ((uint160toInt(frRange) * liquidityPerTickX24) /
-                IMAX_UINT24).iFromFR();
+            liquidityDelta = liquidityPerTickX24 > 0
+                ? int(
+                    FixedPointMathLib.mulDivUp(
+                        frRange,
+                        uint(liquidityPerTickX24),
+                        MAX_UINT24 * TickMath.FR_PRECISION
+                    )
+                )
+                : -int(
+                    FixedPointMathLib.mulDivUp(
+                        frRange,
+                        uint(-liquidityPerTickX24),
+                        MAX_UINT24 * TickMath.FR_PRECISION
+                    )
+                );
         }
     }
 
@@ -116,8 +142,6 @@ library LiquidityMath {
                 liquidityPerTickX24,
                 MAX_UINT24 * TickMath.FR_PRECISION
             );
-            // liquidityDelta = ((frRange * liquidityPerTickX24) / MAX_UINT24)
-            //     .fromFR();
         }
     }
 
@@ -126,9 +150,22 @@ library LiquidityMath {
         uint24 tickRange
     ) internal pure returns (int liquidityPerTickX24) {
         unchecked {
-            liquidityPerTickX24 = tickRange == 0
-                ? int(0)
-                : (liquidityDelta * IMAX_UINT24) / uint24toInt(tickRange);
+            if (tickRange == 0) return 0;
+            liquidityPerTickX24 = liquidityDelta > 0
+                ? int(
+                    FixedPointMathLib.mulDivDown(
+                        uint(liquidityDelta),
+                        MAX_UINT24,
+                        tickRange
+                    )
+                )
+                : -int(
+                    FixedPointMathLib.mulDivDown(
+                        uint(-liquidityDelta),
+                        MAX_UINT24,
+                        tickRange
+                    )
+                );
         }
     }
 
@@ -136,8 +173,17 @@ library LiquidityMath {
         uint liquidity,
         uint liquidityPerTickX24
     ) internal pure returns (int160 delta) {
+        // delta = int160(
+        //     uint160((liquidity.toFR() * MAX_UINT24) / liquidityPerTickX24)
+        // );
         delta = int160(
-            uint160((liquidity.toFR() * MAX_UINT24) / liquidityPerTickX24)
+            uint160(
+                FixedPointMathLib.mulDivUp(
+                    liquidity,
+                    MAX_UINT24 * TickMath.FR_PRECISION,
+                    liquidityPerTickX24
+                )
+            )
         );
     }
 }

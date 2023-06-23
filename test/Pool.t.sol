@@ -93,12 +93,16 @@ contract PoolTest is Test {
             uint feeAmount,
             uint shares,
             int160 frAfter
-        ) = pool.previewEnter(100 ether, 1000 ether, 1200 * 1e9);
+        ) = pool.previewEnter(
+                100 ether,
+                1000 ether,
+                1200 * TickMath.IFR_PRECISION
+            );
 
         assertEq(liquidityMoved, 1000 ether);
         assertEq(feeAmount, (1000 ether * 500) / 1e4);
         assertEq(shares, ((1000 ether * (1e4 - 500)) / 1e4));
-        assertEq(frAfter, 1080 * 1e9);
+        assertEq(frAfter, 1080 * TickMath.IFR_PRECISION);
     }
 
     function testMintOnly() public {
@@ -124,13 +128,13 @@ contract PoolTest is Test {
         // mint 50_000 eth accross tick -1200 to 1200
         pool.mint(vm.addr(1), -1200, 1200, 50_000 ether);
         assertEq(getSlot0().tick, -1201, 'ct=-1201');
-        assertEq(getSlot0().fr, -1200 * 1e9, 'fr=-1200');
+        assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
         console.log('fr: ', uint160(-getSlot0().fr));
         // now mint 10_000 eth accross tick -500 to 500
         pool.mint(vm.addr(1), -500, 500, 10_000 ether);
         // the tick should still be at -1201
         assertEq(getSlot0().tick, -1201, 'ct=-1201');
-        assertEq(getSlot0().fr, -1200 * 1e9, 'fr=-1200');
+        assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
         vm.stopPrank();
     }
 
@@ -205,7 +209,7 @@ contract PoolTest is Test {
         assertEq(lm, 1000 ether, 'lm=1000');
         assertEq(feeAmount, (1000 ether * 500) / 1e4, 'feeAmount=500bps');
         assertEq(pool.totalLiquidities(), lm - feeAmount, 'ttl==lm-feeAmount');
-        assertEq(getSlot0().fr, 1080 * 1e9, 'fr=1080');
+        assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
         assertEq(getSlot0().tick, 1080, 'tick=1080');
         // the swap fees should have been accounted for
         assertEq(
@@ -256,7 +260,7 @@ contract PoolTest is Test {
         vm.stopPrank();
         assertEq(lm, 1000 ether, 'lm=1000');
         assertEq(pool.totalLiquidities(), lm - feeAmount, 'ttl==lm-feeAmount');
-        assertEq(getSlot0().fr, 1080 * 1e9, 'fr=1080');
+        assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
         assertEq(getSlot0().tick, 1080, 'tick=1080');
         // the swap fees should have been accounted for
         assertEq(
