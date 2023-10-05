@@ -57,7 +57,7 @@ contract PoolScript is Script {
         // ETH/USD price feed
         PriceConsumer ethConsumer = new PriceConsumer(
             0xD4a33860578De61DBAbDc8BFdb98FD742fA7028e,
-            100,
+            100, // 1%
             8
         );
 

@@ -58,16 +58,14 @@ contract LiquidityTest is Test {
     }
 
     function testLiquidityPerTickX24FromTick(
-        int liquidityDelta,
+        int128 liquidityDelta,
         uint24 tickRange
     ) public {
-        int liquidityPerTickX24 = LiquidityMath.liquidityPerTickX24FromTick(
-            liquidityDelta,
-            tickRange
-        );
+        // console.log(uint(liquidityDelta), tickRange);
+        LiquidityMath.liquidityPerTickX24FromTick(liquidityDelta, tickRange);
     }
 
-    function liquidityPerTickX24FromTick() public {
+    function testLiquidityPerTickX24FromTick() public {
         int liquidityDelta = 4771112767815133993419189331108040341934;
         uint24 tickRange = 37;
         int liquidityPerTickX24 = LiquidityMath.liquidityPerTickX24FromTick(

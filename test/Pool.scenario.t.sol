@@ -407,6 +407,11 @@ contract PoolFactoryTest is Test {
 
         console.log('before exit 1: ', long.balanceOf(vm.addr(2)));
 
+        console.log(
+            'position pnl 1: ',
+            uint(long.positionPnL(-1200, 1200, vm.addr(1)))
+        );
+
         mockOracle.setPrice(0.99 ether);
         // go forward in time to accumulate one day worth of funding rate
         // vm.warp(block.timestamp + 1 days);
@@ -448,27 +453,27 @@ contract PoolFactoryTest is Test {
 
         console.log('after exit 2: ', long.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
-        // vm.warp(block.timestamp + 10 days);
+        vm.warp(block.timestamp + 10 days);
 
-        // uint balanceBeforeEnter3 = mockERC20.balanceOf(vm.addr(2));
-        // console.log('balance before enter 3:', balanceBeforeEnter3);
+        uint balanceBeforeEnter3 = mockERC20.balanceOf(vm.addr(2));
+        console.log('balance before enter 3:', balanceBeforeEnter3);
 
-        // assertEq(
-        //     long.positionPnL(-1200, 1200, vm.addr(1)),
-        //     int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
-        //     'pnl 2'
-        // );
+        assertEq(
+            long.positionPnL(-1200, 1200, vm.addr(1)),
+            int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
+            'pnl 2'
+        );
 
-        // long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
+        long.enter(20_000 ether, 80_000 ether, type(int160).max, vm.addr(2));
 
-        // console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
+        console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
 
-        // vm.warp(block.timestamp + 1 days);
+        vm.warp(block.timestamp + 1 days);
 
-        // long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
+        long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
-        // assertEq(long.totalLiquidities(), 0, 'total liquidities');
-        // assertEq(long.traderLiquidities(), 0, 'trader liquidities');
+        assertEq(long.totalLiquidities(), 0, 'total liquidities');
+        assertEq(long.traderLiquidities(), 0, 'trader liquidities');
 
         vm.stopPrank();
     }

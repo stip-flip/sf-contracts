@@ -76,18 +76,53 @@ library Tick {
                 false
             );
             if (tickNext < params.tick) {
-                feeGrowthInside +=
-                    ((tickNext - params.tickLower) *
-                        int(params.liquidity) *
-                        (params.pnl - self[tickNext].feeGrowthOutside)) /
-                    (tickDelta * PRECISION);
+                // feeGrowthInside +=
+                //     ((tickNext - params.tickLower) *
+                //         int(params.liquidity) *
+                //         (params.pnl - self[tickNext].feeGrowthOutside)) /
+                //     (tickDelta * PRECISION);
+                feeGrowthInside += (params.pnl -
+                    self[tickNext].feeGrowthOutside) > 0
+                    ? int(
+                        FixedPointMathLib.mulDivDown(
+                            uint24(tickNext - params.tickLower) *
+                                params.liquidity,
+                            uint(params.pnl - self[tickNext].feeGrowthOutside),
+                            uint(tickDelta * PRECISION)
+                        )
+                    )
+                    : -int(
+                        FixedPointMathLib.mulDivDown(
+                            uint24(tickNext - params.tickLower) *
+                                params.liquidity,
+                            uint(self[tickNext].feeGrowthOutside - params.pnl),
+                            uint(tickDelta * PRECISION)
+                        )
+                    );
             } else {
                 // the tick delta is fully below the active tick, formula will be PnL - tickNext.feeGrowthOutside
-                feeGrowthInside +=
-                    ((tickNext - params.tickLower) *
-                        int(params.liquidity) *
-                        self[tickNext].feeGrowthInside) /
-                    (tickDelta * PRECISION);
+                // feeGrowthInside +=
+                //     ((tickNext - params.tickLower) *
+                //         int(params.liquidity) *
+                //         self[tickNext].feeGrowthInside) /
+                //     (tickDelta * PRECISION);
+                feeGrowthInside += self[tickNext].feeGrowthInside > 0
+                    ? int(
+                        FixedPointMathLib.mulDivDown(
+                            uint24(tickNext - params.tickLower) *
+                                params.liquidity,
+                            uint(self[tickNext].feeGrowthInside),
+                            uint(tickDelta * PRECISION)
+                        )
+                    )
+                    : -int(
+                        FixedPointMathLib.mulDivDown(
+                            uint24(tickNext - params.tickLower) *
+                                params.liquidity,
+                            uint(-self[tickNext].feeGrowthInside),
+                            uint(tickDelta * PRECISION)
+                        )
+                    );
             }
             params.tickLower = tickNext;
         }

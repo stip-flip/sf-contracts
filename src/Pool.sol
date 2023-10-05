@@ -289,13 +289,13 @@ contract Pool is PoolERC20, IPool {
             tickUpper
         );
 
-        SwapMath.SwapState memory state = _previewUpdate();
+        // SwapMath.SwapState memory state = _previewUpdate();
 
         int fgi = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
-                pnl: state.pnl,
-                tick: state.tick,
+                pnl: pnl,
+                tick: slot0.tick,
                 tickSpacing: tickSpacing,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
@@ -405,10 +405,30 @@ contract Pool is PoolERC20, IPool {
 
         uint sv = sharesValue(shares);
         int traderPnl = int(sv) -
-            (int(shares * averageSharesValue[msg.sender]) / int(PRECISION));
+            int(
+                FixedPointMathLib.mulDivUp(
+                    shares,
+                    averageSharesValue[msg.sender],
+                    PRECISION
+                )
+            );
 
         // increase the total pnl of the pool with the trader pnl
-        pnl -= (traderPnl * int(PRECISION)) / int(totalLiquidities);
+        pnl -= traderPnl > 0
+            ? int(
+                FixedPointMathLib.mulDivUp(
+                    uint(traderPnl),
+                    PRECISION,
+                    totalLiquidities
+                )
+            )
+            : -int(
+                FixedPointMathLib.mulDivUp(
+                    uint(-traderPnl),
+                    PRECISION,
+                    totalLiquidities
+                )
+            );
 
         (uint liquidityMoved, uint feeAmount) = _swap(
             -int(sv),
@@ -608,11 +628,7 @@ contract Pool is PoolERC20, IPool {
                 int(lastPrice);
         }
         // add the accumulated FR to the liquidity to move
-        liquidityToMove -=
-            (slot0.fr *
-                int(block.timestamp - lastUpdate) *
-                int(totalLiquidities)).iFromFR() /
-            (int(FR_TIME_BASIS) * FinMath.iBPS);
+        liquidityToMove -= _accumulatedFR();
         bool zeroForOne = liquidityToMove < 0;
         state = SwapMath.SwapState({
             amountSpecifiedRemaining: uint(

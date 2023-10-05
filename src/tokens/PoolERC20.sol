@@ -198,9 +198,12 @@ abstract contract PoolERC20 {
     ) internal view returns (uint) {
         unchecked {
             return
-                (((balanceOf[to] * averageSharesValue[to]) +
-                    sharesValue(amount)) * PRECISION) /
-                (balanceOf[to] + amount);
+                FixedPointMathLib.mulDivUp(
+                    ((balanceOf[to] * averageSharesValue[to]) +
+                        sharesValue(amount)),
+                    PRECISION,
+                    balanceOf[to] + amount
+                );
         }
     }
 

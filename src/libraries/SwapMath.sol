@@ -154,14 +154,19 @@ library SwapMath {
                         params.tickSpacing,
                         false
                     );
-                    state.pnl +=
-                        (int(step.feeAmount) * PRECISION) /
-                        int(state.totalLiquidities);
+                    state.pnl += int(
+                        FixedPointMathLib.mulDivUp(
+                            step.feeAmount,
+                            uint(PRECISION),
+                            (state.totalLiquidities)
+                        )
+                    );
                     // we keep accounting of feeGrowthInside for the tick on the right of the range
                     // since that range is not fully filled, we add the liquidity left in range to the totalLiquidities
-                    ticks[previousTick].feeGrowthInside +=
-                        (int(step.feeAmount) * PRECISION) /
-                        int(
+                    ticks[previousTick].feeGrowthInside += int(
+                        FixedPointMathLib.mulDivDown(
+                            step.feeAmount,
+                            uint(PRECISION),
                             state.totalLiquidities +
                                 LiquidityMath.liquidityDeltaFromFR(
                                     uint160(
@@ -169,15 +174,24 @@ library SwapMath {
                                     ),
                                     state.liquidityPerTickX24
                                 )
-                        );
+                        )
+                    );
                 } else {
-                    state.pnl +=
-                        (int(step.feeAmount) * PRECISION) /
-                        int(state.totalLiquidities + step.liquidityMoved); // @todo we should always track how much liquidity was actually moved
-                    // since here totalLiquidities is decreased by feeamount on each step, which screw the fee accounting here
-                    ticks[step.tickNext].feeGrowthInside +=
-                        (int(step.feeAmount) * PRECISION) /
-                        int(state.totalLiquidities + step.liquidityAvailable);
+                    state.pnl += int(
+                        FixedPointMathLib.mulDivUp(
+                            step.feeAmount,
+                            uint(PRECISION),
+                            (state.totalLiquidities + step.liquidityMoved)
+                        )
+                    );
+
+                    ticks[step.tickNext].feeGrowthInside += int(
+                        FixedPointMathLib.mulDivDown(
+                            step.feeAmount,
+                            uint(PRECISION),
+                            (state.totalLiquidities + step.liquidityAvailable)
+                        )
+                    );
                 }
             }
             if (params.zeroForOne) {
@@ -307,7 +321,7 @@ library SwapMath {
         liquidityAvailable = liquidityMoved;
 
         // @todo see if we can optimize
-        feeAmount = FixedPointMathLib.mulDivDown(
+        feeAmount = FixedPointMathLib.mulDivUp(
             liquidityMoved > state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
                 : liquidityMoved,
