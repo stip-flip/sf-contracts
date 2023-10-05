@@ -6,5 +6,4 @@ cache/
 out/
 test_/
 broadcast/
-lib/
 .env
