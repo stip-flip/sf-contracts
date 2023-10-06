@@ -71,3 +71,16 @@ contract PoolScript is Script {
         vm.stopBroadcast();
     }
 }
+
+contract UpgradeScript is Script {
+    function run() public {
+        vm.startBroadcast();
+        // deploy a new pool implementation
+        Pool pool = new Pool();
+        PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+
+        factory.setPoolImplementation(address(pool));
+
+        vm.stopBroadcast();
+    }
+}

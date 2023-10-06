@@ -21,6 +21,8 @@ abstract contract PoolERC20 {
     uint public totalSupply;
 
     // These 2 variables arguably belong to the pool, but we need them there a level below
+
+    // trader liquidities
     uint public traderLiquidities;
     uint public totalLiquidities;
 

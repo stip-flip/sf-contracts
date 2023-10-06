@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.8.6;
 
-import './interfaces/IPool.sol';
+import './abstract/Proxy.sol';
 import './libraries/SafeCast.sol';
 import './libraries/Tick.sol';
 import './libraries/TickBitmap.sol';
@@ -12,9 +12,11 @@ import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
 import './libraries/SwapMath.sol';
 import './interfaces/IOracle.sol';
+import './interfaces/IPool.sol';
+import './interfaces/IImplementor.sol';
 import './tokens/PoolERC20.sol';
 
-contract Pool is PoolERC20, IPool {
+contract Pool is PoolERC20, Proxy, IPool {
     using TickMath for int24;
     using TickMath for int;
     using SafeCast for uint;
@@ -23,6 +25,8 @@ contract Pool is PoolERC20, IPool {
     using TickBitmap for mapping(int16 => uint);
     using Position for mapping(bytes32 => Position.Info);
     using Position for Position.Info;
+
+    IImplementor public implementor;
 
     address public collateral;
 
@@ -98,6 +102,8 @@ contract Pool is PoolERC20, IPool {
     ) external {
         require(slot0.unlocked == false, 'initialized');
 
+        implementor = IImplementor(msg.sender);
+
         leftMostInitializedTick = TickMath.MAX_TICK - 1;
         rightMostInitializedTick = TickMath.MIN_TICK + 1;
 
@@ -125,6 +131,10 @@ contract Pool is PoolERC20, IPool {
         lastPrice = oracle.getPrice().price;
 
         slot0.unlocked = true;
+    }
+
+    function _implementation() internal view override returns (address) {
+        return implementor.poolImplementation();
     }
 
     /// @dev Common checks for valid tick inputs.

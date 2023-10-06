@@ -17,11 +17,11 @@ contract PoolHandler {
     }
 
     function mint(int24 tickLower, int24 tickUpper, uint128 amount) external {
-        pool.mint(tickLower, tickUpper, amount);
+        pool.mint(msg.sender, tickLower, tickUpper, amount);
     }
 }
 
-contract PoolInvariant is Test, StdInvariant {
+contract PoolInvariant is Test {
     MockERC20 mockERC20 = new MockERC20('TST');
     MockOracle mockOracle = new MockOracle();
 
@@ -44,7 +44,7 @@ contract PoolInvariant is Test, StdInvariant {
         for (uint i = 1; i < 11; i++) {
             vm.startPrank(vm.addr(i));
             mockERC20.mintFor(1_000_000 ether);
-            vm.targetSender(vm.addr(i));
+            targetSender(vm.addr(i));
             vm.stopPrank();
         }
     }

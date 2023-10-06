@@ -4,6 +4,7 @@ pragma solidity =0.8.6;
 import './libraries/Clones.sol';
 
 import './interfaces/IPoolFactory.sol';
+import './interfaces/IImplementor.sol';
 
 import './NoDelegateCall.sol';
 
@@ -11,12 +12,12 @@ import './Pool.sol';
 
 /// @title Canonical Uniswap V3 factory
 /// @notice Deploys Uniswap V3 pools and manages ownership and control over pool protocol fees
-contract PoolFactory is IPoolFactory, NoDelegateCall {
+contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
     using Clones for address;
     /// @inheritdoc IPoolFactory
     address public override owner;
 
-    address public poolImplementation;
+    address public override poolImplementation;
 
     mapping(bytes32 => Market) public markets;
 
@@ -31,6 +32,13 @@ contract PoolFactory is IPoolFactory, NoDelegateCall {
         emit OwnerChanged(address(0), msg.sender);
 
         poolImplementation = address(new Pool());
+    }
+
+    // proxy functions meant to be removed for production
+    /// @notice Proxy function, not secured and only meant for testing
+    // @todo remove this function
+    function setPoolImplementation(address _poolImplementation) external {
+        poolImplementation = _poolImplementation;
     }
 
     function createMarket(

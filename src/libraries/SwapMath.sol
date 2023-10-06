@@ -75,7 +75,7 @@ library SwapMath {
     ) internal {
         uint totalFees;
 
-        // cache the amount to swap
+        // cache the amount of fees for this swap
         if (params.fee != 0) {
             totalFees = FixedPointMathLib.mulDivUp(
                 state.amountSpecifiedRemaining,
@@ -98,9 +98,9 @@ library SwapMath {
 
             // Mark trader pnl if any,
             // @todo might be able to wrap it in the if statement below, as pnlSnapshot are passed only when fees are on
-            // pnlSnapshot also occur only when swap is zeroforOne (trader exit)
+            // pnlSnapshot also occur only when swap is zeroforOne(<<) (trader exit)
             if (params.pnlSnapshot != 0) {
-                // find the previous tick
+                // find the previous tick (upper tick in zeroForOne)
                 int24 upperTick = tickBitmap.nextInitializedTick(
                     state.tick,
                     params.tickSpacing,
