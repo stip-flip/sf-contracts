@@ -2,6 +2,7 @@
   "solidity.compileUsingRemoteVersion": "v0.8.6+commit.11564f7e",
   "solidity.remappings": [
     "@chainlink/=lib/chainlink/contracts/src/v0.8",
-    "@solmate/=lib/solmate/src/",
+    "@openzeppelin/=lib/openzeppelin-contracts",
+    "@solmate/=lib/solmate/src/"
   ]
 }

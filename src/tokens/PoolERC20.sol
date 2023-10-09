@@ -22,16 +22,22 @@ abstract contract PoolERC20 {
 
     // These 2 variables arguably belong to the pool, but we need them there a level below
 
-    // trader liquidities
+    // trader liquidities are the liquidities currently used by the traders
     uint public traderLiquidities;
+    // total liquidies are the liquidities needed to secure the trader trades
+    // if totalLiquidities is higher than traderLiquidities, the traders are making money
+    // if totalLiquidities is lower than traderLiquidities, the traders are losing money
     uint public totalLiquidities;
 
     mapping(address => uint) public balanceOf;
 
     mapping(address => mapping(address => uint)) public allowance;
 
+    // for each user, we keep track of the average value of their shares
+    // this let us compute their PnL easily.
     mapping(address => uint) internal averageSharesValue;
 
+    // the debt for each user
     mapping(address => uint) public debt;
 
     uint internal constant PRECISION = 1e18;

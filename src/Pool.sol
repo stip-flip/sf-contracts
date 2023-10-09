@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.8.6;
 
-import './abstract/Proxy.sol';
 import './libraries/SafeCast.sol';
 import './libraries/Tick.sol';
 import './libraries/TickBitmap.sol';
@@ -16,7 +15,7 @@ import './interfaces/IPool.sol';
 import './interfaces/IImplementor.sol';
 import './tokens/PoolERC20.sol';
 
-contract Pool is PoolERC20, Proxy, IPool {
+contract Pool is PoolERC20, IPool {
     using TickMath for int24;
     using TickMath for int;
     using SafeCast for uint;
@@ -25,8 +24,6 @@ contract Pool is PoolERC20, Proxy, IPool {
     using TickBitmap for mapping(int16 => uint);
     using Position for mapping(bytes32 => Position.Info);
     using Position for Position.Info;
-
-    IImplementor public implementor;
 
     address public collateral;
 
@@ -60,7 +57,7 @@ contract Pool is PoolERC20, Proxy, IPool {
     /// @inheritdoc IPoolState
     Slot0 public override slot0;
 
-    // the pnl for all LPs, accumulated since pool creation, divided by totalLiquidities
+    // the pnl for all LPs, accumulated since pool creation, per unit of liquidity
     int public override pnl;
 
     uint public constant FR_TIME_BASIS = 1 days;
@@ -102,8 +99,6 @@ contract Pool is PoolERC20, Proxy, IPool {
     ) external {
         require(slot0.unlocked == false, 'initialized');
 
-        implementor = IImplementor(msg.sender);
-
         leftMostInitializedTick = TickMath.MAX_TICK - 1;
         rightMostInitializedTick = TickMath.MIN_TICK + 1;
 
@@ -113,11 +108,11 @@ contract Pool is PoolERC20, Proxy, IPool {
         // initialize the ERC20 attached to that pool
         initialize(
             long_
-                ? string(abi.encodePacked('flip-', name_))
-                : string(abi.encodePacked('stup-', name_)),
+                ? string(abi.encodePacked('stup-', name_))
+                : string(abi.encodePacked('flip-', name_)),
             long_
-                ? string(abi.encodePacked('f-', name_))
-                : string(abi.encodePacked('s-', name_)),
+                ? string(abi.encodePacked('s-', name_))
+                : string(abi.encodePacked('f-', name_)),
             18
         );
         // @todo this should also be a constant
@@ -131,10 +126,6 @@ contract Pool is PoolERC20, Proxy, IPool {
         lastPrice = oracle.getPrice().price;
 
         slot0.unlocked = true;
-    }
-
-    function _implementation() internal view override returns (address) {
-        return implementor.poolImplementation();
     }
 
     /// @dev Common checks for valid tick inputs.
@@ -164,7 +155,7 @@ contract Pool is PoolERC20, Proxy, IPool {
         return oracle.getPrice();
     }
 
-    /// @dev noDelegateCall is applied indirectly via _modifyPosition
+    /// @inheritdoc IPoolActions
     function mint(
         address recipient,
         int24 tickLower,
@@ -265,7 +256,10 @@ contract Pool is PoolERC20, Proxy, IPool {
                 liquidityDelta: -int128(amount)
             })
         );
-
+        console.log('amount0Int');
+        console.logInt(amount0Int);
+        // totalLiquidities += uint(amount0Int);
+        // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
         if (amount0Int > 0) {
             _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
         }
@@ -382,6 +376,7 @@ contract Pool is PoolERC20, Proxy, IPool {
     {
         SwapMath.SwapState memory state = _previewUpdate();
 
+        // translate the shares to a liquidity amount
         uint sv = FixedPointMathLib.mulDivDown(
             shares,
             state.totalLiquidities,
@@ -396,6 +391,8 @@ contract Pool is PoolERC20, Proxy, IPool {
             type(int160).min,
             true
         );
+        // the pnl is the difference between the amount of liquidities moved (minus the fees)
+        // and the average shares value of the trader
         pnl_ =
             int(liquidityMoved - feeAmount) -
             int((shares * averageSharesValue[msg.sender]) / PRECISION);

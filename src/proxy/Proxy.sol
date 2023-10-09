@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts (last updated v4.6.0) (proxy/Proxy.sol)
+import '../interfaces/IImplementor.sol';
+
+import 'forge-std/console.sol';
 
 pragma solidity ^0.8.0;
 
@@ -13,13 +14,20 @@ pragma solidity ^0.8.0;
  *
  * The success and return data of the delegated call will be returned back to the caller of the proxy.
  */
-abstract contract Proxy {
+contract Proxy {
+    IImplementor public implementor;
+
+    constructor() {
+        implementor = IImplementor(msg.sender);
+    }
+
     /**
      * @dev Delegates the current call to `implementation`.
      *
      * This function does not return to its internal call site, it will return directly to the external caller.
      */
     function _delegate(address implementation) internal virtual {
+        console.log('delegate');
         assembly {
             // Copy msg.data. We take full control of memory in this inline assembly
             // block because it will not return to Solidity code. We overwrite the
@@ -55,7 +63,9 @@ abstract contract Proxy {
      * @dev This is a virtual function that should be overridden so it returns the address to which the fallback function
      * and {_fallback} should delegate.
      */
-    function _implementation() internal view virtual returns (address);
+    function _implementation() internal view returns (address) {
+        return implementor.poolImplementation();
+    }
 
     /**
      * @dev Delegates the current call to the address returned by `_implementation()`.
@@ -63,7 +73,8 @@ abstract contract Proxy {
      * This function does not return to its internal call site, it will return directly to the external caller.
      */
     function _fallback() internal virtual {
-        _beforeFallback();
+        // _beforeFallback();
+        console.log(_implementation());
         _delegate(_implementation());
     }
 
@@ -72,6 +83,7 @@ abstract contract Proxy {
      * function in the contract matches the call data.
      */
     fallback() external virtual {
+        console.log('fallback');
         _fallback();
     }
 
@@ -81,5 +93,5 @@ abstract contract Proxy {
      *
      * If overridden should call `super._beforeFallback()`.
      */
-    function _beforeFallback() internal virtual {}
+    // function _beforeFallback() internal virtual {}
 }

@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity =0.8.6;
 
+import '@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol';
+
 import './libraries/Clones.sol';
 
 import './interfaces/IPoolFactory.sol';
 import './interfaces/IImplementor.sol';
+
+import './proxy/Proxy.sol';
 
 import './NoDelegateCall.sol';
 
@@ -13,7 +17,7 @@ import './Pool.sol';
 /// @title Canonical Uniswap V3 factory
 /// @notice Deploys Uniswap V3 pools and manages ownership and control over pool protocol fees
 contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
-    using Clones for address;
+    // using Clones for address;
     /// @inheritdoc IPoolFactory
     address public override owner;
 
@@ -52,23 +56,34 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             abi.encodePacked(collateral, address(oracle), oracle.deviation())
         );
         require(markets[key].long == address(0), 'Market already exists');
-        short = poolImplementation.clone();
-        long = poolImplementation.clone();
+        short = address(
+            new ERC1967Proxy(
+                poolImplementation,
+                abi.encodeWithSignature(
+                    'initialize(uint24,address,address,string,bool)',
+                    oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
+                    collateral,
+                    address(oracle),
+                    name,
+                    false
+                )
+            )
+        );
+        long = address(
+            new ERC1967Proxy(
+                poolImplementation,
+                abi.encodeWithSignature(
+                    'initialize(uint24,address,address,string,bool)',
+                    oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
+                    collateral,
+                    address(oracle),
+                    name,
+                    true
+                )
+            )
+        );
 
-        Pool(short).initialize(
-            oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
-            collateral,
-            address(oracle),
-            name,
-            false
-        );
-        Pool(long).initialize(
-            oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network,
-            collateral,
-            address(oracle),
-            name,
-            true
-        );
+        console.log(poolImplementation);
 
         markets[key] = Market(short, long);
         // populate mapping in the reverse direction, deliberate choice to avoid the cost of comparing addresses
