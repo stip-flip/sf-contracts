@@ -18,7 +18,7 @@ On each price update, we need to secure or release some active liquidities, to a
 
 ## Positions
 
-To take a position on a perpetual, you need to swap for a Stup(short) or Flip(long) token. S&F effectively mint the token in exchange for your collateral.
+To take a position on a perpetual, you need to swap for a Flip(short) or Stup(long) token. S&F effectively mint the token in exchange for your collateral.
 Tokens are fungible, you can send them to anyone, lock them as collateral etc. S&F also allow for leverage, you can swap for more tokens than your collateral, up to a given limit (depending on the swap fees and collateral ratio).
 Leverage position have the particularity to keep a debt for a given user, ie if I swap for 2x leverage, I will have a debt of 1x, and I will need to swap back my tokens to repay my debt.
 It also make my position liquidatable. As soon as my collateral + liquidation buffer is worth less than my S&F tokens, anyone can liquidate my position and take my collateral amount.

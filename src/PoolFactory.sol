@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: BUSL-1.1
-pragma solidity =0.8.6;
+pragma solidity >=0.8.6;
 
-import '@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol';
+import './ERC1967.sol';
 
 import './libraries/Clones.sol';
 
 import './interfaces/IPoolFactory.sol';
 import './interfaces/IImplementor.sol';
-
-import './proxy/Proxy.sol';
 
 import './NoDelegateCall.sol';
 
@@ -57,7 +55,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         );
         require(markets[key].long == address(0), 'Market already exists');
         short = address(
-            new ERC1967Proxy(
+            new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
                     'initialize(uint24,address,address,string,bool)',
@@ -70,7 +68,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             )
         );
         long = address(
-            new ERC1967Proxy(
+            new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
                     'initialize(uint24,address,address,string,bool)',
@@ -82,8 +80,6 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
                 )
             )
         );
-
-        console.log(poolImplementation);
 
         markets[key] = Market(short, long);
         // populate mapping in the reverse direction, deliberate choice to avoid the cost of comparing addresses

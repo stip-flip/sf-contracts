@@ -256,11 +256,10 @@ contract Pool is PoolERC20, IPool {
                 liquidityDelta: -int128(amount)
             })
         );
-        console.log('amount0Int');
-        console.logInt(amount0Int);
-        // totalLiquidities += uint(amount0Int);
+
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (amount0Int > 0) {
+        if (amount0Int < 0) {
+            totalLiquidities -= uint(-amount0Int);
             _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
         }
 
@@ -375,7 +374,6 @@ contract Pool is PoolERC20, IPool {
         returns (uint liquidityMoved, uint feeAmount, int160 frAfter, int pnl_)
     {
         SwapMath.SwapState memory state = _previewUpdate();
-
         // translate the shares to a liquidity amount
         uint sv = FixedPointMathLib.mulDivDown(
             shares,
@@ -610,7 +608,25 @@ contract Pool is PoolERC20, IPool {
         // virtually update the pool to the latest price
         PriceData memory p = oracle.getPrice();
         int liquidityToMove;
+        // if the pool is long, an increase in price means we need to secure more totalLiquidities for the traders,
+        // so liquidityToMove is positive
         if (long) {
+            liquidityToMove = p.price > lastPrice
+                ? int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        p.price - lastPrice,
+                        lastPrice
+                    )
+                )
+                : -int(
+                    FixedPointMathLib.mulDivUp(
+                        totalLiquidities,
+                        lastPrice - p.price,
+                        lastPrice
+                    )
+                );
+        } else {
             liquidityToMove = p.price > lastPrice
                 ? -int(
                     FixedPointMathLib.mulDivUp(
@@ -626,13 +642,6 @@ contract Pool is PoolERC20, IPool {
                         lastPrice
                     )
                 );
-            // liquidityToMove =
-            //     (int(totalLiquidities) * (int(p.price) - int(lastPrice))) /
-            //     int(lastPrice);
-        } else {
-            liquidityToMove =
-                (int(totalLiquidities) * (int(lastPrice) - int(p.price))) /
-                int(lastPrice);
         }
         // add the accumulated FR to the liquidity to move
         liquidityToMove -= _accumulatedFR();
