@@ -1,5 +1,8 @@
 ### Why ETC
 
+ETC has a market cap of 2.9 billions dollars, and has 1/5th the hashrate of ETH before the merge.
+it makes ETC a very secure network, and a very cheap one to use. ETC also has enough value to be used as the collateral for synthetics.
+
 S&F deploys on ETC because it is the only censorhip resistent Smart Contract runtime.
 S&F is permissionless, anyone can decide to deploy a new pool tracking the price of anything.
 
