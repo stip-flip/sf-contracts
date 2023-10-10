@@ -14,13 +14,10 @@ address constant STUP_BTC = 0x26A808F70Faf39b8De2f97E3c9644ab76f90C40D;
 
 contract PoolGoerli is Test {
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9842302);
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
-        PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
-
-        factory.setPoolImplementation(address(new Pool()));
     }
 
     function testLive() public {
@@ -32,27 +29,9 @@ contract PoolGoerli is Test {
 
         ERC1967(payable(STUP_ETH)).upgradeTo(address(new Pool()));
 
-        console.log(msg.sender, vm.envAddress('DEPLOYER_ADDRESS'));
-
-        (
-            uint liquidityMoved,
-            uint feeAmount,
-            int160 frAfter,
-            int pnlBefore
-        ) = stupEth.previewExit(
-                stupEth.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
-            );
-
-        // if an LP remove liquidities, the trader pnl should be left untouched
-        // the sharesValue should not change either
-        stupEth.burn(-1200, 1200, 100_000 ether);
-
-        (, , , int pnlAfter) = stupEth.previewExit(
+        stupEth.previewExit(
             stupEth.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
         );
-
-        console.logInt(pnlBefore);
-        console.logInt(pnlAfter);
 
         vm.stopPrank();
     }

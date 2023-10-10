@@ -76,7 +76,7 @@ abstract contract PoolERC20 {
 
     function sharesValue(uint shares) public view returns (uint) {
         return
-            FixedPointMathLib.mulDivUp(
+            FixedPointMathLib.mulDivDown(
                 shares,
                 totalLiquidities,
                 traderLiquidities
@@ -206,7 +206,7 @@ abstract contract PoolERC20 {
     ) internal view returns (uint) {
         unchecked {
             return
-                FixedPointMathLib.mulDivUp(
+                FixedPointMathLib.mulDivDown(
                     ((balanceOf[to] * averageSharesValue[to]) +
                         sharesValue(amount)),
                     PRECISION,
