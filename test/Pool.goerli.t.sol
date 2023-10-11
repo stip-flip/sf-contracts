@@ -6,15 +6,15 @@ import '../src/ERC1967.sol';
 
 import 'forge-std/Test.sol';
 
-address constant FLIP_ETH = 0x7D04A2167718128c21e4fe627647d29C2f5Ca1bF;
-address constant STUP_ETH = 0xA94EeB310B15740a57aDae6fb1cc4cCc8C60eD60;
+address constant FLIP_ETH = 0x9287BA9716Aaa17c194aa31C1079833FfD231Dd6;
+address constant STUP_ETH = 0x9b7FDde330Ab04d138210b0eA47a332Ef4a63424;
 
-address constant FLIP_BTC = 0x29f31f92F649E47FEC5edB0d178Da3CDe59adF43;
-address constant STUP_BTC = 0x26A808F70Faf39b8De2f97E3c9644ab76f90C40D;
+address constant FLIP_BTC = 0x24b6EF531575f8946B6E1560D202222d18b24eca;
+address constant STUP_BTC = 0x17334ce221702C27A40fe2c749198FD8AF0Fe1A9;
 
 contract PoolGoerli is Test {
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9847675);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9848082);
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
@@ -33,24 +33,18 @@ contract PoolGoerli is Test {
         );
 
         flipBTC.enter(
-            10000 ether,
+            20000 ether,
             20000 ether,
             887000000000000,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        (
-            uint liquidityMoved,
-            uint feeAmount,
-            int160 frAfter,
-            int pnl_
-        ) = flipBTC.previewExit(
-                flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
-            );
-
-        console.log(liquidityMoved, feeAmount);
-
-        console.logInt(frAfter);
+        int pnl_ = flipBTC.positionPnL(
+            -1200,
+            1200,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+        console.log('pnl');
         console.logInt(pnl_);
 
         vm.stopPrank();

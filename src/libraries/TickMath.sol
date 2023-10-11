@@ -67,6 +67,10 @@ library TickMath {
         amount = fr / FR_PRECISION;
     }
 
+    function deltaFR(int160 fr1, int160 fr2) internal pure returns (uint160) {
+        return fr1 > fr2 ? uint160(fr1 - fr2) : uint160(fr2 - fr1);
+    }
+
     /// @dev Returns the amount deposited below and above the currentTick, + the liquidity delta fo all impacted ticks.
     /// @param tickLower The lower tick of the range
     /// @param tickUpper The upper tick of the range

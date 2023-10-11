@@ -23,6 +23,7 @@ library Tick {
         // amount of net liquidity added (subtracted) when tick is crossed from left to right (right to left),
         int netLiquidityPerTickX24;
         // fee growth accumulated after the tick went in range (useful when calculating fee accumulating for all tick above the current tick)
+        // takes into account the case where that tick is partially filled
         int feeGrowthInside;
         // fee growth accumulated before the tick went in rangen(useful when calculating fee accumulating for all tick below the current tick)
         int feeGrowthOutside;
@@ -76,11 +77,7 @@ library Tick {
                 false
             );
             if (tickNext < params.tick) {
-                // feeGrowthInside +=
-                //     ((tickNext - params.tickLower) *
-                //         int(params.liquidity) *
-                //         (params.pnl - self[tickNext].feeGrowthOutside)) /
-                //     (tickDelta * PRECISION);
+                // the tick delta is fully below the active tick, formula will be PnL - tickNext.feeGrowthOutside
                 feeGrowthInside += (params.pnl -
                     self[tickNext].feeGrowthOutside) > 0
                     ? int(
@@ -100,12 +97,7 @@ library Tick {
                         )
                     );
             } else {
-                // the tick delta is fully below the active tick, formula will be PnL - tickNext.feeGrowthOutside
-                // feeGrowthInside +=
-                //     ((tickNext - params.tickLower) *
-                //         int(params.liquidity) *
-                //         self[tickNext].feeGrowthInside) /
-                //     (tickDelta * PRECISION);
+                // the tick delta is above or wrapping the current tick
                 feeGrowthInside += self[tickNext].feeGrowthInside > 0
                     ? int(
                         FixedPointMathLib.mulDivDown(

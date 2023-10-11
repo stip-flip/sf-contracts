@@ -291,9 +291,6 @@ contract Pool is PoolERC20, IPool {
             tickLower,
             tickUpper
         );
-
-        // SwapMath.SwapState memory state = _previewUpdate();
-
         int fgi = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
@@ -305,6 +302,7 @@ contract Pool is PoolERC20, IPool {
                 liquidity: position.liquidity
             })
         );
+
         return fgi - position.feeGrowthInsideLast;
     }
 

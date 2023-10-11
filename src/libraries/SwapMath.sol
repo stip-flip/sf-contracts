@@ -140,13 +140,16 @@ library SwapMath {
                         : frNext < params.frLimit
                 )
                     ? params.frLimit
-                    : int160(step.tickNext.iToFR()),
+                    : frNext,
+                frNext,
                 params.fee,
                 totalFees
             );
+
             state.feeAmount += step.feeAmount;
             // assign the swapfees to the feeGrowthInside of the next initialised tick, pro rata to the filling of the current range
             if (step.feeAmount > 0) {
+                // << zeroForOne
                 if (params.zeroForOne) {
                     // find the previous tick, you might be able to optimize here, by using the previous tickNext
                     int24 previousTick = tickBitmap.nextInitializedTick(
@@ -177,6 +180,7 @@ library SwapMath {
                         )
                     );
                 } else {
+                    // >> oneForZero
                     state.pnl += int(
                         FixedPointMathLib.mulDivUp(
                             step.feeAmount,
@@ -194,6 +198,7 @@ library SwapMath {
                     );
                 }
             }
+
             if (params.zeroForOne) {
                 state.totalLiquidities -= step.liquidityMoved;
             } else {
@@ -201,6 +206,7 @@ library SwapMath {
             }
             state = computeCrossTickSwap(state, step, ticks, params.zeroForOne);
         }
+        // >> oneForZero
         if (!params.zeroForOne) {
             // } else {
             // @todo handle the case where we do have some remaining liquidity, which invalidate the current FR
@@ -250,13 +256,8 @@ library SwapMath {
                 step.feeAmount
             ) = computeSwapStep(
                 state,
-                (
-                    !params.zeroForOne
-                        ? frNext > params.frLimit
-                        : frNext < params.frLimit
-                )
-                    ? params.frLimit
-                    : int160(step.tickNext.iToFR()),
+                params.frLimit,
+                frNext,
                 params.fee,
                 totalFees
             );
@@ -292,33 +293,34 @@ library SwapMath {
     /// @notice Computes the result of swapping some amount in, or amount out, given the parameters of the swap
     /// @dev The fee, plus the amount in, will never exceed the amount remaining if the swap's `amountSpecified` is positive
     /// @param state The state
-    /// @param frTarget The FR that cannot be exceeded, from which the direction of the swap is inferred
+    /// @param frLimit The FR that cannot be exceeded, from which the direction of the swap is inferred
+    /// @param frNext the fr of the next tick
     /// @param feePips The fee taken from the input amount, expressed in hundredths of a bip
     /// @return liquidityMoved The amount of liquidity swapped
     /// @return liquidityAvailable The amount of liquidity available to swap in that step
     /// @return feeAmount The amount of input that will be taken as a fee
     function computeSwapStep(
         SwapState memory state,
-        int160 frTarget,
+        int160 frLimit,
+        int160 frNext,
         uint24 feePips,
         uint totalFees
     )
         internal
-        pure
+        view
         returns (uint liquidityMoved, uint liquidityAvailable, uint feeAmount)
     {
-        // we move from 0 to 1, or from 1 to 0
-        bool zeroForOne = state.fr >= frTarget;
-
-        uint160 deltaFR = zeroForOne
-            ? uint160(state.fr - frTarget)
-            : uint160(frTarget - state.fr);
+        // zeroForOne <<, oneForZero >>
+        bool zeroForOne = state.fr >= frNext;
 
         liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
-            deltaFR,
+            TickMath.deltaFR(state.fr, frLimit),
             state.liquidityPerTickX24
         );
-        liquidityAvailable = liquidityMoved;
+        liquidityAvailable = LiquidityMath.liquidityDeltaFromFR(
+            TickMath.deltaFR(state.fr, frNext),
+            state.liquidityPerTickX24
+        );
 
         // @todo see if we can optimize
         feeAmount = FixedPointMathLib.mulDivUp(
@@ -333,7 +335,7 @@ library SwapMath {
             (state.amountSpecifiedRemaining - (zeroForOne ? 0 : totalFees)) >=
             liquidityMoved
         ) {
-            state.fr = frTarget;
+            state.fr = frLimit < frNext ? frLimit : frNext;
             state.amountSpecifiedRemaining -= liquidityMoved;
         }
         // if liquidity remaining is lower that liquidity moved, we compute the price after the swap
