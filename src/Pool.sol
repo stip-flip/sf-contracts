@@ -389,11 +389,18 @@ contract Pool is PoolERC20, IPool {
             type(int160).min,
             true
         );
+
         // the pnl is the difference between the amount of liquidities moved (minus the fees)
         // and the average shares value of the trader
         pnl_ =
             int(liquidityMoved - feeAmount) -
-            int((shares * averageSharesValue[msg.sender]) / PRECISION);
+            int(
+                FixedPointMathLib.mulDivUp(
+                    shares,
+                    averageSharesValue[msg.sender],
+                    PRECISION
+                )
+            );
 
         frAfter = state.fr;
     }

@@ -207,8 +207,11 @@ abstract contract PoolERC20 {
         unchecked {
             return
                 FixedPointMathLib.mulDivDown(
-                    ((balanceOf[to] * averageSharesValue[to]) +
-                        sharesValue(amount)),
+                    FixedPointMathLib.mulDivDown(
+                        balanceOf[to],
+                        averageSharesValue[to],
+                        PRECISION
+                    ) + sharesValue(amount),
                     PRECISION,
                     balanceOf[to] + amount
                 );
