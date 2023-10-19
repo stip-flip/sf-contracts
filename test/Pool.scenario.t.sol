@@ -318,6 +318,7 @@ contract PoolFactoryTest is Test {
             100 ether,
             'position pnl vm(3)'
         );
+
         // since we swapped through all liquidities of add 3, the fee growth should have extended to vm(1) position
         assertGt(
             long.positionPnL(-1200, 1200, vm.addr(1)),

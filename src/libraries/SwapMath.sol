@@ -49,8 +49,6 @@ library SwapMath {
         int160 frStart;
         // the next tick to swap to from the current tick in the swap direction
         int24 tickNext;
-        // whether tickNext is initialized or not
-        bool initialized;
         // how much is being swapped in in this step
         uint liquidityMoved;
         // how much liquidity are available in that step
@@ -83,7 +81,7 @@ library SwapMath {
                 1e4
             );
         }
-        // continue swapping as long as we haven't used the entire input/output and haven't reached the price limit
+        // continue swapping as long as we haven't used the entire input and haven't reached the price limit
         while (
             state.amountSpecifiedRemaining != 0 && state.fr != params.frLimit
         ) {
@@ -366,7 +364,7 @@ library SwapMath {
         mapping(int24 => Tick.Info) storage ticks,
         bool zeroForOne
     ) internal returns (SwapState memory) {
-        // shift tick if we reached the next price
+        // shift tick if we reached the next fr
         if (state.fr == step.tickNext.iToFR()) {
             state.tick = zeroForOne ? step.tickNext - 1 : step.tickNext;
             // if the tick is initialized, run the tick transition

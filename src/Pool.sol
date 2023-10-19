@@ -331,13 +331,15 @@ contract Pool is PoolERC20, IPool {
             frLimit,
             true
         );
-        uint tdl = traderLiquidities + totalLiquidities > 0
-            ? ((liquidityMoved - feeAmount) * traderLiquidities) /
-                totalLiquidities
-            : (liquidityMoved - feeAmount);
-        shares = state.totalLiquidities > 0
-            ? ((liquidityMoved - feeAmount) * tdl) / state.totalLiquidities
-            : (liquidityMoved - feeAmount);
+
+        uint tdl = traderLiquidities + (liquidityMoved - feeAmount);
+
+        shares = FixedPointMathLib.mulDivDown(
+            (liquidityMoved - feeAmount),
+            tdl,
+            state.totalLiquidities
+        );
+
         frAfter = state.fr;
     }
 
@@ -360,8 +362,8 @@ contract Pool is PoolERC20, IPool {
 
         (liquidityMoved, feeAmount) = _swap(int(amount), 0, frLimit, true);
 
-        debt[recipient] += liquidityMoved - collateralAmount;
-        _mint(recipient, sharesValue(liquidityMoved - feeAmount));
+        debt[recipient] += (liquidityMoved - collateralAmount);
+        _mint(recipient, liquidityToShares(liquidityMoved - feeAmount));
     }
 
     function previewExit(
@@ -380,7 +382,6 @@ contract Pool is PoolERC20, IPool {
         );
 
         state.amountSpecifiedRemaining = sv;
-
         (liquidityMoved, feeAmount) = _previewSwap(
             state,
             -int(sv),
@@ -414,6 +415,7 @@ contract Pool is PoolERC20, IPool {
         updatePrice();
 
         uint sv = sharesValue(shares);
+
         int traderPnl = int(sv) -
             int(
                 FixedPointMathLib.mulDivUp(
@@ -839,20 +841,15 @@ contract Pool is PoolERC20, IPool {
 
         if (fees) {
             if (zeroForOne) {
-                // @todo this translate to shares minted
-                traderLiquidities -= FixedPointMathLib.mulDivUp(
+                // decrease the traderLiquidities pro-rata to the totalLiquidities removed
+                traderLiquidities -= FixedPointMathLib.mulDivDown(
                     liquidityMoved,
                     traderLiquidities,
                     totalLiquidities
                 );
             } else {
-                traderLiquidities += totalLiquidities > 0
-                    ? FixedPointMathLib.mulDivUp(
-                        (liquidityMoved - state.feeAmount),
-                        traderLiquidities,
-                        totalLiquidities
-                    )
-                    : (liquidityMoved - state.feeAmount);
+                // increase the trader liquidities by the amount of liquidity moved minus the fee amount
+                traderLiquidities += (liquidityMoved - state.feeAmount);
             }
         }
 

@@ -74,12 +74,31 @@ abstract contract PoolERC20 {
         return true;
     }
 
+    // @deprecated to be removed
     function sharesValue(uint shares) public view returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
                 shares,
                 totalLiquidities,
                 traderLiquidities
+            );
+    }
+
+    function sharesToLiquidity(uint shares) public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                shares,
+                totalLiquidities,
+                traderLiquidities
+            );
+    }
+
+    function liquidityToShares(uint liquidities) public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                liquidities,
+                traderLiquidities,
+                totalLiquidities
             );
     }
 
