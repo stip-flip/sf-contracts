@@ -5,31 +5,79 @@ pragma solidity >=0.5.0;
 /// @notice These methods compose the pool's state, and can change with any frequency including multiple times
 /// per transaction
 interface IPoolState {
+    struct Slot0 {
+        // the current FR
+        int80 fr;
+        // the pnl for all LPs, accumulated since pool creation, per unit of liquidity WAD
+        // for int8, this give us a ratio of 1 million / unit of liquidity
+        int80 pnl;
+        // total liquidies are the liquidities needed to secure the trader trades
+        uint96 totalLiquidities;
+    }
+
+    struct Slot1 {
+        // the amount of liquidity per tick, WAD * 2^24
+        uint128 liquidityPerTickX24;
+        // the current tick (do we really need to store it if we know the fr)
+        int24 tick;
+        // the left most initialized tick
+        int24 leftMostInitializedTick;
+        // the right most initialized tick
+        int24 rightMostInitializedTick;
+    }
+
+    struct Slot2 {
+        // trader liquidities are the liquidities currently used by the traders
+        uint96 traderLiquidities;
+        // the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
+        uint64 lastUpdate;
+        // the last price the pool has been updated to, this has a 6 decimals precision
+        uint64 lastPrice;
+        // whether the pool is locked
+        bool unlocked;
+    }
+
     /// @notice The 0th storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
-    /// @return fr The current price of the pool as a sqrt(token1/token0) Q64.96 value
-    /// tick The current tick of the pool, i.e. according to the last tick transition that was run.
-    /// feeProtocol The protocol fee for both tokens of the pool.
-    /// unlocked Whether the pool is currently locked to reentrancy
+    /// @return fr the current fr of the pool
+    /// pnl the pnl for all LPs, accumulated since pool creation, per unit of liquidity WAD
+    /// totalLiquidities The liquidities being secured by the traders in the pool.
     function slot0()
         external
         view
-        returns (int160 fr, int24 tick, uint8 feeProtocol, bool unlocked);
+        returns (int80 fr, int80 pnl, uint96 totalLiquidities);
 
-    /// @notice The fee growth collected per unit of liquidity active for the entire life of the pool
-    /// @dev This value can overflow the int256
-    function pnl() external view returns (int256);
+    /// @notice The 1st storage slot in the pool stores many values, and is exposed as a single method to save gas
+    /// when accessed externally.
+    /// @return liquidityPerTickX24 the amount of liquidity per tick, WAD * 2^24
+    /// tick the current tick (do we really need to store it if we know the fr)
+    /// leftMostInitializedTick the left most initialized tick
+    /// rightMostInitializedTick the right most initialized tick
+    function slot1()
+        external
+        view
+        returns (
+            uint128 liquidityPerTickX24,
+            int24 tick,
+            int24 leftMostInitializedTick,
+            int24 rightMostInitializedTick
+        );
 
-    /// @notice The amounts of token0 and token1 that are owed to the protocol
-    /// @dev Protocol fees will never exceed uint128 max in either token
-    // function protocolFees()
-    //     external
-    //     view
-    //     returns (uint128 token0, uint128 token1);
-
-    /// @notice The currently in range liquidity per tick available to the pool
-    /// @dev This value has no relationship to the total liquidity across all ticks, multiplied by uint24 max for precision
-    function liquidityPerTickX24() external view returns (uint);
+    /// @notice The 2nd storage slot in the pool stores many values, and is exposed as a single method to save gas
+    /// when accessed externally.
+    /// @return traderLiquidities the liquidities being used by the traders in the pool
+    /// lastUpdate the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
+    /// lastPrice the last price the pool has been updated to, this has a 6 decimals precision
+    /// unlocked whether the pool is locked
+    function slot2()
+        external
+        view
+        returns (
+            uint96 traderLiquidities,
+            uint64 lastUpdate,
+            uint64 lastPrice,
+            bool unlocked
+        );
 
     /// @notice Look up information about a specific tick in the pool
     /// @param tick The tick to look up
@@ -47,9 +95,9 @@ interface IPoolState {
         view
         returns (
             // uint liquidityGross,
-            int netLiquidityPerTickX24,
-            int feeGrowthInside,
-            int feeGrowthOutside,
+            int128 netLiquidityPerTickX24,
+            int80 feeGrowthInside,
+            int80 feeGrowthOutside,
             bool initialized
         );
 
@@ -63,8 +111,5 @@ interface IPoolState {
     /// tokensOwed the computed amount of token owed to the position as of the last mint/burn
     function positions(
         bytes32 key
-    )
-        external
-        view
-        returns (uint liquidity, int256 feeGrowthInsideLast, int128 tokensOwed);
+    ) external view returns (uint96 liquidity, int80 feeGrowthInsideLast);
 }

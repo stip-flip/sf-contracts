@@ -8,9 +8,7 @@ import './pool/IPoolActions.sol';
 import './pool/IPoolOwnerActions.sol';
 import './pool/IPoolEvents.sol';
 
-/// @title The interface for a Uniswap V3 Pool
-/// @notice A Uniswap pool facilitates swapping and automated market making between any two assets that strictly conform
-/// to the ERC20 specification
+/// @title The interface for an S&F Pool
 /// @dev The pool interface is broken up into many smaller pieces
 interface IPool is
     IPoolImmutables,

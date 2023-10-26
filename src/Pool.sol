@@ -9,13 +9,16 @@ import './libraries/FinMath.sol';
 import './libraries/TransferHelper.sol';
 import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
-import './libraries/SwapMath.sol';
+// import './libraries/SwapMath.sol';
 import './interfaces/IOracle.sol';
-import './interfaces/IPool.sol';
+import './interfaces/IERC20.sol';
 import './interfaces/IImplementor.sol';
-import './tokens/PoolERC20.sol';
+import './logic/Enter.sol';
+import './logic/Exit.sol';
+import './logic/Swap.sol';
+import './logic/Position.sol';
 
-contract Pool is PoolERC20, IPool {
+contract Pool is IPool, IERC20 {
     using TickMath for int24;
     using TickMath for int;
     using SafeCast for uint;
@@ -24,6 +27,18 @@ contract Pool is PoolERC20, IPool {
     using TickBitmap for mapping(int16 => uint);
     using Position for mapping(bytes32 => Position.Info);
     using Position for Position.Info;
+    using PositionLogic for Position.Info;
+
+    /// @inheritdoc IPoolState
+    Slot0 public override slot0;
+
+    /// @inheritdoc IPoolState
+    Slot1 public override slot1;
+
+    /// @inheritdoc IPoolState
+    Slot2 public override slot2;
+
+    // immutable variables (not mark as such because of the upgradeable nature of the pool)
 
     address public collateral;
 
@@ -38,56 +53,53 @@ contract Pool is PoolERC20, IPool {
     /// @inheritdoc IPoolImmutables
     int24 public constant override tickSpacing = 10; // tickSpacing is always 0.1% on all markets
 
-    int24 public leftMostInitializedTick;
+    string public name;
 
-    int24 public rightMostInitializedTick;
+    string public symbol;
 
-    uint128 public maxLiquidityPerTick;
+    uint8 public decimals;
 
-    struct Slot0 {
-        // the current FR
-        int160 fr;
-        // the current tick
-        int24 tick;
-        uint8 feeProtocol;
-        // whether the pool is locked
-        bool unlocked;
-    }
+    // total supply in shares
+    uint private totalSupply_;
 
-    /// @inheritdoc IPoolState
-    Slot0 public override slot0;
+    mapping(address => uint) public shares;
 
-    // the pnl for all LPs, accumulated since pool creation, per unit of liquidity
-    int public override pnl;
+    mapping(address => mapping(address => uint)) public override allowance;
 
-    uint public constant FR_TIME_BASIS = 1 days;
+    // for each user, we keep track of the average value of their shares
+    // this let us compute their PnL easily.
+    mapping(address => uint) internal averageSharesValue;
 
-    // timestamp of the last fee update
-    // @todo should be called last FR update
-    uint public lastUpdate;
+    // the debt for each user
+    mapping(address => uint) public debt;
 
-    // the last price of the pool
-    uint public lastPrice;
-
-    /// @inheritdoc IPoolState
-    uint public override liquidityPerTickX24;
+    mapping(address => uint) public nonces;
 
     /// @inheritdoc IPoolState
     mapping(int24 => Tick.Info) public override ticks;
+
     /// @inheritdoc IPoolState
     mapping(int16 => uint) public override tickBitmap;
 
     /// @inheritdoc IPoolState
     mapping(bytes32 => Position.Info) public override positions;
 
+    uint internal INITIAL_CHAIN_ID;
+
+    bytes32 internal INITIAL_DOMAIN_SEPARATOR;
+
+    uint24 public constant COLLATERAL_RATIO = 110_00; // in bps (1e4)
+
+    uint public constant FR_TIME_BASIS = 1 days;
+
     /// @dev Mutually exclusive reentrancy protection into the pool to/from a method. This method also prevents entrance
     /// to a function before the pool is initialized. The reentrancy guard is required throughout the contract because
     /// we use balance checks to determine the payment status of interactions such as mint, swap and flash.
     modifier lock() {
-        require(slot0.unlocked, 'LOK');
-        slot0.unlocked = false;
+        require(slot2.unlocked, 'LOK');
+        slot2.unlocked = false;
         _;
-        slot0.unlocked = true;
+        slot2.unlocked = true;
     }
 
     function initialize(
@@ -97,57 +109,45 @@ contract Pool is PoolERC20, IPool {
         string memory name_,
         bool long_
     ) external {
-        require(slot0.unlocked == false, 'initialized');
+        require(slot2.unlocked == false, 'initialized');
 
-        leftMostInitializedTick = TickMath.MAX_TICK - 1;
-        rightMostInitializedTick = TickMath.MIN_TICK + 1;
+        slot1.leftMostInitializedTick = TickMath.MAX_TICK - 1;
+        slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
 
         fee = fee_;
         collateral = collateral_;
         oracle = IOracle(oracle_);
-        // initialize the ERC20 attached to that pool
-        initialize(
-            long_
-                ? string(abi.encodePacked('stup-', name_))
-                : string(abi.encodePacked('flip-', name_)),
-            long_
-                ? string(abi.encodePacked('s-', name_))
-                : string(abi.encodePacked('f-', name_)),
-            18
-        );
+
         // @todo this should also be a constant
-        maxLiquidityPerTick = Tick.tickSpacingToMaxLiquidityPerTick(
-            tickSpacing
-        );
+        // maxLiquidityPerTick = Tick.tickSpacingToMaxLiquidityPerTick(
+        //     tickSpacing
+        // );
         long = long_;
 
         //@todo see if we should rather check the block, as timestamp can easily be manipulated
-        lastUpdate = block.timestamp;
-        lastPrice = oracle.getPrice().price;
+        slot2.lastUpdate = uint64(block.timestamp);
+        slot2.lastPrice = oracle.getPrice().price;
 
-        slot0.unlocked = true;
-    }
+        // initialise the pool as an ERC20
+        name = long_
+            ? string(abi.encodePacked('steep-', name_))
+            : string(abi.encodePacked('flip-', name_));
 
-    /// @dev Common checks for valid tick inputs.
-    function checkTicks(int24 tickLower, int24 tickUpper) private pure {
-        require(tickLower < tickUpper, 'TLU');
-        require(tickLower >= TickMath.MIN_TICK, 'TLM');
-        require(tickUpper <= TickMath.MAX_TICK, 'TUM');
+        symbol = long_
+            ? string(abi.encodePacked('s-', name_))
+            : string(abi.encodePacked('f-', name_));
+
+        decimals = 18;
+
+        INITIAL_CHAIN_ID = block.chainid;
+        INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
+
+        slot2.unlocked = true;
     }
 
     /// @dev Returns the block timestamp truncated to 32 bits, i.e. mod 2**32. This method is overridden in tests.
     function _blockTimestamp() internal view virtual returns (uint32) {
         return uint32(block.timestamp); // truncation is desired
-    }
-
-    struct ModifyPositionParams {
-        // the address that owns the position
-        address owner;
-        // the lower and upper tick of the position
-        int24 tickLower;
-        int24 tickUpper;
-        // any change in liquidityPerTick
-        int128 liquidityDelta;
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
@@ -160,7 +160,7 @@ contract Pool is PoolERC20, IPool {
         address recipient,
         int24 tickLower,
         int24 tickUpper,
-        uint128 amount
+        uint96 amount
     ) external override lock {
         require(amount > 0);
         TransferHelper.safeTransferFrom(
@@ -171,72 +171,48 @@ contract Pool is PoolERC20, IPool {
         );
 
         // mark a checkpoint and update the pool to the last price if not already done
-        updatePrice();
+        rebalance();
 
-        (, int amount0Int, ) = _modifyPosition(
-            ModifyPositionParams({
+        (, int96 liquidityActive, ) = PositionLogic.modifyPosition(
+            slot0,
+            slot1,
+            positions,
+            ticks,
+            tickBitmap,
+            PositionLogic.ModifyPositionParams({
                 owner: recipient,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
-                liquidityDelta: int128(amount)
-            })
-        );
-        if (tickLower < leftMostInitializedTick) {
-            leftMostInitializedTick = tickLower;
-        }
-        if (tickUpper > rightMostInitializedTick) {
-            rightMostInitializedTick = tickUpper;
-        }
-
-        // increase totalLiquidities by the amount deposited to the left of the tick (which will be wiped out in the next swap)
-        totalLiquidities += uint(amount0Int);
-
-        if (amount0Int > 0) {
-            _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
-        }
-
-        // update the position's feeGrowthInsideLast
-        positions
-            .get(recipient, tickLower, tickUpper)
-            .feeGrowthInsideLast = ticks.getFeeGrowthInside(
-            tickBitmap,
-            Tick.FeeGrowthInsideParams({
-                pnl: pnl,
-                tick: slot0.tick,
                 tickSpacing: tickSpacing,
-                tickLower: tickLower,
-                tickUpper: tickUpper,
-                liquidity: amount
+                liquidityDelta: int96(amount)
             })
         );
+        if (tickLower < slot1.leftMostInitializedTick) {
+            slot1.leftMostInitializedTick = tickLower;
+        }
+        if (tickUpper > slot1.rightMostInitializedTick) {
+            slot1.rightMostInitializedTick = tickUpper;
+        }
+
+        if (liquidityActive > 0) {
+            // increase totalLiquidities by the amount deposited to the left of the tick (which will be swaped out in the next swap)
+            slot0.totalLiquidities += uint96(liquidityActive);
+            // release the added liquidities, swapping right to left
+            SwapLogic.swap(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                SwapLogic.SwapParams({
+                    amountToSwap: -liquidityActive,
+                    frLimit: slot1.leftMostInitializedTick.iToFR(),
+                    tickSpacing: tickSpacing,
+                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                })
+            );
+        }
 
         emit Mint(msg.sender, recipient, tickLower, tickUpper, amount);
-    }
-
-    /// @inheritdoc IPoolActions
-    function collect(
-        address recipient,
-        int24 tickLower,
-        int24 tickUpper,
-        uint128 amountRequested
-    ) public override lock returns (uint128 amount) {
-        // we don't need to checkTicks here, because invalid positions will never have non-zero tokensOwed{0,1}
-        Position.Info storage position = positions.get(
-            msg.sender,
-            tickLower,
-            tickUpper
-        );
-
-        amount = int128(amountRequested) > position.tokensOwed
-            ? position.tokensOwed > 0 ? uint128(position.tokensOwed) : 0
-            : amountRequested;
-
-        if (amount > 0) {
-            TransferHelper.safeTransfer(collateral, recipient, uint(amount));
-            position.tokensOwed -= int128(amount);
-        }
-
-        emit Collect(msg.sender, recipient, tickLower, tickUpper, amount);
     }
 
     /// @inheritdoc IPoolActions
@@ -244,41 +220,45 @@ contract Pool is PoolERC20, IPool {
     function burn(
         int24 tickLower,
         int24 tickUpper,
-        uint128 amount
-    ) public override lock returns (int128) {
+        uint96 amount
+    ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
-        updatePrice();
-        (Position.Info storage position, int amount0Int, ) = _modifyPosition(
-            ModifyPositionParams({
+        rebalance();
+
+        (, int96 liquidityActive, ) = PositionLogic.modifyPosition(
+            slot0,
+            slot1,
+            positions,
+            ticks,
+            tickBitmap,
+            PositionLogic.ModifyPositionParams({
                 owner: msg.sender,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
-                liquidityDelta: -int128(amount)
+                tickSpacing: tickSpacing,
+                liquidityDelta: -int96(amount)
             })
         );
 
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (amount0Int < 0) {
-            totalLiquidities -= uint(-amount0Int);
-            _swap(-amount0Int, 0, leftMostInitializedTick.iToFR(), false);
+        if (liquidityActive < 0) {
+            slot0.totalLiquidities -= uint96(-liquidityActive);
+            // secure the removed liquidities, swapping left to right
+            SwapLogic.swap(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                SwapLogic.SwapParams({
+                    amountToSwap: -liquidityActive,
+                    frLimit: slot1.rightMostInitializedTick.iToFR(),
+                    tickSpacing: tickSpacing,
+                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                })
+            );
         }
 
-        position.tokensOwed = position.tokensOwed + int128(amount);
-
         emit Burn(msg.sender, tickLower, tickUpper, amount);
-
-        return position.tokensOwed;
-    }
-
-    /// @inheritdoc IPoolActions
-    function burnAndCollect(
-        address recipient,
-        int24 tickLower,
-        int24 tickUpper,
-        uint128 amount
-    ) external override returns (uint128) {
-        int128 tokensOwed = burn(tickLower, tickUpper, amount);
-        return collect(recipient, tickLower, tickUpper, uint128(tokensOwed));
     }
 
     function positionPnL(
@@ -294,8 +274,8 @@ contract Pool is PoolERC20, IPool {
         int fgi = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
-                pnl: pnl,
-                tick: slot0.tick,
+                pnl: slot0.pnl,
+                tick: slot1.tick,
                 tickSpacing: tickSpacing,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
@@ -306,49 +286,88 @@ contract Pool is PoolERC20, IPool {
         return fgi - position.feeGrowthInsideLast;
     }
 
+    /// @notice preview the impact of an enter on the pool for the trader, and how much shares they will receive
+    /// @param swapIn the amount of token to swap, if positive we swap liquidities else we swap the derivative
+    /// @return swapOut the amount of token swapped out, negative if expressed as derivative, positive if expressed as liquidities
+    /// @return feeAmount the amount of fees paid
+    /// @return frAfter the FR after the swap
     function previewEnter(
-        uint collateralAmount,
-        uint amount,
-        int160 frLimit
-    )
-        external
-        view
-        returns (
-            uint liquidityMoved,
-            uint feeAmount,
-            uint shares,
-            int160 frAfter
-        )
-    {
-        require(amount >= collateralAmount, 'AM');
-        // virtually update price and accumulated FR
-        SwapMath.SwapState memory state = _previewUpdate();
+        int swapIn
+    ) external view returns (int swapOut, uint96 feeAmount, int80 frAfter) {
+        // substract the swap fees from the swap amount and convert to an unsigned integer
+        bool derivative = swapIn < 0;
 
-        state.amountSpecifiedRemaining = amount;
-        (liquidityMoved, feeAmount) = _previewSwap(
-            state,
-            int(amount),
-            frLimit,
-            true
+        int liquidities;
+        // if amount is expressed in underlying token, translate to liquidities at the last price
+        if (derivative) {
+            liquidities = int96(
+                LiquidityMath.balanceToLiquidity(
+                    uint(-swapIn),
+                    oracle.getPrice().price
+                )
+            );
+        } else {
+            liquidities = swapIn;
+        }
+
+        feeAmount = FixedPointMathLib
+            .mulDivDown(uint(liquidities), fee, 1e4)
+            .u96();
+
+        if (derivative) {
+            // swapOut expressed as liquidities
+            swapOut = liquidities - int96(feeAmount);
+        } else {
+            // swapOut expressed as derivative
+            swapOut = -int(
+                LiquidityMath.liquidityToBalance(
+                    uint(swapIn).u96() - feeAmount,
+                    oracle.getPrice().price
+                )
+            );
+        }
+
+        // compute the fr after such a swap
+
+        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
+            amountSpecifiedRemaining: 0, // setted up in the preview function
+            fr: slot0.fr,
+            tick: slot1.tick,
+            liquidityPerTickX24: slot1.liquidityPerTickX24
+        });
+
+        int96 liquidityToMove = LiquidityMath.rebalance(
+            slot0.totalLiquidities,
+            slot2.lastPrice,
+            oracle.getPrice().price,
+            long
         );
 
-        uint tdl = traderLiquidities + (liquidityMoved - feeAmount);
+        int96 accFR = _accumulatedFR();
 
-        shares = FixedPointMathLib.mulDivDown(
-            (liquidityMoved - feeAmount),
-            tdl,
-            state.totalLiquidities
+        SwapLogic.previewSwap(
+            ticks,
+            tickBitmap,
+            state,
+            SwapLogic.PreviewSwapParams({
+                amountToSwap: int96(liquidities) -
+                    int96(feeAmount) +
+                    liquidityToMove +
+                    accFR,
+                frLimit: type(int80).max,
+                tickSpacing: tickSpacing
+            })
         );
 
         frAfter = state.fr;
     }
 
     function enter(
-        uint collateralAmount,
-        uint amount,
-        int160 frLimit,
+        uint96 collateralAmount,
+        uint96 amount,
+        int80 frLimit,
         address recipient
-    ) external returns (uint liquidityMoved, uint feeAmount) {
+    ) external returns (uint96 liquidityMoved, uint feeAmount) {
         require(amount >= collateralAmount, 'AM');
         TransferHelper.safeTransferFrom(
             collateral,
@@ -358,95 +377,139 @@ contract Pool is PoolERC20, IPool {
         );
 
         // mark a checkpoint and update the pool to the last price if not already done
-        updatePrice();
+        rebalance();
 
-        (liquidityMoved, feeAmount) = _swap(int(amount), 0, frLimit, true);
+        (liquidityMoved, feeAmount) = Enter.swap(
+            slot0,
+            slot1,
+            ticks,
+            tickBitmap,
+            Enter.SwapParams({
+                amountToSwap: amount,
+                frLimit: frLimit,
+                tickSpacing: tickSpacing,
+                fee: fee
+            })
+        );
+
+        slot2.traderLiquidities += liquidityMoved;
 
         debt[recipient] += (liquidityMoved - collateralAmount);
-        _mint(recipient, liquidityToShares(liquidityMoved - feeAmount));
+        _mintShares(recipient, liquidityToShares(liquidityMoved - feeAmount));
     }
 
+    /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
+    /// @param swapOut the amount of token to swap, if positive we swap liquidities else we swap the derivative
+    /// @return swapIn the amount of token swapped in, negative if expressed as derivative, positive if expressed as liquidities
+    /// @return feeAmount the amount of fees paid
+    /// @return frAfter the FR after the swap
     function previewExit(
-        uint shares
-    )
-        external
-        view
-        returns (uint liquidityMoved, uint feeAmount, int160 frAfter, int pnl_)
-    {
-        SwapMath.SwapState memory state = _previewUpdate();
-        // translate the shares to a liquidity amount
-        uint sv = FixedPointMathLib.mulDivDown(
-            shares,
-            state.totalLiquidities,
-            traderLiquidities
-        );
+        int swapOut
+    ) external view returns (int swapIn, uint feeAmount, int80 frAfter) {
+        // substract the swap fees from the swap amount and convert to an unsigned integer
+        bool derivative = swapOut < 0;
 
-        state.amountSpecifiedRemaining = sv;
-        (liquidityMoved, feeAmount) = _previewSwap(
-            state,
-            -int(sv),
-            type(int160).min,
-            true
-        );
+        int liquidities;
 
-        // the pnl is the difference between the amount of liquidities moved (minus the fees)
-        // and the average shares value of the trader
-        pnl_ =
-            int(liquidityMoved - feeAmount) -
-            int(
-                FixedPointMathLib.mulDivUp(
-                    shares,
-                    averageSharesValue[msg.sender],
-                    PRECISION
+        if (derivative) {
+            liquidities = int96(
+                LiquidityMath.balanceToLiquidity(
+                    uint(-swapOut),
+                    oracle.getPrice().price
                 )
             );
+        } else {
+            liquidities = swapOut;
+        }
+
+        feeAmount = FixedPointMathLib.mulDivDown(uint(liquidities), fee, 1e4);
+
+        if (derivative) {
+            // swapIn expressed as liquidities
+            swapIn = liquidities;
+        } else {
+            // swapIn expressed as derivative
+            swapIn = -int(
+                LiquidityMath.liquidityToBalance(
+                    uint(swapOut).u96(),
+                    oracle.getPrice().price
+                )
+            );
+        }
+
+        // compute the fr after such a swap
+        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
+            amountSpecifiedRemaining: 0, // setted up in the preview function
+            fr: slot0.fr,
+            tick: slot1.tick,
+            liquidityPerTickX24: slot1.liquidityPerTickX24
+        });
+
+        int96 liquidityToMove = LiquidityMath.rebalance(
+            slot0.totalLiquidities,
+            slot2.lastPrice,
+            oracle.getPrice().price,
+            long
+        );
+
+        int96 accFR = _accumulatedFR();
+
+        SwapLogic.previewSwap(
+            ticks,
+            tickBitmap,
+            state,
+            SwapLogic.PreviewSwapParams({
+                amountToSwap: liquidityToMove + accFR - liquidities.i96(),
+                frLimit: type(int80).min,
+                tickSpacing: tickSpacing
+            })
+        );
 
         frAfter = state.fr;
     }
 
-    function exit(uint shares, address recipient) external {
+    function exit(uint shares_, address recipient) external {
         uint debt_ = debt[msg.sender];
 
-        uint sharesBalance = balanceOf[msg.sender];
+        uint sharesBalance = shares[msg.sender];
 
-        require(shares <= sharesBalance, 'NES');
+        require(shares_ <= sharesBalance, 'NES');
 
         // mark a checkpoint and update the pool to the last price if not already done
-        updatePrice();
+        rebalance();
 
-        uint sv = sharesValue(shares);
+        uint sv = sharesValue(shares_);
 
         int traderPnl = int(sv) -
             int(
                 FixedPointMathLib.mulDivUp(
-                    shares,
+                    shares_,
                     averageSharesValue[msg.sender],
-                    PRECISION
+                    WAD
                 )
             );
 
-        // increase the total pnl of the pool with the trader pnl
-        pnl -= traderPnl > 0
-            ? int(
-                FixedPointMathLib.mulDivUp(
-                    uint(traderPnl),
-                    PRECISION,
-                    totalLiquidities
-                )
+        (uint96 liquidityMoved, uint96 feeAmount) = Exit.swap(
+            slot0,
+            slot1,
+            ticks,
+            tickBitmap,
+            Exit.SwapParams({
+                amountToSwap: sv.u96(),
+                frLimit: type(int80).min,
+                tickSpacing: tickSpacing,
+                fee: fee,
+                pnlSnapshot: -traderPnl.i96()
+            })
+        );
+
+        // update the trader liquidities pro rata to the totalLiquidities moved
+        slot2.traderLiquidities = uint96(
+            FixedPointMathLib.mulDivDown(
+                liquidityMoved,
+                slot2.traderLiquidities,
+                slot0.totalLiquidities + liquidityMoved
             )
-            : -int(
-                FixedPointMathLib.mulDivUp(
-                    uint(-traderPnl),
-                    PRECISION,
-                    totalLiquidities
-                )
-            );
-
-        (uint liquidityMoved, uint feeAmount) = _swap(
-            -int(sv),
-            -traderPnl,
-            leftMostInitializedTick.iToFR(),
-            true
         );
 
         uint totalEarned = liquidityMoved - feeAmount;
@@ -466,404 +529,322 @@ contract Pool is PoolERC20, IPool {
                 debt[msg.sender] -= totalEarned;
             }
         }
-
-        _burn(msg.sender, shares);
+        // burn the shares used in this swap
+        _burnShares(msg.sender, shares_);
     }
 
-    function updatePrice() public returns (int liquidityToMove) {
+    /// @notice public function used to update price and accumulated FR of the pool
+    /// can be called by anyone but only once by block
+    function rebalance() public {
         PriceData memory p = oracle.getPrice();
-        if (long) {
-            liquidityToMove = p.price > lastPrice
-                ? int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        p.price - lastPrice,
-                        lastPrice
-                    )
-                )
-                : -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - p.price,
-                        lastPrice
-                    )
-                );
-        } else {
-            liquidityToMove = p.price > lastPrice
-                ? -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        p.price - lastPrice,
-                        lastPrice
-                    )
-                )
-                : int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - p.price,
-                        lastPrice
-                    )
-                );
-        }
-        if (liquidityToMove != 0) {
-            lastPrice = p.price;
-        }
-        // mark a checkpoint before moving the liquidities around
-        _update(liquidityToMove);
-    }
-
-    /// @dev Effect some changes to a position
-    /// @param params the position details and the change to the position's liquidityPerTick to effect
-    /// @return position a storage pointer referencing the position with the given owner and tick range
-    /// @return amount0 the amount of token0 owed to the pool, negative if the pool should pay the recipient
-    /// @return amount1 the amount of token1 owed to the pool, negative if the pool should pay the recipient
-    function _modifyPosition(
-        ModifyPositionParams memory params
-    )
-        private
-        returns (Position.Info storage position, int amount0, int amount1)
-    {
-        checkTicks(params.tickLower, params.tickUpper);
-
-        uint24 tickDelta = uint24(params.tickUpper - params.tickLower);
-
-        int _pnl = pnl; // SLOAD for gas optimization
-        Slot0 memory _slot0 = slot0; // SLOAD for gas optimization
-
-        position = positions.get(
-            params.owner,
-            params.tickLower,
-            params.tickUpper
+        int96 liquidityToMove = LiquidityMath.rebalance(
+            slot0.totalLiquidities,
+            slot2.lastPrice,
+            p.price,
+            long
         );
-        if (params.liquidityDelta != 0) {
-            bool flipped = ticks.update(
-                tickBitmap,
-                Tick.UpdateParams({
-                    tick: params.tickLower,
-                    currentTick: _slot0.tick,
-                    tickSpacing: tickSpacing,
-                    liquidityDelta: params.liquidityDelta,
-                    tickDelta: tickDelta,
-                    upper: false,
-                    maxLiquidity: maxLiquidityPerTick,
-                    pnl: _pnl
-                })
-            );
-            if (flipped) {
-                tickBitmap.flipTick(params.tickLower, tickSpacing);
-            }
-            flipped = ticks.update(
-                tickBitmap,
-                Tick.UpdateParams({
-                    tick: params.tickUpper,
-                    currentTick: _slot0.tick,
-                    tickSpacing: tickSpacing,
-                    liquidityDelta: params.liquidityDelta,
-                    tickDelta: tickDelta,
-                    upper: true,
-                    maxLiquidity: maxLiquidityPerTick,
-                    pnl: _pnl
-                })
-            );
-            if (flipped) {
-                tickBitmap.flipTick(params.tickUpper, tickSpacing);
-            }
-        }
-        int feeGrowthInside = ticks.getFeeGrowthInside(
-            tickBitmap,
-            Tick.FeeGrowthInsideParams({
-                pnl: _pnl,
-                tick: _slot0.tick,
-                tickSpacing: tickSpacing,
-                tickLower: params.tickLower,
-                tickUpper: params.tickUpper,
-                liquidity: position.liquidity
-            })
-        );
-
-        int liquidityDeltaPerTickX24;
-
-        (amount0, amount1, liquidityDeltaPerTickX24) = TickMath.getAmounts(
-            params.tickLower,
-            params.tickUpper,
-            params.liquidityDelta,
-            _slot0.fr
-        );
-
-        if (params.liquidityDelta != 0) {
-            if (
-                _slot0.tick > params.tickLower && _slot0.tick < params.tickUpper
-            ) {
-                // current tick is inside the passed range
-                uint liquidityBeforeX24 = liquidityPerTickX24; // SLOAD for gas optimization
-                liquidityPerTickX24 = LiquidityMath.addDelta(
-                    liquidityBeforeX24,
-                    liquidityDeltaPerTickX24
-                );
-            }
-        }
-
-        position.update(params.liquidityDelta, feeGrowthInside);
-    }
-
-    /// @dev used by all preview function in order to rebalance the pool without impacting any storage variable
-    function _previewUpdate()
-        internal
-        view
-        returns (SwapMath.SwapState memory state)
-    {
-        // virtually update the pool to the latest price
-        PriceData memory p = oracle.getPrice();
-        int liquidityToMove;
-        // if the pool is long, an increase in price means we need to secure more totalLiquidities for the traders,
-        // so liquidityToMove is positive
-        if (long) {
-            liquidityToMove = p.price > lastPrice
-                ? int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        p.price - lastPrice,
-                        lastPrice
-                    )
-                )
-                : -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - p.price,
-                        lastPrice
-                    )
-                );
-        } else {
-            liquidityToMove = p.price > lastPrice
-                ? -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        p.price - lastPrice,
-                        lastPrice
-                    )
-                )
-                : int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - p.price,
-                        lastPrice
-                    )
-                );
-        }
-        // add the accumulated FR to the liquidity to move
-        liquidityToMove -= _accumulatedFR();
-        bool zeroForOne = liquidityToMove < 0;
-        state = SwapMath.SwapState({
-            amountSpecifiedRemaining: uint(
-                zeroForOne ? -liquidityToMove : liquidityToMove
-            ),
-            fr: slot0.fr,
-            tick: slot0.tick,
-            totalLiquidities: totalLiquidities,
-            pnl: pnl,
-            protocolFee: 0,
-            liquidityPerTickX24: liquidityPerTickX24,
-            feeAmount: 0
-        });
-        // cache the totalLiquidities after the rebalancing
-        _previewSwap(
-            state,
-            liquidityToMove,
-            zeroForOne ? type(int160).min : type(int160).max,
-            false
-        );
-    }
-
-    function _accumulatedFR() internal view returns (int frAccumulated) {
-        // int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
-        //     .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
-
-        frAccumulated = slot0.fr > 0
-            ? int(
-                FixedPointMathLib.mulDivUp(
-                    uint160(slot0.fr) * (block.timestamp - lastUpdate),
-                    totalLiquidities,
-                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
-                )
-            )
-            : -int(
-                FixedPointMathLib.mulDivUp(
-                    uint160(-slot0.fr) * (block.timestamp - lastUpdate),
-                    totalLiquidities,
-                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
-                )
-            );
-    }
-
-    /// @notice update the global fee accounting for this pool
-    function _update(int liquidityToMove) internal {
         // if no time has passed and price did not change, do nothing
-        if (block.timestamp - lastUpdate == 0 && liquidityToMove == 0) {
-            // do nothing as no time has passed
+        if (block.timestamp - slot2.lastUpdate == 0 && liquidityToMove == 0) {
+            // do nothing as no time has passed and price did not change
             return;
         }
-        if (totalLiquidities == 0) {
-            // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
-            lastUpdate = block.timestamp;
-            return;
-        }
-        int accFR = _accumulatedFR();
 
-        lastUpdate = block.timestamp;
+        slot2.lastPrice = p.price;
+
+        // mark a checkpoint before moving the liquidities around
+        if (slot0.totalLiquidities == 0) {
+            // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
+            slot2.lastUpdate = uint64(block.timestamp);
+            return;
+        }
+        int96 accFR = _accumulatedFR();
+
+        slot2.lastUpdate = uint64(block.timestamp);
 
         // pnl += (accFR * PRECISION) / int(totalLiquidities);
         // if the accumulated FR is positive, it is a gain for the pool, so we remove active liquidities (totalLiquidities)
         liquidityToMove -= accFR;
 
         // we do have to swap on each update to avoid inconsistencies with the value of the shares
-        _swap(
-            liquidityToMove,
-            0,
-            liquidityToMove > 0 ? type(int160).max : type(int160).min,
-            false
+        // and snap the pnl to the current tick
+        SwapLogic.swap(
+            slot0,
+            slot1,
+            ticks,
+            tickBitmap,
+            SwapLogic.SwapParams({
+                amountToSwap: liquidityToMove,
+                frLimit: liquidityToMove > 0
+                    ? type(int80).max
+                    : type(int80).min,
+                tickSpacing: tickSpacing,
+                pnlSnapshot: accFR
+            })
         );
     }
 
-    function _previewSwap(
-        SwapMath.SwapState memory state,
-        int amount,
-        int160 frLimit,
-        bool fees
-    ) internal view returns (uint liquidityMoved, uint feeAmount) {
-        Slot0 memory slot0Start = slot0;
-        bool zeroForOne = amount < 0 ? true : false;
+    function _accumulatedFR() internal view returns (int96 frAccumulated) {
+        // int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
+        //     .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
 
-        SwapMath.SwapCache memory cache = SwapMath.SwapCache({
-            amountSpecified: uint(zeroForOne ? -amount : amount),
-            liquidityStartX24: liquidityPerTickX24,
-            feeProtocol: 0 // @todo enable it eventually
-        });
-
-        if (zeroForOne) {
-            frLimit = (frLimit < leftMostInitializedTick.iToFR() ||
-                frLimit > slot0Start.fr)
-                ? leftMostInitializedTick.iToFR()
-                : frLimit;
-        } else {
-            frLimit = (frLimit > rightMostInitializedTick.iToFR() ||
-                frLimit < slot0Start.fr)
-                ? rightMostInitializedTick.iToFR()
-                : frLimit;
-        }
-
-        SwapMath.previewSwap(
-            state,
-            SwapMath.SwapParams({
-                frLimit: frLimit,
-                tickSpacing: tickSpacing,
-                fee: fees ? fee : 0,
-                pnlSnapshot: 0,
-                zeroForOne: zeroForOne
-            }),
-            ticks,
-            tickBitmap
-        );
-
-        liquidityMoved = cache.amountSpecified - state.amountSpecifiedRemaining;
-        feeAmount = state.feeAmount;
+        frAccumulated = slot0.fr > 0
+            ? int(
+                FixedPointMathLib.mulDivUp(
+                    uint80(slot0.fr) * (block.timestamp - slot2.lastUpdate),
+                    slot0.totalLiquidities,
+                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                )
+            ).i96()
+            : -int(
+                FixedPointMathLib.mulDivUp(
+                    uint80(-slot0.fr) * (block.timestamp - slot2.lastUpdate),
+                    slot0.totalLiquidities,
+                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                )
+            ).i96();
     }
 
-    /// @notice move lquidity accross the fr range
-    /// @param amount the amount of liquidity to move, zeroForOne if negative
-    /// @param frLimit the max fr to move to
-    /// @param fees whether or not to pay fees
-    /// @return liquidityMoved the amount of liquidity moved
-    /// @return feeAmount the amount of fees paid
-    function _swap(
-        int amount,
-        int pnlSnapshot,
-        int160 frLimit,
-        bool fees
-    ) internal returns (uint liquidityMoved, uint feeAmount) {
-        Slot0 memory slot0Start = slot0;
-        bool zeroForOne = amount < 0;
+    function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
+        return
+            block.chainid == INITIAL_CHAIN_ID
+                ? INITIAL_DOMAIN_SEPARATOR
+                : computeDomainSeparator();
+    }
 
-        SwapMath.SwapCache memory cache = SwapMath.SwapCache({
-            amountSpecified: uint(zeroForOne ? -amount : amount),
-            liquidityStartX24: liquidityPerTickX24,
-            feeProtocol: 0 // @todo enable it eventually
-        });
+    function computeDomainSeparator() internal view virtual returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    keccak256(
+                        'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+                    ),
+                    keccak256(bytes(name)),
+                    keccak256('1'),
+                    block.chainid,
+                    address(this)
+                )
+            );
+    }
 
-        SwapMath.SwapState memory state = SwapMath.SwapState({
-            amountSpecifiedRemaining: uint(zeroForOne ? -amount : amount),
-            fr: slot0Start.fr,
-            tick: slot0Start.tick,
-            totalLiquidities: totalLiquidities,
-            pnl: pnl,
-            protocolFee: 0,
-            liquidityPerTickX24: liquidityPerTickX24,
-            feeAmount: 0
-        });
+    function balanceOf(address owner) public view override returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                sharesValue(shares[owner]) - debt[owner],
+                1e6,
+                oracle.getPrice().price
+            );
+    }
 
-        if (zeroForOne) {
-            frLimit = (frLimit < leftMostInitializedTick.iToFR() ||
-                frLimit > slot0Start.fr)
-                ? leftMostInitializedTick.iToFR()
-                : frLimit;
-        } else {
-            frLimit = (frLimit > rightMostInitializedTick.iToFR() ||
-                frLimit < slot0Start.fr)
-                ? rightMostInitializedTick.iToFR()
-                : frLimit;
-        }
+    function totalSupply() public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                sharesValue(totalSupply_),
+                1e6,
+                oracle.getPrice().price
+            );
+    }
 
-        SwapMath.swap(
-            state,
-            SwapMath.SwapParams({
-                frLimit: frLimit,
-                tickSpacing: tickSpacing,
-                fee: fees ? fee : 0,
-                pnlSnapshot: pnlSnapshot,
-                zeroForOne: zeroForOne
-            }),
-            ticks,
-            tickBitmap
+    function approve(
+        address spender,
+        uint amount
+    ) public override returns (bool) {
+        allowance[msg.sender][spender] = amount;
+
+        emit Approval(msg.sender, spender, amount);
+
+        return true;
+    }
+
+    // @deprecated to be removed
+    function sharesValue(uint shares_) public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                shares_,
+                slot0.totalLiquidities,
+                slot2.traderLiquidities
+            );
+    }
+
+    function sharesToLiquidity(uint shares_) public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                shares_,
+                slot0.totalLiquidities,
+                slot2.traderLiquidities
+            );
+    }
+
+    function liquidityToShares(uint liquidities) public view returns (uint) {
+        return
+            FixedPointMathLib.mulDivDown(
+                liquidities,
+                slot2.traderLiquidities,
+                slot0.totalLiquidities
+            );
+    }
+
+    function isLiquidatable(address owner) public view returns (bool) {
+        if (debt[owner] == 0) return false;
+        return
+            sharesValue(shares[owner]) <
+            FixedPointMathLib.mulDivDown(debt[owner], COLLATERAL_RATIO, 1e4);
+    }
+
+    function transfer(address to, uint amount) public override returns (bool) {
+        // translate the amount passed in to shares or scaled tokens
+        uint scaled = FixedPointMathLib.mulDivDown(
+            amount,
+            shares[msg.sender],
+            balanceOf(msg.sender)
         );
 
-        // update tick and write an oracle entry if the tick change
-        if (state.tick != slot0Start.tick) {
-            (slot0.fr, slot0.tick) = (state.fr, state.tick);
-        } else {
-            // otherwise just update the price
-            slot0.fr = state.fr;
+        return _transferShares(to, scaled);
+    }
+
+    function _transferShares(address to, uint amount) public returns (bool) {
+        shares[msg.sender] -= amount;
+        require(!isLiquidatable(msg.sender), 'UW');
+
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        // Cannot overflow because the sum of all user
+        // balances can't exceed the max uint256 value.
+        unchecked {
+            shares[to] += amount;
         }
 
-        // update liquidityPerTick if it changed
-        if (cache.liquidityStartX24 != state.liquidityPerTickX24)
-            liquidityPerTickX24 = state.liquidityPerTickX24;
+        emit Transfer(msg.sender, to, amount);
 
-        liquidityMoved = cache.amountSpecified - state.amountSpecifiedRemaining;
+        return true;
+    }
 
-        if (fees) {
-            if (zeroForOne) {
-                // decrease the traderLiquidities pro-rata to the totalLiquidities removed
-                traderLiquidities -= FixedPointMathLib.mulDivDown(
-                    liquidityMoved,
-                    traderLiquidities,
-                    totalLiquidities
+    function transferFrom(
+        address sender,
+        address recipient,
+        uint amount
+    ) public override returns (bool) {
+        // translate the amount passed in to shares or scaled tokens
+        uint scaled = FixedPointMathLib.mulDivDown(
+            amount,
+            shares[msg.sender],
+            balanceOf(msg.sender)
+        );
+
+        return _transferSharesFrom(msg.sender, recipient, scaled);
+    }
+
+    function _transferSharesFrom(
+        address from,
+        address to,
+        uint amount
+    ) public returns (bool) {
+        uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
+
+        if (allowed != type(uint).max)
+            allowance[from][msg.sender] = allowed - amount;
+
+        shares[from] -= amount;
+
+        require(!isLiquidatable(msg.sender), 'UW');
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        // Cannot overflow because the sum of all user
+        // balances can't exceed the max uint256 value.
+        unchecked {
+            shares[to] += amount;
+        }
+
+        emit Transfer(from, to, amount);
+
+        return true;
+    }
+
+    function permit(
+        address owner,
+        address spender,
+        uint value,
+        uint deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) public virtual {
+        require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
+
+        // Unchecked because the only math done is incrementing
+        // the owner's nonce which cannot realistically overflow.
+        unchecked {
+            address recoveredAddress = ecrecover(
+                keccak256(
+                    abi.encodePacked(
+                        '\x19\x01',
+                        DOMAIN_SEPARATOR(),
+                        keccak256(
+                            abi.encode(
+                                keccak256(
+                                    'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
+                                ),
+                                owner,
+                                spender,
+                                value,
+                                nonces[owner]++,
+                                deadline
+                            )
+                        )
+                    )
+                ),
+                v,
+                r,
+                s
+            );
+
+            require(
+                recoveredAddress != address(0) && recoveredAddress == owner,
+                'INVALID_SIGNER'
+            );
+
+            allowance[recoveredAddress][spender] = value;
+        }
+
+        emit Approval(owner, spender, value);
+    }
+
+    function _recomputeAverageSharesValue(
+        address to,
+        uint amount
+    ) internal view returns (uint) {
+        unchecked {
+            return
+                FixedPointMathLib.mulDivDown(
+                    FixedPointMathLib.mulDivDown(
+                        shares[to],
+                        averageSharesValue[to],
+                        WAD
+                    ) + sharesValue(amount),
+                    WAD,
+                    shares[to] + amount
                 );
-            } else {
-                // increase the trader liquidities by the amount of liquidity moved minus the fee amount
-                traderLiquidities += (liquidityMoved - state.feeAmount);
-            }
+        }
+    }
+
+    function _mintShares(address to, uint amount) internal virtual {
+        totalSupply_ += amount;
+        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        // Cannot overflow because the sum of all user
+        // balances can't exceed the max uint256 value.
+        unchecked {
+            shares[to] += amount;
         }
 
-        totalLiquidities = state.totalLiquidities;
+        emit Transfer(address(0), to, amount);
+    }
 
-        feeAmount = state.feeAmount;
-        pnl = state.pnl;
+    function _burnShares(address from, uint amount) internal virtual {
+        shares[from] -= amount;
 
-        emit Swap(
-            liquidityMoved,
-            state.fr,
-            state.liquidityPerTickX24,
-            state.tick
-        );
-        slot0.unlocked = true;
+        // Cannot underflow because a user's balance
+        // will never be larger than the total supply.
+        unchecked {
+            totalSupply_ -= amount;
+        }
+
+        emit Transfer(from, address(0), amount);
     }
 }

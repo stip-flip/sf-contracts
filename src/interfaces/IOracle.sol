@@ -1,9 +1,9 @@
 pragma solidity >=0.8.6;
 
 struct PriceData {
-    // wad
-    uint price;
-    uint timestamp;
+    // 6 decimals price
+    uint64 price;
+    uint64 timestamp;
 }
 
 interface IOracle {

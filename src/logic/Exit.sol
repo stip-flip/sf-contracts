@@ -1,6 +1,7 @@
 pragma solidity ^0.8.0;
 
 import '../libraries/Tick.sol';
+import '../interfaces/IPool.sol';
 import '../constants/Constants.sol';
 
 library Exit {
@@ -8,58 +9,83 @@ library Exit {
     using Tick for mapping(int24 => Tick.Info);
     using TickMath for int24;
 
+    using SafeCast for uint;
+    using SafeCast for int;
+
+    /// @notice Emitted by the pool for any swaps between token0 and token1
+    /// @param liquidityMoved The delta of the token0 balance of the pool
+    /// @param frAfter The fr of the pool after the swap
+    /// @param liquidityPerTickX24 The liquidityPerTickX24 of the pool after the swap
+    /// @param tick The log base 1.0001 of price of the pool after the swap
+    event Swap(
+        uint96 liquidityMoved,
+        int80 frAfter,
+        uint128 liquidityPerTickX24,
+        int24 tick
+    );
+
     struct SwapState {
         // the amount remaining to be swapped in/out of the input/output asset
-        uint amountSpecifiedRemaining;
+        uint96 amountSpecifiedRemaining;
         // current funding rate
-        int160 fr;
+        int80 fr;
         // the tick associated with the current price
         int24 tick;
         // the current total liquidities actives
-        uint totalLiquidities;
+        uint96 totalLiquidities;
         // the current pnl, it does change on each step, because swap fees accumulate
-        int pnl;
-        // amount of input token paid as protocol fee
-        uint128 protocolFee;
+        int80 pnl;
         // the current liquidityPerTickX24 in range
-        uint liquidityPerTickX24;
-        // fee taken for this swap as swap fees
-        uint feeAmount;
+        uint128 liquidityPerTickX24;
+        // the fee amount taken by this swap
+        // uint96 feeAmount;
     }
 
     struct StepComputations {
         // the FR at the beginning of the step
-        int160 frStart;
+        int80 frStart;
         // the next tick to swap to from the current tick in the swap direction
         int24 tickNext;
         // how much is being swapped in in this step
-        uint liquidityMoved;
-        // how much fee is being paid in
-        uint feeAmount;
+        uint96 liquidityMoved;
+        // how much fee is being paid in this step
+        uint96 feeAmount;
     }
 
     struct SwapParams {
-        int160 frLimit;
+        // the amount remaining to be swapped
+        uint96 amountToSwap;
+        int80 frLimit;
         int24 tickSpacing;
         uint24 fee;
-        int pnlSnapshot;
+        int96 pnlSnapshot; // in this case the trader pnl
     }
 
     function swap(
-        SwapState memory state,
-        SwapParams memory params,
+        IPool.Slot0 storage slot0,
+        IPool.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
-        mapping(int16 => uint) storage tickBitmap
-    ) internal {
-        uint swapFees;
-        uint amountToSwap = state.amountSpecifiedRemaining;
+        mapping(int16 => uint) storage tickBitmap,
+        SwapParams memory params
+    ) internal returns (uint96 liquidityMoved, uint96 swapFees) {
+        SwapState memory state = SwapState({
+            amountSpecifiedRemaining: params.amountToSwap,
+            fr: slot0.fr,
+            tick: slot1.tick,
+            totalLiquidities: slot0.totalLiquidities,
+            pnl: slot0.pnl,
+            liquidityPerTickX24: slot1.liquidityPerTickX24
+        });
+
         // cache the amount of fees for this swap
         if (params.fee != 0) {
-            swapFees = FixedPointMathLib.mulDivUp(
-                state.amountSpecifiedRemaining,
-                params.fee,
-                1e4
-            );
+            swapFees = FixedPointMathLib
+                .mulDivUp(params.amountToSwap, params.fee, 1e4)
+                .u96();
+        }
+
+        if (params.pnlSnapshot != 0) {
+            applyTraderPnl(state, tickBitmap, ticks, params);
         }
 
         // continue swapping as long as we haven't used the entire input and haven't reached the price limit
@@ -69,29 +95,26 @@ library Exit {
             StepComputations memory step;
 
             step.frStart = state.fr;
-            (step.tickNext) = tickBitmap.nextInitializedTick(
+
+            step.tickNext = tickBitmap.nextInitializedTick(
                 state.tick,
                 params.tickSpacing,
                 true
             );
-
-            if (params.pnlSnapshot != 0) {
-                applyTraderPnl(tickBitmap, ticks, state, params);
-            }
 
             // ensure that we do not overshoot the min/max tick, as the tick bitmap is not aware of these bounds
             if (step.tickNext < TickMath.MIN_TICK) {
                 step.tickNext = TickMath.MIN_TICK;
             }
 
-            int160 frNext = step.tickNext.iToFR();
+            int80 frNext = step.tickNext.iToFR();
 
             computeSwapStep(
                 state,
                 step,
-                params.frLimit,
+                params,
                 frNext,
-                params.fee,
+                params.amountToSwap,
                 swapFees
             );
 
@@ -103,40 +126,63 @@ library Exit {
                     false
                 );
 
+                uint96 upperLiquidityInRange = LiquidityMath
+                    .liquidityDeltaFromFR(
+                        TickMath.deltaFR(upperTick.iToFR(), step.frStart),
+                        state.liquidityPerTickX24
+                    );
+
                 state.pnl += int(
-                    FixedPointMathLib.mulDivUp(
+                    FixedPointMathLib.mulDivDown(
                         step.feeAmount,
                         WAD,
-                        (state.totalLiquidities)
+                        state.totalLiquidities + upperLiquidityInRange
                     )
-                );
+                ).i80();
                 // we keep accounting of feeGrowthInside for the tick on the right of the range
                 // since that range is not fully filled, we add the liquidity left in range to the totalLiquidities
                 ticks[upperTick].feeGrowthInside += int(
                     FixedPointMathLib.mulDivDown(
                         step.feeAmount,
                         WAD,
-                        state.totalLiquidities +
-                            LiquidityMath.liquidityDeltaFromFR(
-                                TickMath.deltaFR(
-                                    upperTick.iToFR(),
-                                    step.frStart
-                                ),
-                                state.liquidityPerTickX24
-                            )
+                        state.totalLiquidities + upperLiquidityInRange
                     )
-                );
+                ).i80();
             }
+
             state.totalLiquidities -= step.liquidityMoved;
 
             computeCrossTickSwap(ticks, state, step);
         }
+        // update slot0 and slot1 storage variables
+        if (state.tick != slot1.tick) {
+            (slot0.fr, slot1.tick) = (state.fr, state.tick);
+        } else {
+            // otherwise just update the price
+            slot0.fr = state.fr;
+        }
+
+        if (slot1.liquidityPerTickX24 != state.liquidityPerTickX24) {
+            slot1.liquidityPerTickX24 = state.liquidityPerTickX24;
+        }
+
+        liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
+
+        slot0.totalLiquidities = state.totalLiquidities;
+        slot0.pnl = state.pnl;
+
+        emit Swap(
+            liquidityMoved,
+            state.fr,
+            state.liquidityPerTickX24,
+            state.tick
+        );
     }
 
     function applyTraderPnl(
+        SwapState memory state,
         mapping(int16 => uint) storage tickBitmap,
         mapping(int24 => Tick.Info) storage ticks,
-        SwapState memory state,
         SwapParams memory params
     ) internal {
         // find the previous tick (upper tick in exit case)
@@ -145,58 +191,71 @@ library Exit {
             params.tickSpacing,
             false
         );
+        // this represent the amount of liquidity above the current FR in the current tick range
+        uint upperLiquidityInTick = LiquidityMath.liquidityDeltaFromFR(
+            uint80(upperTick.iToFR() - state.fr),
+            state.liquidityPerTickX24
+        );
+
+        // increase the total pnl of the pool with the trader pnl
+        state.pnl -= params.pnlSnapshot > 0
+            ? int(
+                FixedPointMathLib.mulDivUp(
+                    uint96(params.pnlSnapshot),
+                    WAD,
+                    state.totalLiquidities + upperLiquidityInTick
+                )
+            ).i80()
+            : -int(
+                FixedPointMathLib.mulDivUp(
+                    uint96(-params.pnlSnapshot),
+                    WAD,
+                    state.totalLiquidities + upperLiquidityInTick
+                )
+            ).i80();
         // increase the feeGrowthInside to the next initialised tick, pro rata to the filling of the current range
         ticks[upperTick].feeGrowthInside += params.pnlSnapshot > 0
             ? int(
                 FixedPointMathLib.mulDivDown(
-                    uint(params.pnlSnapshot),
+                    uint96(params.pnlSnapshot),
                     WAD,
-                    state.totalLiquidities +
-                        LiquidityMath.liquidityDeltaFromFR(
-                            uint160(upperTick.iToFR() - state.fr),
-                            state.liquidityPerTickX24
-                        )
+                    state.totalLiquidities + upperLiquidityInTick
                 )
-            )
+            ).i80()
             : -int(
                 FixedPointMathLib.mulDivDown(
-                    uint(-params.pnlSnapshot),
+                    uint96(-params.pnlSnapshot),
                     WAD,
-                    state.totalLiquidities +
-                        LiquidityMath.liquidityDeltaFromFR(
-                            uint160(upperTick.iToFR() - state.fr),
-                            state.liquidityPerTickX24
-                        )
+                    state.totalLiquidities + upperLiquidityInTick
                 )
-            );
-        params.pnlSnapshot = 0;
+            ).i80();
     }
 
     /// @notice Computes the result of swapping some amount in, or amount out, given the parameters of the swap
     /// @dev The fee, plus the amount in, will never exceed the amount remaining if the swap's `amountSpecified` is positive
-    /// @param state The state
+    /// @param state The swap global state
     /// @param step The swap step
-    /// @param frLimit The FR that cannot be exceeded, from which the direction of the swap is inferred
+    /// @param params The swap parameters
     /// @param frNext the fr of the next tick
     /// @param amountToSwap The total amount we want to swap for the given totalFees passed in
     /// @param totalFees The total fees for the swap
     function computeSwapStep(
         SwapState memory state,
         StepComputations memory step,
-        int160 frLimit,
-        int160 frNext,
-        uint amountToSwap,
-        uint totalFees
+        SwapParams memory params,
+        int80 frNext,
+        uint96 amountToSwap,
+        uint96 totalFees
     ) internal view {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
-            TickMath.deltaFR(state.fr, frLimit),
+            TickMath.deltaFR(state.fr, params.frLimit),
             state.liquidityPerTickX24
         );
 
         // if liquidityRemaining is higher than liquidity moved ratio after is equal to the next tick
         if (state.amountSpecifiedRemaining > step.liquidityMoved) {
             // we move all the way to the next active tick or the fr limit
-            state.fr = frLimit < frNext ? frLimit : frNext;
+            state.fr = params.frLimit < frNext ? params.frLimit : frNext;
             // amountSpecifiedRemaining decrease by the amount of liquidity moved
             state.amountSpecifiedRemaining -= step.liquidityMoved;
         }
@@ -212,14 +271,13 @@ library Exit {
         }
 
         if (totalFees > 0) {
-            step.feeAmount = FixedPointMathLib.mulDivUp(
-                step.liquidityMoved,
-                totalFees,
-                amountToSwap
-            );
+            step.feeAmount = FixedPointMathLib
+                .mulDivUp(step.liquidityMoved, totalFees, amountToSwap)
+                .u96();
         }
     }
 
+    /// @notice Computes the result of swapping some amount in and mark it as feeGrowthInside/Ouside on the crossed tick
     function computeCrossTickSwap(
         mapping(int24 => Tick.Info) storage ticks,
         SwapState memory state,
@@ -236,10 +294,9 @@ library Exit {
                 true
             );
 
-            state.liquidityPerTickX24 = LiquidityMath.addDelta(
-                state.liquidityPerTickX24,
-                -netLiquidityPerTickX24
-            );
+            state.liquidityPerTickX24 = LiquidityMath
+                .addDelta(state.liquidityPerTickX24, -netLiquidityPerTickX24)
+                .u128();
         } else if (state.fr != step.frStart) {
             // recompute unless we're on a lower tick boundary (i.e. already transitioned ticks), and haven't moved
             state.tick = TickMath.getTickAtFR(state.fr);

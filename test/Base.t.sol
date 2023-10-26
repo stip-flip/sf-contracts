@@ -3,7 +3,7 @@ pragma solidity >=0.8.6;
 import '../src/libraries/Tick.sol';
 import '../src/libraries/TickBitmap.sol';
 import '../src/libraries/TickMath.sol';
-import '../src/libraries/SwapMath.sol';
+// import '../src/libraries/SwapMath.sol';
 
 import 'forge-std/Test.sol';
 
@@ -12,7 +12,7 @@ abstract contract Base is Test {
     using TickBitmap for mapping(int16 => uint);
     using TickMath for int;
     using TickMath for uint;
-    using SwapMath for SwapMath.SwapState;
+    // using SwapMath for SwapMath.SwapState;
 
     mapping(int24 => Tick.Info) public ticks;
     mapping(int16 => uint) public tickBitmap;
