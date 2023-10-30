@@ -85,7 +85,7 @@ library SwapLogic {
 
             step.frStart = state.fr;
 
-            (step.tickNext) = tickBitmap.nextInitializedTick(
+            step.tickNext = tickBitmap.nextInitializedTick(
                 state.tick,
                 params.tickSpacing,
                 !enter
@@ -101,7 +101,10 @@ library SwapLogic {
             int80 frNext = step.tickNext.iToFR();
 
             step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
-                TickMath.deltaFR(state.fr, params.frLimit),
+                TickMath.deltaFR(
+                    state.fr,
+                    params.frLimit < frNext ? params.frLimit : frNext
+                ),
                 state.liquidityPerTickX24
             );
 
@@ -114,16 +117,20 @@ library SwapLogic {
             else {
                 step.liquidityMoved = state.amountSpecifiedRemaining;
                 state.fr = enter
-                    ? state.fr +
+                    ? LiquidityMath.addFRDelta(
+                        state.fr,
                         LiquidityMath.deltaFR(
                             state.amountSpecifiedRemaining,
                             state.liquidityPerTickX24
                         )
-                    : state.fr -
+                    )
+                    : LiquidityMath.subFRDelta(
+                        state.fr,
                         LiquidityMath.deltaFR(
                             state.amountSpecifiedRemaining,
                             state.liquidityPerTickX24
-                        );
+                        )
+                    );
                 state.amountSpecifiedRemaining = 0;
             }
 
@@ -187,8 +194,11 @@ library SwapLogic {
         mapping(int16 => uint) storage tickBitmap,
         PreviewSwapState memory state,
         PreviewSwapParams memory params
-    ) internal view {
+    ) external view returns (PreviewSwapState memory) {
         bool enter = params.amountToSwap > 0;
+        state.amountSpecifiedRemaining = params.amountToSwap > 0
+            ? uint96(params.amountToSwap)
+            : uint96(-params.amountToSwap);
         while (
             state.amountSpecifiedRemaining != 0 && state.fr != params.frLimit
         ) {
@@ -210,7 +220,6 @@ library SwapLogic {
             }
 
             int80 frNext = step.tickNext.iToFR();
-
             step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
                 TickMath.deltaFR(state.fr, params.frLimit),
                 state.liquidityPerTickX24
@@ -225,16 +234,20 @@ library SwapLogic {
             else {
                 step.liquidityMoved = state.amountSpecifiedRemaining;
                 state.fr = enter
-                    ? state.fr +
+                    ? LiquidityMath.addFRDelta(
+                        state.fr,
                         LiquidityMath.deltaFR(
                             state.amountSpecifiedRemaining,
                             state.liquidityPerTickX24
                         )
-                    : state.fr -
+                    )
+                    : LiquidityMath.subFRDelta(
+                        state.fr,
                         LiquidityMath.deltaFR(
                             state.amountSpecifiedRemaining,
                             state.liquidityPerTickX24
-                        );
+                        )
+                    );
                 state.amountSpecifiedRemaining = 0;
             }
 
@@ -252,6 +265,7 @@ library SwapLogic {
                 state.tick = TickMath.getTickAtFR(state.fr);
             }
         }
+        return state;
     }
 
     function applyPnl(

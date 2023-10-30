@@ -128,13 +128,14 @@ library PositionLogic {
                 liquidity: position.liquidity
             })
         );
-
-        // ensure that the liquidity delta is below the position total value
-        require(
-            int96(position.liquidity) + params.liquidityDelta <=
-                int96(position.value(feeGrowthInside)),
-            'LDP'
-        );
+        if (params.liquidityDelta < 0) {
+            // ensure that the liquidity delta is below the position total value
+            require(
+                int96(position.liquidity) + params.liquidityDelta <=
+                    int96(position.value(feeGrowthInside)),
+                'LDP'
+            );
+        }
 
         if (position.liquidity != 0) {
             // update the liquidity delta, accounting for the current position pnl

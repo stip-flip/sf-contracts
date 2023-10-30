@@ -20,9 +20,9 @@ library Enter {
     /// @param liquidityPerTickX24 The liquidityPerTickX24 of the pool after the swap
     /// @param tick The log base 1.0001 of price of the pool after the swap
     event Swap(
-        uint256 liquidityMoved,
-        int160 frAfter,
-        uint liquidityPerTickX24,
+        uint96 liquidityMoved,
+        int80 frAfter,
+        uint128 liquidityPerTickX24,
         int24 tick
     );
 
@@ -107,14 +107,7 @@ library Enter {
 
             int80 frNext = step.tickNext.iToFR();
 
-            computeStep(
-                state,
-                step,
-                params.frLimit,
-                frNext,
-                params.amountToSwap,
-                swapFees
-            );
+            computeStep(state, step, params, frNext, swapFees);
             // assign the swapfees to the feeGrowthInside of the next initialised tick, pro rata to the filling of the current range
             // and to the pnl, which is the PnL per amount of liquidity active
             if (step.feeAmount > 0) {
@@ -164,16 +157,23 @@ library Enter {
     }
 
     /// @notice Compute the loop step, update the state
+    /// @param state The current swap state
+    /// @param step The current step computations
+    /// @param params The swap parameters
+    /// @param frNext The fr of the next tick
+    /// @param totalFees The total fees of the swap
     function computeStep(
         SwapState memory state,
         StepComputations memory step,
-        int80 frLimit,
+        SwapParams memory params,
         int80 frNext,
-        uint amountToSwap,
         uint totalFees
-    ) internal pure {
+    ) internal view {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
-            TickMath.deltaFR(state.fr, frLimit),
+            TickMath.deltaFR(
+                state.fr,
+                params.frLimit < frNext ? params.frLimit : frNext
+            ),
             state.liquidityPerTickX24
         );
 
@@ -184,14 +184,17 @@ library Enter {
 
         if (state.amountSpecifiedRemaining > step.liquidityMoved) {
             // we move all the way to the next active tick or the fr limit
-            state.fr = frLimit < frNext ? frLimit : frNext;
+            state.fr = params.frLimit < frNext ? params.frLimit : frNext;
             // amountSpecifiedRemaining decrease by the amount of liquidity moved
             state.amountSpecifiedRemaining -= step.liquidityMoved;
         } else {
             step.liquidityMoved = state.amountSpecifiedRemaining;
-            state.fr += LiquidityMath.deltaFR(
-                state.amountSpecifiedRemaining,
-                state.liquidityPerTickX24
+            state.fr = LiquidityMath.addFRDelta(
+                state.fr,
+                LiquidityMath.deltaFR(
+                    state.amountSpecifiedRemaining,
+                    state.liquidityPerTickX24
+                )
             );
             state.amountSpecifiedRemaining = 0;
         }
@@ -200,7 +203,7 @@ library Enter {
             step.feeAmount = FixedPointMathLib.mulDivUp(
                 step.liquidityMoved,
                 totalFees,
-                amountToSwap
+                params.amountToSwap
             );
         }
     }

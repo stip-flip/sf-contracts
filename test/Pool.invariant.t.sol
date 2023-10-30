@@ -16,7 +16,7 @@ contract PoolHandler {
         pool = _pool;
     }
 
-    function mint(int24 tickLower, int24 tickUpper, uint128 amount) external {
+    function mint(int24 tickLower, int24 tickUpper, uint96 amount) external {
         pool.mint(msg.sender, tickLower, tickUpper, amount);
     }
 }

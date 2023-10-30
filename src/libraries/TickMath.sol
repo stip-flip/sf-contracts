@@ -4,6 +4,8 @@ pragma solidity >=0.5.0 <=0.8.20;
 import './LiquidityMath.sol';
 import './SafeCast.sol';
 
+import 'forge-std/console.sol';
+
 /// @title Math library for computing sqrt prices from ticks and vice versa
 library TickMath {
     using SafeCast for int;
@@ -58,7 +60,12 @@ library TickMath {
     }
 
     function deltaFR(int80 fr1, int80 fr2) internal pure returns (uint80) {
-        return fr1 > fr2 ? uint80(fr1 - fr2) : uint80(fr2 - fr1);
+        return
+            uint80(
+                fr1 > fr2
+                    ? uint(int(fr1) - int(fr2))
+                    : uint(int(fr2) - int(fr1))
+            );
     }
 
     /// @dev Returns the amount deposited below and above the currentTick, + the liquidity delta fo all impacted ticks.

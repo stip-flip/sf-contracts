@@ -4,6 +4,8 @@ import '../src/libraries/LiquidityMath.sol';
 import 'forge-std/Test.sol';
 
 contract LiquidityTest is Test {
+    using SafeCast for uint;
+    using SafeCast for int;
     using LiquidityMath for uint24;
     using LiquidityMath for uint160;
 
@@ -30,7 +32,7 @@ contract LiquidityTest is Test {
         assertEq(delta, 2 ** 23 + 2 ** 23 - 1);
     }
 
-    function testFRDelta(int160 fr0, int160 fr1) public {
+    function testFRDelta(int80 fr0, int80 fr1) public {
         // just make sure this does not overflow in any cases
         uint160 delta = LiquidityMath.frDelta(fr0, fr1);
     }
@@ -39,7 +41,7 @@ contract LiquidityTest is Test {
         uint24 tickRange,
         int128 liquidityPerTick
     ) public {
-        int liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick);
+        int128 liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick).i128();
         int liquidityDelta = LiquidityMath.liquidityDeltaFromTick(
             tickRange,
             liquidityPerTickX24
@@ -49,7 +51,7 @@ contract LiquidityTest is Test {
     function testLiquidityDeltaFromTick() public {
         uint24 tickRange = 1;
         int128 liquidityPerTick = -1;
-        int liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick);
+        int128 liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick).i128();
         int liquidityDelta = LiquidityMath.liquidityDeltaFromTick(
             tickRange,
             liquidityPerTickX24

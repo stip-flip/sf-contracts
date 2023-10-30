@@ -8,7 +8,7 @@ interface IPoolEvents {
     /// @dev Mint/Burn/Swap cannot be emitted by the pool before Initialize
     /// @param fr The initial sqrt price of the pool
     /// @param tick The initial tick of the pool, i.e. log base 1.0001 of the starting price of the pool
-    event Initialize(int160 fr, int24 tick);
+    event Initialize(int80 fr, int24 tick);
 
     /// @notice Emitted when liquidity is minted for a given position
     /// @param sender The address that minted the liquidity
@@ -21,7 +21,7 @@ interface IPoolEvents {
         address indexed owner,
         int24 indexed tickLower,
         int24 indexed tickUpper,
-        uint128 amount
+        uint96 amount
     );
 
     /// @notice Emitted when fees are collected by the owner of a position
@@ -35,7 +35,7 @@ interface IPoolEvents {
         address recipient,
         int24 indexed tickLower,
         int24 indexed tickUpper,
-        uint128 amount
+        uint96 amount
     );
 
     /// @notice Emitted when a position's liquidity is removed
@@ -48,7 +48,7 @@ interface IPoolEvents {
         address indexed owner,
         int24 indexed tickLower,
         int24 indexed tickUpper,
-        uint128 amount
+        uint96 amount
     );
 
     /// @notice Emitted by the pool for any swaps between token0 and token1
@@ -57,9 +57,9 @@ interface IPoolEvents {
     /// @param liquidityPerTickX24 The liquidityPerTickX24 of the pool after the swap
     /// @param tick The log base 1.0001 of price of the pool after the swap
     event Swap(
-        uint256 liquidityMoved,
-        int160 frAfter,
-        uint liquidityPerTickX24,
+        uint96 liquidityMoved,
+        int80 frAfter,
+        uint128 liquidityPerTickX24,
         int24 tick
     );
 

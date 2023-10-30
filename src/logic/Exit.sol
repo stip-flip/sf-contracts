@@ -109,14 +109,7 @@ library Exit {
 
             int80 frNext = step.tickNext.iToFR();
 
-            computeSwapStep(
-                state,
-                step,
-                params,
-                frNext,
-                params.amountToSwap,
-                swapFees
-            );
+            computeStep(state, step, params, frNext, swapFees);
 
             if (step.feeAmount > 0) {
                 // find the previous tick (upper tick in exit case)
@@ -237,18 +230,19 @@ library Exit {
     /// @param step The swap step
     /// @param params The swap parameters
     /// @param frNext the fr of the next tick
-    /// @param amountToSwap The total amount we want to swap for the given totalFees passed in
     /// @param totalFees The total fees for the swap
-    function computeSwapStep(
+    function computeStep(
         SwapState memory state,
         StepComputations memory step,
         SwapParams memory params,
         int80 frNext,
-        uint96 amountToSwap,
         uint96 totalFees
     ) internal view {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
-            TickMath.deltaFR(state.fr, params.frLimit),
+            TickMath.deltaFR(
+                state.fr,
+                params.frLimit < frNext ? params.frLimit : frNext
+            ),
             state.liquidityPerTickX24
         );
 
@@ -262,9 +256,12 @@ library Exit {
         // if liquidity remaining is lower that liquidity moved, we compute the price after the swap
         else {
             step.liquidityMoved = state.amountSpecifiedRemaining;
-            state.fr -= LiquidityMath.deltaFR(
-                state.amountSpecifiedRemaining,
-                state.liquidityPerTickX24
+            state.fr = LiquidityMath.subFRDelta(
+                state.fr,
+                LiquidityMath.deltaFR(
+                    state.amountSpecifiedRemaining,
+                    state.liquidityPerTickX24
+                )
             );
 
             state.amountSpecifiedRemaining = 0;
@@ -272,7 +269,7 @@ library Exit {
 
         if (totalFees > 0) {
             step.feeAmount = FixedPointMathLib
-                .mulDivUp(step.liquidityMoved, totalFees, amountToSwap)
+                .mulDivUp(step.liquidityMoved, totalFees, params.amountToSwap)
                 .u96();
         }
     }

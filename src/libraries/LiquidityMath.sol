@@ -7,6 +7,8 @@ import './SafeCast.sol';
 
 import './TickMath.sol';
 
+import 'forge-std/console.sol';
+
 /// @title Math library for liquidity
 library LiquidityMath {
     using SafeCast for int;
@@ -61,6 +63,28 @@ library LiquidityMath {
         }
     }
 
+    function subFRDelta(int80 fr, uint80 delta) internal pure returns (int80) {
+        if (fr < 0) {
+            return -int80(delta + uint80(-fr));
+        } else {
+            return
+                delta > uint80(fr)
+                    ? -int80(delta - uint80(fr))
+                    : int80(uint80(fr) - delta);
+        }
+    }
+
+    function addFRDelta(int80 fr, uint80 delta) internal pure returns (int80) {
+        if (fr < 0) {
+            return
+                delta > uint80(-fr)
+                    ? int80(delta - uint80(-fr))
+                    : -int80(uint80(-fr) - delta);
+        } else {
+            return int80(uint80(fr) + delta);
+        }
+    }
+
     /// @notice Add a signed liquidity delta to liquidity and revert if it overflows or underflows
     /// @param x The liquidity before change
     /// @param y The delta by which liquidity should be changed
@@ -106,8 +130,8 @@ library LiquidityMath {
         unchecked {
             balance = FixedPointMathLib.mulDivUp(
                 liquidityMoved,
-                lastPrice,
-                1e6
+                1e6,
+                lastPrice
             );
         }
     }
@@ -121,7 +145,7 @@ library LiquidityMath {
     ) internal pure returns (uint96 liquidityMoved) {
         unchecked {
             liquidityMoved = uint96(
-                FixedPointMathLib.mulDivUp(balance, 1e6, lastPrice)
+                FixedPointMathLib.mulDivUp(balance, lastPrice, 1e6)
             );
         }
     }
@@ -230,7 +254,7 @@ library LiquidityMath {
     }
 
     function liquidityDeltaFromFR(
-        uint80 frRange,
+        uint160 frRange,
         uint128 liquidityPerTickX24
     ) internal pure returns (uint96 liquidityDelta) {
         unchecked {
@@ -271,14 +295,12 @@ library LiquidityMath {
     function deltaFR(
         uint liquidity,
         uint liquidityPerTickX24
-    ) internal pure returns (int80 delta) {
-        delta = int80(
-            uint80(
-                FixedPointMathLib.mulDivUp(
-                    liquidity,
-                    MAX_UINT24 * TickMath.FR_PRECISION,
-                    liquidityPerTickX24
-                )
+    ) internal pure returns (uint80 delta) {
+        delta = uint80(
+            FixedPointMathLib.mulDivUp(
+                liquidity,
+                MAX_UINT24 * TickMath.FR_PRECISION,
+                liquidityPerTickX24
             )
         );
     }

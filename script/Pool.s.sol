@@ -72,11 +72,11 @@ contract PoolScript is Script {
     }
 }
 
-address constant FLIP_ETH = 0x7D04A2167718128c21e4fe627647d29C2f5Ca1bF;
-address constant STUP_ETH = 0xA94EeB310B15740a57aDae6fb1cc4cCc8C60eD60;
+address constant FLIP_ETH = 0x81cd0010dFaB6f6697Fa6981E28816B8386665B1;
+address constant STUP_ETH = 0x3deee607Ba2d1377368F0B2adB122956e43A7F28;
 
-address constant FLIP_BTC = 0x4c8B5fcCD97793507ee25BC98B86c6Cd9e0D8654;
-address constant STUP_BTC = 0x26A808F70Faf39b8De2f97E3c9644ab76f90C40D;
+address constant FLIP_BTC = 0x70c611DDf363916DBD9E7D034dd40cdA8F5781A8;
+address constant STUP_BTC = 0x31427B8302f68553559Dc5DAb7B5Ca4B7B42CEA9;
 
 contract UpgradeScript is Script {
     function run() public {

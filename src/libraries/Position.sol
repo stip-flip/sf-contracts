@@ -2,7 +2,6 @@
 pragma solidity >=0.5.0 <=0.8.20;
 
 import '../constants/Constants.sol';
-import './FixedPoint128.sol';
 import './LiquidityMath.sol';
 import './Tick.sol';
 import './TickBitmap.sol';

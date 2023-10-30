@@ -5,7 +5,6 @@ import './libraries/SafeCast.sol';
 import './libraries/Tick.sol';
 import './libraries/TickBitmap.sol';
 import './libraries/Position.sol';
-import './libraries/FinMath.sol';
 import './libraries/TransferHelper.sol';
 import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
@@ -143,11 +142,6 @@ contract Pool is IPool, IERC20 {
         INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
 
         slot2.unlocked = true;
-    }
-
-    /// @dev Returns the block timestamp truncated to 32 bits, i.e. mod 2**32. This method is overridden in tests.
-    function _blockTimestamp() internal view virtual returns (uint32) {
-        return uint32(block.timestamp); // truncation is desired
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
@@ -345,7 +339,7 @@ contract Pool is IPool, IERC20 {
 
         int96 accFR = _accumulatedFR();
 
-        SwapLogic.previewSwap(
+        state = SwapLogic.previewSwap(
             ticks,
             tickBitmap,
             state,
@@ -399,39 +393,41 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
-    /// @param swapOut the amount of token to swap, if positive we swap liquidities else we swap the derivative
-    /// @return swapIn the amount of token swapped in, negative if expressed as derivative, positive if expressed as liquidities
+    /// @param swapIn the amount of token to swap, if positive we swap the derivative in else we swap the liquidities in
+    /// @return swapOut the amount of token swapped in, negative if expressed as derivative, positive if expressed as liquidities
     /// @return feeAmount the amount of fees paid
     /// @return frAfter the FR after the swap
     function previewExit(
-        int swapOut
-    ) external view returns (int swapIn, uint feeAmount, int80 frAfter) {
+        int swapIn
+    ) external view returns (int swapOut, uint feeAmount, int80 frAfter) {
         // substract the swap fees from the swap amount and convert to an unsigned integer
-        bool derivative = swapOut < 0;
+        bool derivative = swapIn > 0;
 
         int liquidities;
 
         if (derivative) {
             liquidities = int96(
                 LiquidityMath.balanceToLiquidity(
-                    uint(-swapOut),
+                    uint(-swapIn),
                     oracle.getPrice().price
                 )
             );
         } else {
-            liquidities = swapOut;
+            liquidities = swapIn;
         }
 
         feeAmount = FixedPointMathLib.mulDivDown(uint(liquidities), fee, 1e4);
 
         if (derivative) {
             // swapIn expressed as liquidities
-            swapIn = liquidities;
+            // @todo remove the fee amount
+            swapOut = liquidities;
         } else {
             // swapIn expressed as derivative
-            swapIn = -int(
+            // @todo remove the fee amount
+            swapOut = -int(
                 LiquidityMath.liquidityToBalance(
-                    uint(swapOut).u96(),
+                    uint(swapIn).u96(),
                     oracle.getPrice().price
                 )
             );
@@ -454,7 +450,7 @@ contract Pool is IPool, IERC20 {
 
         int96 accFR = _accumulatedFR();
 
-        SwapLogic.previewSwap(
+        state = SwapLogic.previewSwap(
             ticks,
             tickBitmap,
             state,
@@ -592,14 +588,14 @@ contract Pool is IPool, IERC20 {
                 FixedPointMathLib.mulDivUp(
                     uint80(slot0.fr) * (block.timestamp - slot2.lastUpdate),
                     slot0.totalLiquidities,
-                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                    FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
                 )
             ).i96()
             : -int(
                 FixedPointMathLib.mulDivUp(
                     uint80(-slot0.fr) * (block.timestamp - slot2.lastUpdate),
                     slot0.totalLiquidities,
-                    FR_TIME_BASIS * FinMath.uBPS * TickMath.FR_PRECISION
+                    FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
                 )
             ).i96();
     }
@@ -657,6 +653,8 @@ contract Pool is IPool, IERC20 {
 
     // @deprecated to be removed
     function sharesValue(uint shares_) public view returns (uint) {
+        // traderLiquidities cannot be equal to 0 if totalLiquidities is not null
+        if (slot0.totalLiquidities == 0) return 0;
         return
             FixedPointMathLib.mulDivDown(
                 shares_,

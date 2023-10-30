@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.5.0 <=0.8.20;
-
 import './LowGasSafeMath.sol';
 import './SafeCast.sol';
 import './TickMath.sol';
