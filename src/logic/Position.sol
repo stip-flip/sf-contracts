@@ -116,7 +116,7 @@ library PositionLogic {
             params.tickLower,
             params.tickUpper
         );
-
+        // fee growth insed the range per unit of liquidities
         int80 feeGrowthInside = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({

@@ -55,11 +55,11 @@ contract PoolGoerli is Test {
             stupBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
         );
 
-        (int swapOut, uint96 feeAmount, int80 frAfter) = stupBTC.previewEnter(
-            -292021067748433758
+        (int swapOut, uint feeAmount, int80 frAfter) = stupBTC.previewExit(
+            -5000 ether
         );
 
-        console.logInt(frAfter);
+        console.logInt(swapOut);
 
         vm.stopPrank();
     }

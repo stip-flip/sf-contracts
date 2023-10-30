@@ -8,7 +8,6 @@ import './libraries/Position.sol';
 import './libraries/TransferHelper.sol';
 import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
-// import './libraries/SwapMath.sol';
 import './interfaces/IOracle.sol';
 import './interfaces/IERC20.sol';
 import './interfaces/IImplementor.sol';
@@ -252,6 +251,8 @@ contract Pool is IPool, IERC20 {
             );
         }
 
+        TransferHelper.safeTransfer(collateral, msg.sender, amount);
+
         emit Burn(msg.sender, tickLower, tickUpper, amount);
     }
 
@@ -260,12 +261,13 @@ contract Pool is IPool, IERC20 {
         int24 tickUpper,
         address owner
     ) external view returns (int) {
-        Position.Info memory position = positions.get(
+        Position.Info storage position = positions.get(
             owner,
             tickLower,
             tickUpper
         );
-        int fgi = ticks.getFeeGrowthInside(
+
+        int80 fgi = ticks.getFeeGrowthInside(
             tickBitmap,
             Tick.FeeGrowthInsideParams({
                 pnl: slot0.pnl,
@@ -277,7 +279,7 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        return fgi - position.feeGrowthInsideLast;
+        return position.pnl(fgi);
     }
 
     /// @notice preview the impact of an enter on the pool for the trader, and how much shares they will receive
@@ -292,11 +294,11 @@ contract Pool is IPool, IERC20 {
         bool derivative = swapIn < 0;
 
         int liquidities;
-        // if amount is expressed in underlying token, translate to liquidities at the last price
+        // if swapIn is expressed in underlying token, translate to liquidities at the last price
         if (derivative) {
             liquidities = int96(
                 LiquidityMath.balanceToLiquidity(
-                    uint(-swapIn),
+                    FixedPointMathLib.mulDivDown(uint(-swapIn), 1e4 + fee, 1e4), // apply the swap fees to swap in
                     oracle.getPrice().price
                 )
             );
@@ -310,7 +312,7 @@ contract Pool is IPool, IERC20 {
 
         if (derivative) {
             // swapOut expressed as liquidities
-            swapOut = liquidities - int96(feeAmount);
+            swapOut = liquidities;
         } else {
             // swapOut expressed as derivative
             swapOut = -int(
@@ -394,7 +396,7 @@ contract Pool is IPool, IERC20 {
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
     /// @param swapIn the amount of token to swap, if positive we swap the derivative in else we swap the liquidities in
-    /// @return swapOut the amount of token swapped in, negative if expressed as derivative, positive if expressed as liquidities
+    /// @return swapOut the amount of token swapped in, positive if expressed as derivative, negative if expressed as liquidities
     /// @return feeAmount the amount of fees paid
     /// @return frAfter the FR after the swap
     function previewExit(
@@ -408,12 +410,12 @@ contract Pool is IPool, IERC20 {
         if (derivative) {
             liquidities = int96(
                 LiquidityMath.balanceToLiquidity(
-                    uint(-swapIn),
+                    uint(swapIn),
                     oracle.getPrice().price
                 )
             );
         } else {
-            liquidities = swapIn;
+            liquidities = -swapIn;
         }
 
         feeAmount = FixedPointMathLib.mulDivDown(uint(liquidities), fee, 1e4);
@@ -421,13 +423,13 @@ contract Pool is IPool, IERC20 {
         if (derivative) {
             // swapIn expressed as liquidities
             // @todo remove the fee amount
-            swapOut = liquidities;
+            swapOut = -liquidities;
         } else {
             // swapIn expressed as derivative
             // @todo remove the fee amount
-            swapOut = -int(
+            swapOut = int(
                 LiquidityMath.liquidityToBalance(
-                    uint(swapIn).u96(),
+                    uint(-swapIn).u96(),
                     oracle.getPrice().price
                 )
             );
@@ -580,9 +582,6 @@ contract Pool is IPool, IERC20 {
     }
 
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
-        // int accFR = (slot0.fr * int(timeElapsed) * int(totalLiquidities))
-        //     .iFromFR() / (int(FR_TIME_BASIS) * FinMath.iBPS);
-
         frAccumulated = slot0.fr > 0
             ? int(
                 FixedPointMathLib.mulDivUp(
@@ -727,7 +726,7 @@ contract Pool is IPool, IERC20 {
             balanceOf(msg.sender)
         );
 
-        return _transferSharesFrom(msg.sender, recipient, scaled);
+        return _transferSharesFrom(sender, recipient, scaled);
     }
 
     function _transferSharesFrom(
@@ -755,54 +754,54 @@ contract Pool is IPool, IERC20 {
         return true;
     }
 
-    function permit(
-        address owner,
-        address spender,
-        uint value,
-        uint deadline,
-        uint8 v,
-        bytes32 r,
-        bytes32 s
-    ) public virtual {
-        require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
+    // function permit(
+    //     address owner,
+    //     address spender,
+    //     uint value,
+    //     uint deadline,
+    //     uint8 v,
+    //     bytes32 r,
+    //     bytes32 s
+    // ) public virtual {
+    //     require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
 
-        // Unchecked because the only math done is incrementing
-        // the owner's nonce which cannot realistically overflow.
-        unchecked {
-            address recoveredAddress = ecrecover(
-                keccak256(
-                    abi.encodePacked(
-                        '\x19\x01',
-                        DOMAIN_SEPARATOR(),
-                        keccak256(
-                            abi.encode(
-                                keccak256(
-                                    'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
-                                ),
-                                owner,
-                                spender,
-                                value,
-                                nonces[owner]++,
-                                deadline
-                            )
-                        )
-                    )
-                ),
-                v,
-                r,
-                s
-            );
+    //     // Unchecked because the only math done is incrementing
+    //     // the owner's nonce which cannot realistically overflow.
+    //     unchecked {
+    //         address recoveredAddress = ecrecover(
+    //             keccak256(
+    //                 abi.encodePacked(
+    //                     '\x19\x01',
+    //                     DOMAIN_SEPARATOR(),
+    //                     keccak256(
+    //                         abi.encode(
+    //                             keccak256(
+    //                                 'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
+    //                             ),
+    //                             owner,
+    //                             spender,
+    //                             value,
+    //                             nonces[owner]++,
+    //                             deadline
+    //                         )
+    //                     )
+    //                 )
+    //             ),
+    //             v,
+    //             r,
+    //             s
+    //         );
 
-            require(
-                recoveredAddress != address(0) && recoveredAddress == owner,
-                'INVALID_SIGNER'
-            );
+    //         require(
+    //             recoveredAddress != address(0) && recoveredAddress == owner,
+    //             'INVALID_SIGNER'
+    //         );
 
-            allowance[recoveredAddress][spender] = value;
-        }
+    //         allowance[recoveredAddress][spender] = value;
+    //     }
 
-        emit Approval(owner, spender, value);
-    }
+    //     emit Approval(owner, spender, value);
+    // }
 
     function _recomputeAverageSharesValue(
         address to,
