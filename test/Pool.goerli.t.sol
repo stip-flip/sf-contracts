@@ -11,10 +11,10 @@ import '../src/test/MockERC20.sol';
 import 'forge-std/Test.sol';
 
 address constant FLIP_ETH = 0x81cd0010dFaB6f6697Fa6981E28816B8386665B1;
-address constant STUP_ETH = 0x3deee607Ba2d1377368F0B2adB122956e43A7F28;
+address constant STEEP_ETH = 0x363ad6122C04a0F04C55A6aCe30D9BE302598D56;
 
 address constant FLIP_BTC = 0x70c611DDf363916DBD9E7D034dd40cdA8F5781A8;
-address constant STUP_BTC = 0x31427B8302f68553559Dc5DAb7B5Ca4B7B42CEA9;
+address constant STEEP_BTC = 0x31427B8302f68553559Dc5DAb7B5Ca4B7B42CEA9;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -23,7 +23,7 @@ contract PoolGoerli is Test {
     PriceConsumer mockOracle;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9963448);
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
@@ -45,21 +45,27 @@ contract PoolGoerli is Test {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
         Pool flipBTC = Pool(FLIP_BTC);
-        Pool stupBTC = Pool(STUP_BTC);
+        Pool steepETH = Pool(STEEP_ETH);
+        Pool steepBTC = Pool(STEEP_BTC);
 
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STUP_BTC)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
 
-        console.log(
-            'balance: ',
-            stupBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
+        steepETH.mint(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -980,
+            -930,
+            10_000 ether
         );
 
-        (int swapOut, uint feeAmount, int80 frAfter) = stupBTC.previewExit(
-            -5000 ether
+        int pnl = steepETH.positionPnL(
+            -980,
+            -930,
+            vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        console.logInt(swapOut);
+        console.logInt(pnl);
 
         vm.stopPrank();
     }

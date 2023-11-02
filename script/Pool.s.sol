@@ -72,11 +72,11 @@ contract PoolScript is Script {
     }
 }
 
-address constant FLIP_ETH = 0x81cd0010dFaB6f6697Fa6981E28816B8386665B1;
-address constant STUP_ETH = 0x3deee607Ba2d1377368F0B2adB122956e43A7F28;
+address constant FLIP_ETH = 0x411eae0D09E00B78A79BC778C252eB878871c26e;
+address constant STEEP_ETH = 0x363ad6122C04a0F04C55A6aCe30D9BE302598D56;
 
-address constant FLIP_BTC = 0x70c611DDf363916DBD9E7D034dd40cdA8F5781A8;
-address constant STUP_BTC = 0x31427B8302f68553559Dc5DAb7B5Ca4B7B42CEA9;
+address constant FLIP_BTC = 0xb487faD5C116e8aD8B67606be527bCFba7859f80;
+address constant STEEP_BTC = 0xD6B49302A10221B1EbACDf70142b3B0429e4d11E;
 
 contract UpgradeScript is Script {
     function run() public {
@@ -85,10 +85,10 @@ contract UpgradeScript is Script {
         Pool pool = new Pool();
 
         ERC1967(payable(FLIP_ETH)).upgradeTo(address(pool));
-        ERC1967(payable(STUP_ETH)).upgradeTo(address(pool));
+        ERC1967(payable(STEEP_ETH)).upgradeTo(address(pool));
 
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(pool));
-        ERC1967(payable(STUP_BTC)).upgradeTo(address(pool));
+        ERC1967(payable(STEEP_BTC)).upgradeTo(address(pool));
 
         vm.stopBroadcast();
     }

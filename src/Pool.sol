@@ -249,10 +249,27 @@ contract Pool is IPool, IERC20 {
                     pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
                 })
             );
+        } else {
+            // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
+            slot0.totalLiquidities -= uint96(liquidityActive);
+            // release the added liquidities, swapping right to left
+            SwapLogic.swap(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                SwapLogic.SwapParams({
+                    amountToSwap: -liquidityActive,
+                    frLimit: slot1.leftMostInitializedTick.iToFR(),
+                    tickSpacing: tickSpacing,
+                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                })
+            );
         }
 
         TransferHelper.safeTransfer(collateral, msg.sender, amount);
 
+        // @todo no need to dispatch the amount, will be queried in the subgraph instead
         emit Burn(msg.sender, tickLower, tickUpper, amount);
     }
 
@@ -278,6 +295,10 @@ contract Pool is IPool, IERC20 {
                 liquidity: position.liquidity
             })
         );
+
+        console.logInt(fgi);
+
+        console.logInt(position.feeGrowthInsideLast);
 
         return position.pnl(fgi);
     }
@@ -466,8 +487,18 @@ contract Pool is IPool, IERC20 {
         frAfter = state.fr;
     }
 
-    function exit(uint shares_, address recipient) external {
-        uint debt_ = debt[msg.sender];
+    /// @notice exit the pool, burning the shares and receiving the collateral
+    /// @param amount the amount of **derivative** to burn
+    /// @param recipient the address to send the collateral to
+    function exit(uint amount, address recipient) external {
+        // passing amount 0 will fully exit the trader position
+        if (amount == 0) amount = balanceOf(msg.sender);
+        // translate the amount of derivatives to shares
+        uint shares_ = FixedPointMathLib.mulDivDown(
+            amount,
+            shares[msg.sender],
+            balanceOf(msg.sender)
+        );
 
         uint sharesBalance = shares[msg.sender];
 
@@ -501,8 +532,8 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        // update the trader liquidities pro rata to the totalLiquidities moved
-        slot2.traderLiquidities = uint96(
+        // update the trader liquidities pro rata to the totalLiquidities moved, in order to preserve the ratio trader/total before the swap
+        slot2.traderLiquidities -= uint96(
             FixedPointMathLib.mulDivDown(
                 liquidityMoved,
                 slot2.traderLiquidities,
@@ -510,25 +541,28 @@ contract Pool is IPool, IERC20 {
             )
         );
 
-        uint totalEarned = liquidityMoved - feeAmount;
+        uint totalEarned;
 
-        // effects
-        if (totalEarned > debt_) {
-            // if totalEarned is more than the debt, we pocket some profit
-            TransferHelper.safeTransfer(
-                collateral,
-                recipient,
-                totalEarned - debt_
+        // reduce the debt pro rata to the amount of shares burned
+        if (debt[msg.sender] > 0) {
+            uint debtBurnt = FixedPointMathLib.mulDivDown(
+                debt[msg.sender],
+                shares_,
+                sharesBalance
             );
-            // if the debt is fully reimbursed, we delete it
-            delete debt[msg.sender];
+
+            totalEarned = liquidityMoved - debtBurnt - feeAmount;
+
+            debt[msg.sender] -= debtBurnt;
+            // reduce the debt pro rata to the shares burned
         } else {
-            unchecked {
-                debt[msg.sender] -= totalEarned;
-            }
+            totalEarned = liquidityMoved - feeAmount;
         }
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
+
+        // transfer the amount earned
+        TransferHelper.safeTransfer(collateral, recipient, totalEarned);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
@@ -617,6 +651,44 @@ contract Pool is IPool, IERC20 {
                     keccak256('1'),
                     block.chainid,
                     address(this)
+                )
+            );
+    }
+
+    /// @notice return the current user leverage in the pool
+    /// @param user the address of the user
+    function leverage(address user) public view returns (uint) {
+        if (debt[user] == 0) return 0;
+        return
+            FixedPointMathLib.mulDivDown(
+                sharesValue(shares[user]),
+                1e18,
+                sharesValue(shares[user]) - debt[user]
+            );
+    }
+
+    /// @notice return the current user liquidation price
+    /// @param user the address of the user
+    function liquidationPrice(address user) public view returns (uint) {
+        if (debt[user] == 0) return 0;
+        return
+            FixedPointMathLib.mulDivDown(
+                FixedPointMathLib.mulDivDown(debt[user], COLLATERAL_RATIO, 1e4),
+                1e18,
+                sharesValue(shares[user])
+            );
+    }
+
+    /// @notice return the current user PnL
+    /// @param user the address of the user
+    function traderPnL(address user) public view returns (int) {
+        return
+            int(sharesValue(shares[user])) -
+            int(
+                FixedPointMathLib.mulDivDown(
+                    averageSharesValue[user],
+                    shares[user],
+                    1e18
                 )
             );
     }
