@@ -19,7 +19,7 @@ contract PoolGoerli is Test {
     PriceConsumer mockOracle;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9990422);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9990510);
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
@@ -72,23 +72,20 @@ contract PoolGoerli is Test {
         ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
         ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
 
-        console.log(steepETH.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
+        // console.log(steepETH.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
+        // console.logInt(getSlot0(steepETH).fr);
+        // console.log(getSlot0(steepETH).totalLiquidities);
+        // console.log(getSlot2(steepETH).traderLiquidities);
 
-        (uint96 lm, uint feeAmount) = steepETH.enter(
-            10000 ether,
-            10000 ether,
-            604462000000000000000000,
-            vm.envAddress('DEPLOYER_ADDRESS')
+        steepETH.mint(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -1710,
+            -1520,
+            20000 ether
         );
 
-        console.log(feeAmount);
-        console.log('position pnl');
-        console.logInt(
-            steepETH.positionPnL(-1200, 1200, vm.envAddress('DEPLOYER_ADDRESS'))
-        );
         console.logInt(getSlot0(steepETH).fr);
-        console.log(getSlot0(steepETH).totalLiquidities);
-        console.log(getSlot2(steepETH).traderLiquidities);
+
         // steepETH.exit(5229000000000000000, vm.envAddress('DEPLOYER_ADDRESS'));
 
         // steepETH.mint(

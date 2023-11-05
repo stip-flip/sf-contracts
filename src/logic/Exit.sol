@@ -237,7 +237,7 @@ library Exit {
         SwapParams memory params,
         int80 frNext,
         uint96 totalFees
-    ) internal view {
+    ) internal pure {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
             TickMath.deltaFR(
                 state.fr,

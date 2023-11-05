@@ -103,14 +103,20 @@ library SwapLogic {
             step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
                 TickMath.deltaFR(
                     state.fr,
-                    params.frLimit < frNext ? params.frLimit : frNext
+                    (enter ? params.frLimit < frNext : params.frLimit > frNext)
+                        ? params.frLimit
+                        : frNext
                 ),
                 state.liquidityPerTickX24
             );
 
             // if liquidity remaining is higher than liquidity moved, FR after is equal to the next tick
             if (state.amountSpecifiedRemaining >= step.liquidityMoved) {
-                state.fr = params.frLimit < frNext ? params.frLimit : frNext;
+                state.fr = (
+                    enter ? params.frLimit < frNext : params.frLimit > frNext
+                )
+                    ? params.frLimit
+                    : frNext;
                 state.amountSpecifiedRemaining -= step.liquidityMoved;
             }
             // if liquidity remaining is lower that liquidity moved, we compute the FR after the swap
