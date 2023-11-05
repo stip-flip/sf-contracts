@@ -10,17 +10,15 @@ contract PoolFactoryTest is Test {
     PoolFactory public factory;
     MockERC20 mockERC20 = new MockERC20('TST');
     MockOracle mockOracle = new MockOracle();
-    Pool public short;
     Pool public long;
 
-    function fillMarket(address short_, address long_) public {
+    function fillMarket(address long_) public {
         if (MockERC20(mockERC20).balanceOf(vm.addr(1)) < 2_000_000 ether) {
             MockERC20(mockERC20).mintFor(2_000_000 ether);
         }
-        MockERC20(mockERC20).approve(short_, type(uint).max);
+        // MockERC20(mockERC20).approve(short_, type(uint).max);
         MockERC20(mockERC20).approve(long_, type(uint).max);
         // fill the market
-        Pool(short_).mint(vm.addr(1), -1200, 1200, 500_000 ether);
         Pool(long_).mint(vm.addr(1), -1200, 1200, 500_000 ether);
     }
 
@@ -29,23 +27,23 @@ contract PoolFactoryTest is Test {
 
         mockOracle.setPrice(1 ether);
 
-        (address short_, address long_) = factory.createMarket(
+        address long_ = factory.createPool(
             address(mockERC20),
             mockOracle,
-            'TST'
+            'TST',
+            true
         );
 
-        short = Pool(short_);
         long = Pool(long_);
 
         for (uint i = 1; i < 10; i++) {
             vm.startPrank(vm.addr(i));
-            mockERC20.approve(address(short), type(uint).max);
+            // mockERC20.approve(address(short), type(uint).max);
             mockERC20.approve(address(long), type(uint).max);
             mockERC20.mintFor(1_000_000 ether);
             vm.stopPrank();
         }
-        fillMarket(address(short), address(long));
+        fillMarket(address(long));
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {

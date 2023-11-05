@@ -14,19 +14,17 @@ function addressToString(address a) pure returns (string memory) {
 
 contract PoolScript is Script {
     PoolFactory public factory;
-    Pool public pool;
+    // Pool public pool;
     address mockERC20;
     PriceConsumer mockOracle;
 
-    function fillMarket(address short, address long) public {
+    function fillMarket(address pool) public {
         if (MockERC20(mockERC20).balanceOf(msg.sender) < 1_000_000 ether) {
             MockERC20(mockERC20).mintFor(1_000_000 ether);
         }
-        MockERC20(mockERC20).approve(short, type(uint).max);
-        MockERC20(mockERC20).approve(long, type(uint).max);
+        MockERC20(mockERC20).approve(pool, type(uint).max);
         // fill the market
-        Pool(short).mint(msg.sender, -1200, 1200, 500_000 ether);
-        Pool(long).mint(msg.sender, -1200, 1200, 500_000 ether);
+        Pool(pool).mint(msg.sender, -1200, 1200, 500_000 ether);
     }
 
     function run() public {
@@ -44,13 +42,9 @@ contract PoolScript is Script {
             8
         );
 
-        (address short, address long) = factory.createMarket(
-            mockERC20,
-            btcConsumer,
-            'BTC'
-        );
+        address pool = factory.createPool(mockERC20, btcConsumer, 'BTC', true);
         // deposit some initial liquidities in the pool
-        fillMarket(short, long);
+        fillMarket(pool);
 
         // have a price consumer of ETH/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
@@ -61,12 +55,12 @@ contract PoolScript is Script {
             8
         );
 
-        (short, long) = factory.createMarket(mockERC20, ethConsumer, 'ETH');
+        pool = factory.createPool(mockERC20, ethConsumer, 'ETH', true);
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
         // deposit some initial liquidities in the pool
-        fillMarket(short, long);
+        fillMarket(pool);
 
         vm.stopBroadcast();
     }

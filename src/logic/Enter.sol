@@ -115,11 +115,11 @@ library Enter {
                     FixedPointMathLib.mulDivUp(
                         step.feeAmount,
                         WAD,
-                        state.totalLiquidities + step.liquidityMoved // @todo pretty sure this should be liquidityAvailable
+                        state.totalLiquidities + step.liquidityAvailable
                     )
                 ).i80();
                 ticks[step.tickNext].feeGrowthInside += int(
-                    FixedPointMathLib.mulDivDown(
+                    FixedPointMathLib.mulDivUp(
                         step.feeAmount,
                         WAD,
                         state.totalLiquidities + step.liquidityAvailable
@@ -203,7 +203,7 @@ library Enter {
             step.feeAmount = FixedPointMathLib.mulDivUp(
                 step.liquidityMoved,
                 totalFees,
-                params.amountToSwap
+                params.amountToSwap - totalFees
             );
         }
     }

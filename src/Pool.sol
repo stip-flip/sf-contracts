@@ -42,9 +42,6 @@ contract Pool is IPool, IERC20 {
 
     IOracle public oracle;
 
-    // is the pool long or short exposure
-    bool public long;
-
     /// @inheritdoc IPoolImmutables
     uint24 public override fee;
 
@@ -82,9 +79,9 @@ contract Pool is IPool, IERC20 {
     /// @inheritdoc IPoolState
     mapping(bytes32 => Position.Info) public override positions;
 
-    uint internal INITIAL_CHAIN_ID;
+    // uint internal INITIAL_CHAIN_ID;
 
-    bytes32 internal INITIAL_DOMAIN_SEPARATOR;
+    // bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
     uint24 public constant COLLATERAL_RATIO = 110_00; // in bps (1e4)
 
@@ -116,12 +113,6 @@ contract Pool is IPool, IERC20 {
         collateral = collateral_;
         oracle = IOracle(oracle_);
 
-        // @todo this should also be a constant
-        // maxLiquidityPerTick = Tick.tickSpacingToMaxLiquidityPerTick(
-        //     tickSpacing
-        // );
-        long = long_;
-
         //@todo see if we should rather check the block, as timestamp can easily be manipulated
         slot2.lastUpdate = uint64(block.timestamp);
         slot2.lastPrice = oracle.getPrice().price;
@@ -137,8 +128,8 @@ contract Pool is IPool, IERC20 {
 
         decimals = 18;
 
-        INITIAL_CHAIN_ID = block.chainid;
-        INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
+        // INITIAL_CHAIN_ID = block.chainid;
+        // INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
 
         slot2.unlocked = true;
     }
@@ -166,13 +157,13 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int96 liquidityActive, ) = PositionLogic.modifyPosition(
+        (, int96 liquidityActive, ) = PositionLogic.mintPosition(
             slot0,
             slot1,
             positions,
             ticks,
             tickBitmap,
-            PositionLogic.ModifyPositionParams({
+            PositionLogic.MintPositionParams({
                 owner: recipient,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
@@ -203,9 +194,24 @@ contract Pool is IPool, IERC20 {
                     pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
                 })
             );
+            // there is the case where minting is used to compound the fees, in that case liquidityActive might decrease
+        } else if (liquidityActive < 0) {
+            // decrease totalLiquidities by the amount deposited to the right of the tick (which will be swaped out in the next swap)
+            slot0.totalLiquidities -= uint96(-liquidityActive);
+            // secure the removed liquidities, swapping left to right
+            SwapLogic.swap(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                SwapLogic.SwapParams({
+                    amountToSwap: -liquidityActive,
+                    frLimit: slot1.rightMostInitializedTick.iToFR(),
+                    tickSpacing: tickSpacing,
+                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                })
+            );
         }
-
-        emit Mint(msg.sender, recipient, tickLower, tickUpper, amount);
     }
 
     /// @inheritdoc IPoolActions
@@ -218,13 +224,13 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int96 liquidityActive, ) = PositionLogic.modifyPosition(
+        (, int96 liquidityActive, ) = PositionLogic.burnPosition(
             slot0,
             slot1,
             positions,
             ticks,
             tickBitmap,
-            PositionLogic.ModifyPositionParams({
+            PositionLogic.BurnPositionParams({
                 owner: msg.sender,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
@@ -249,9 +255,9 @@ contract Pool is IPool, IERC20 {
                     pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
                 })
             );
-        } else {
             // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
-            slot0.totalLiquidities -= uint96(liquidityActive);
+        } else if (liquidityActive > 0) {
+            slot0.totalLiquidities += uint96(liquidityActive);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -268,9 +274,6 @@ contract Pool is IPool, IERC20 {
         }
 
         TransferHelper.safeTransfer(collateral, msg.sender, amount);
-
-        // @todo no need to dispatch the amount, will be queried in the subgraph instead
-        emit Burn(msg.sender, tickLower, tickUpper, amount);
     }
 
     function positionPnL(
@@ -295,10 +298,6 @@ contract Pool is IPool, IERC20 {
                 liquidity: position.liquidity
             })
         );
-
-        console.logInt(fgi);
-
-        console.logInt(position.feeGrowthInsideLast);
 
         return position.pnl(fgi);
     }
@@ -356,8 +355,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            oracle.getPrice().price,
-            long
+            oracle.getPrice().price
         );
 
         int96 accFR = _accumulatedFR();
@@ -467,8 +465,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            oracle.getPrice().price,
-            long
+            oracle.getPrice().price
         );
 
         int96 accFR = _accumulatedFR();
@@ -493,6 +490,7 @@ contract Pool is IPool, IERC20 {
     function exit(uint amount, address recipient) external {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
+
         // translate the amount of derivatives to shares
         uint shares_ = FixedPointMathLib.mulDivDown(
             amount,
@@ -572,8 +570,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            p.price,
-            long
+            p.price
         );
         // if no time has passed and price did not change, do nothing
         if (block.timestamp - slot2.lastUpdate == 0 && liquidityToMove == 0) {
@@ -633,27 +630,27 @@ contract Pool is IPool, IERC20 {
             ).i96();
     }
 
-    function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
-        return
-            block.chainid == INITIAL_CHAIN_ID
-                ? INITIAL_DOMAIN_SEPARATOR
-                : computeDomainSeparator();
-    }
+    // function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
+    //     return
+    //         block.chainid == INITIAL_CHAIN_ID
+    //             ? INITIAL_DOMAIN_SEPARATOR
+    //             : computeDomainSeparator();
+    // }
 
-    function computeDomainSeparator() internal view virtual returns (bytes32) {
-        return
-            keccak256(
-                abi.encode(
-                    keccak256(
-                        'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
-                    ),
-                    keccak256(bytes(name)),
-                    keccak256('1'),
-                    block.chainid,
-                    address(this)
-                )
-            );
-    }
+    // function computeDomainSeparator() internal view virtual returns (bytes32) {
+    //     return
+    //         keccak256(
+    //             abi.encode(
+    //                 keccak256(
+    //                     'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+    //                 ),
+    //                 keccak256(bytes(name)),
+    //                 keccak256('1'),
+    //                 block.chainid,
+    //                 address(this)
+    //             )
+    //         );
+    // }
 
     /// @notice return the current user leverage in the pool
     /// @param user the address of the user
@@ -691,6 +688,13 @@ contract Pool is IPool, IERC20 {
                     1e18
                 )
             );
+    }
+
+    function isLiquidatable(address owner) public view returns (bool) {
+        if (debt[owner] == 0) return false;
+        return
+            sharesValue(shares[owner]) <
+            FixedPointMathLib.mulDivDown(debt[owner], COLLATERAL_RATIO, 1e4);
     }
 
     function balanceOf(address owner) public view override returns (uint) {
@@ -750,13 +754,6 @@ contract Pool is IPool, IERC20 {
                 slot2.traderLiquidities,
                 slot0.totalLiquidities
             );
-    }
-
-    function isLiquidatable(address owner) public view returns (bool) {
-        if (debt[owner] == 0) return false;
-        return
-            sharesValue(shares[owner]) <
-            FixedPointMathLib.mulDivDown(debt[owner], COLLATERAL_RATIO, 1e4);
     }
 
     function transfer(address to, uint amount) public override returns (bool) {

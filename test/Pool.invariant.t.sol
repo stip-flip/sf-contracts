@@ -25,20 +25,16 @@ contract PoolInvariant is Test {
     MockERC20 mockERC20 = new MockERC20('TST');
     MockOracle mockOracle = new MockOracle();
 
-    Pool long;
+    Pool pool;
 
     constructor() {
         PoolFactory factory = new PoolFactory();
 
-        (address short_, address long_) = factory.createMarket(
-            address(mockERC20),
-            mockOracle,
-            'TST'
+        pool = Pool(
+            factory.createPool(address(mockERC20), mockOracle, 'TST', true)
         );
 
-        long = Pool(long_);
-
-        mockERC20.approve(long_, type(uint256).max);
+        mockERC20.approve(address(pool), type(uint256).max);
 
         // have only the first 10 addresses as senders and mint them some tokens
         for (uint i = 1; i < 11; i++) {

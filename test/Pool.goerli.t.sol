@@ -10,62 +10,93 @@ import '../src/test/MockERC20.sol';
 
 import 'forge-std/Test.sol';
 
-address constant FLIP_ETH = 0x81cd0010dFaB6f6697Fa6981E28816B8386665B1;
-address constant STEEP_ETH = 0x363ad6122C04a0F04C55A6aCe30D9BE302598D56;
-
-address constant FLIP_BTC = 0x70c611DDf363916DBD9E7D034dd40cdA8F5781A8;
-address constant STEEP_BTC = 0x31427B8302f68553559Dc5DAb7B5Ca4B7B42CEA9;
+address constant STEEP_BTC = 0xb96b763514a7e4a2a9410A75DeB09bB6EB7d3f5E;
+address constant STEEP_ETH = 0x4e411752f571838243B8E38c1957B968B3aa37cD;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
-    Pool public pool;
     address mockERC20;
     PriceConsumer mockOracle;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9963448);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9990422);
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
     }
 
-    function fillMarket(address short, address long) public {
-        if (MockERC20(mockERC20).balanceOf(msg.sender) < 1_000_000 ether) {
-            MockERC20(mockERC20).mintFor(1_000_000 ether);
-        }
-        MockERC20(mockERC20).approve(short, type(uint).max);
-        MockERC20(mockERC20).approve(long, type(uint).max);
-        // fill the market
-        Pool(short).mint(msg.sender, -1200, 1200, 500_000 ether);
-        Pool(long).mint(msg.sender, -1200, 1200, 500_000 ether);
+    function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
+        (int80 fr, int80 pnl, uint96 totalLiquidities) = pool.slot0();
+        return IPoolState.Slot0(fr, pnl, totalLiquidities);
+    }
+
+    function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
+        (
+            uint128 liquidityPerTickX24,
+            int24 tick,
+            int24 leftMostInitializedTick,
+            int24 rightMostInitializedTick
+        ) = pool.slot1();
+        return
+            IPoolState.Slot1(
+                liquidityPerTickX24,
+                tick,
+                leftMostInitializedTick,
+                rightMostInitializedTick
+            );
+    }
+
+    function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
+        (
+            uint96 traderLiquidities,
+            uint64 lastUpdate,
+            uint64 lastPrice,
+            bool unlocked
+        ) = pool.slot2();
+        return
+            IPoolState.Slot2(
+                traderLiquidities,
+                lastUpdate,
+                lastPrice,
+                unlocked
+            );
     }
 
     function testLive() public {
         // factory.setPoolImplementation(address(new Pool()));
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        Pool flipBTC = Pool(FLIP_BTC);
         Pool steepETH = Pool(STEEP_ETH);
         Pool steepBTC = Pool(STEEP_BTC);
 
-        ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
         ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
         ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
 
-        steepETH.mint(
-            vm.envAddress('DEPLOYER_ADDRESS'),
-            -980,
-            -930,
-            10_000 ether
-        );
+        console.log(steepETH.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
 
-        int pnl = steepETH.positionPnL(
-            -980,
-            -930,
+        (uint96 lm, uint feeAmount) = steepETH.enter(
+            10000 ether,
+            10000 ether,
+            604462000000000000000000,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        console.logInt(pnl);
+        console.log(feeAmount);
+        console.log('position pnl');
+        console.logInt(
+            steepETH.positionPnL(-1200, 1200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        console.logInt(getSlot0(steepETH).fr);
+        console.log(getSlot0(steepETH).totalLiquidities);
+        console.log(getSlot2(steepETH).traderLiquidities);
+        // steepETH.exit(5229000000000000000, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        // steepETH.mint(
+        //     vm.envAddress('DEPLOYER_ADDRESS'),
+        //     -980,
+        //     -930,
+        //     10_000 ether
+        // );
 
         vm.stopPrank();
     }

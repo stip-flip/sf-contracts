@@ -42,10 +42,11 @@ contract ProxyTest is Test {
             100, // 1%
             8
         );
-        (address short, address long) = factory.createMarket(
+        address long = factory.createPool(
             address(mockERC20),
             btcConsumer,
-            'BTC'
+            'BTC',
+            true
         );
 
         // check that before upgrade, calling dummy will revert

@@ -154,42 +154,23 @@ library LiquidityMath {
     function rebalance(
         uint96 totalLiquidities,
         uint64 lastPrice,
-        uint64 newPrice,
-        bool long
-    ) internal view returns (int96 rebalanced) {
-        if (long) {
-            rebalanced = newPrice > lastPrice
-                ? int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        newPrice - lastPrice,
-                        lastPrice
-                    )
-                ).i96()
-                : -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - newPrice,
-                        lastPrice
-                    )
-                ).i96();
-        } else {
-            rebalanced = newPrice > lastPrice
-                ? -int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        newPrice - lastPrice,
-                        lastPrice
-                    )
-                ).i96()
-                : int(
-                    FixedPointMathLib.mulDivUp(
-                        totalLiquidities,
-                        lastPrice - newPrice,
-                        lastPrice
-                    )
-                ).i96();
-        }
+        uint64 newPrice
+    ) internal pure returns (int96 rebalanced) {
+        rebalanced = newPrice > lastPrice
+            ? int(
+                FixedPointMathLib.mulDivUp(
+                    totalLiquidities,
+                    newPrice - lastPrice,
+                    lastPrice
+                )
+            ).i96()
+            : -int(
+                FixedPointMathLib.mulDivUp(
+                    totalLiquidities,
+                    lastPrice - newPrice,
+                    lastPrice
+                )
+            ).i96();
     }
 
     // @note this is actually not used

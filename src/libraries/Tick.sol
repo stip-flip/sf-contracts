@@ -149,15 +149,17 @@ library Tick {
                     params.tickSpacing,
                     false
                 );
-                // might need to get the previous tick and assign the feeGrowthOutside to the newly initialized tick
                 if (params.tick > params.currentTick) {
+                    // if the tick is above the active tick, we take the feeGrowthInside of the next tick
                     info.feeGrowthInside = self[nextTick].feeGrowthInside;
                 } else {
                     if (nextTick > params.currentTick) {
+                        // if the tick is in the active range, do the accounting as if it was freshly swapped
                         info.feeGrowthOutside =
                             params.pnl -
                             self[nextTick].feeGrowthInside;
                     } else {
+                        // if below the active range, we take the feeGrowthOutside of the next tick
                         info.feeGrowthOutside = self[nextTick].feeGrowthOutside;
                     }
                 }

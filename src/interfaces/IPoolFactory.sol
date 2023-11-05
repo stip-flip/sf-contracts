@@ -15,14 +15,12 @@ interface IPoolFactory {
     /// @param collateral The second token of the pool by address sort order
     /// @param oracle The oracle used to determine the price of the share token
     /// @param fee The fee collected upon every swap in the pool, denominated in hundredths of a bip
-    /// @param short The address of the short pool
-    /// @param long The address of the long pool
-    event MarketCreated(
+    /// @param pool The address of the short pool
+    event PoolCreated(
         address indexed collateral,
         address indexed oracle,
         uint24 indexed fee,
-        address short,
-        address long
+        address pool
     );
 
     /// @notice Emitted when a new fee amount is enabled for pool creation via the factory
@@ -53,13 +51,13 @@ interface IPoolFactory {
     /// @dev tokenA and tokenB may be passed in either order: token0/token1 or token1/token0. tickSpacing is retrieved
     /// from the fee. The call will revert if the pool already exists, the fee is invalid, or the token arguments
     /// are invalid.
-    /// @return long The address of the newly created long pool
-    /// short The address of the newly created short pool
-    function createMarket(
+    /// @return pool The address of the newly created pool
+    function createPool(
         address collateral,
         IOracle oracle,
-        string memory name
-    ) external returns (address long, address short);
+        string memory name,
+        bool long
+    ) external returns (address pool);
 
     /// @notice Updates the owner of the factory
     /// @dev Must be called by the current owner

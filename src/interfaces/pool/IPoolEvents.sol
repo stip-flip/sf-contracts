@@ -15,13 +15,12 @@ interface IPoolEvents {
     /// @param owner The owner of the position and recipient of any minted liquidity
     /// @param tickLower The lower tick of the position
     /// @param tickUpper The upper tick of the position
-    /// @param amount The amount of liquidity minted to the position range
     event Mint(
         address sender,
         address indexed owner,
         int24 indexed tickLower,
         int24 indexed tickUpper,
-        uint96 amount
+        int96 liquidityDelta
     );
 
     /// @notice Emitted when fees are collected by the owner of a position
@@ -43,12 +42,11 @@ interface IPoolEvents {
     /// @param owner The owner of the position for which liquidity is removed
     /// @param tickLower The lower tick of the position
     /// @param tickUpper The upper tick of the position
-    /// @param amount The amount of liquidity to remove
     event Burn(
         address indexed owner,
         int24 indexed tickLower,
         int24 indexed tickUpper,
-        uint96 amount
+        int96 liquidityDelta
     );
 
     /// @notice Emitted by the pool for any swaps between token0 and token1

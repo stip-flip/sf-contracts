@@ -21,12 +21,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
 
     address public override poolImplementation;
 
-    mapping(bytes32 => Market) public markets;
-
-    struct Market {
-        address short;
-        address long;
-    }
+    mapping(bytes32 => address) public pools;
 
     constructor() {
         owner = msg.sender;
@@ -43,18 +38,21 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         poolImplementation = _poolImplementation;
     }
 
-    function createMarket(
+    function createPool(
         address collateral,
         IOracle oracle,
-        string memory name
-    ) external override noDelegateCall returns (address short, address long) {
+        string memory name,
+        bool long
+    ) external override noDelegateCall returns (address pool) {
         require(collateral != address(0));
 
         bytes32 key = keccak256(
             abi.encodePacked(collateral, address(oracle), oracle.deviation())
         );
-        require(markets[key].long == address(0), 'Market already exists');
-        short = address(
+
+        require(pools[key] == address(0), 'Pool already exists');
+
+        pool = address(
             new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
@@ -63,33 +61,14 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
                     collateral,
                     address(oracle),
                     name,
-                    false
-                )
-            )
-        );
-        long = address(
-            new ERC1967(
-                poolImplementation,
-                abi.encodeWithSignature(
-                    'initialize(uint24,address,address,string,bool)',
-                    oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
-                    collateral,
-                    address(oracle),
-                    name,
-                    true
+                    long
                 )
             )
         );
 
-        markets[key] = Market(short, long);
+        pools[key] = pool;
         // populate mapping in the reverse direction, deliberate choice to avoid the cost of comparing addresses
-        emit MarketCreated(
-            collateral,
-            address(oracle),
-            oracle.deviation(),
-            short,
-            long
-        );
+        emit PoolCreated(collateral, address(oracle), oracle.deviation(), pool);
     }
 
     /// @inheritdoc IPoolFactory
