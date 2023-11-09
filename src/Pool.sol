@@ -146,13 +146,14 @@ contract Pool is IPool, IERC20 {
         int24 tickUpper,
         uint96 amount
     ) external override lock {
-        require(amount > 0);
-        TransferHelper.safeTransferFrom(
-            collateral,
-            msg.sender,
-            address(this),
-            amount
-        );
+        if (amount > 0) {
+            TransferHelper.safeTransferFrom(
+                collateral,
+                msg.sender,
+                address(this),
+                amount
+            );
+        }
 
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
@@ -498,6 +499,8 @@ contract Pool is IPool, IERC20 {
             balanceOf(msg.sender)
         );
 
+        console.log(amount, balanceOf(msg.sender));
+
         uint sharesBalance = shares[msg.sender];
 
         require(shares_ <= sharesBalance, 'NES');
@@ -658,9 +661,9 @@ contract Pool is IPool, IERC20 {
         if (debt[user] == 0) return 0;
         return
             FixedPointMathLib.mulDivDown(
-                sharesValue(shares[user]),
+                sharesValueWithRebalance(shares[user]),
                 1e18,
-                sharesValue(shares[user]) - debt[user]
+                sharesValueWithRebalance(shares[user]) - debt[user]
             );
     }
 
@@ -672,7 +675,7 @@ contract Pool is IPool, IERC20 {
             FixedPointMathLib.mulDivDown(
                 FixedPointMathLib.mulDivDown(debt[user], COLLATERAL_RATIO, 1e4),
                 1e18,
-                sharesValue(shares[user])
+                sharesValueWithRebalance(shares[user])
             );
     }
 
@@ -680,7 +683,7 @@ contract Pool is IPool, IERC20 {
     /// @param user the address of the user
     function traderPnL(address user) public view returns (int) {
         return
-            int(sharesValue(shares[user])) -
+            int(sharesValueWithRebalance(shares[user])) -
             int(
                 FixedPointMathLib.mulDivDown(
                     averageSharesValue[user],
@@ -693,14 +696,14 @@ contract Pool is IPool, IERC20 {
     function isLiquidatable(address owner) public view returns (bool) {
         if (debt[owner] == 0) return false;
         return
-            sharesValue(shares[owner]) <
+            sharesValueWithRebalance(shares[owner]) <
             FixedPointMathLib.mulDivDown(debt[owner], COLLATERAL_RATIO, 1e4);
     }
 
     function balanceOf(address owner) public view override returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
-                sharesValue(shares[owner]) - debt[owner],
+                sharesValueWithRebalance(shares[owner]) - debt[owner],
                 1e6,
                 oracle.getPrice().price
             );
@@ -709,7 +712,7 @@ contract Pool is IPool, IERC20 {
     function totalSupply() public view returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
-                sharesValue(totalSupply_),
+                sharesValueWithRebalance(totalSupply_),
                 1e6,
                 oracle.getPrice().price
             );
@@ -736,6 +739,30 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities,
                 slot2.traderLiquidities
             );
+    }
+
+    /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
+    function sharesValueWithRebalance(
+        uint shares_
+    ) internal view returns (uint) {
+        if (slot2.traderLiquidities == 0) return 0;
+        int96 liquidityToMove = LiquidityMath.rebalance(
+            slot0.totalLiquidities,
+            slot2.lastPrice,
+            oracle.getPrice().price
+        );
+        int96 accFR = _accumulatedFR();
+
+        uint96 ttl = slot0.totalLiquidities +
+            (
+                liquidityToMove > 0
+                    ? uint96(liquidityToMove)
+                    : uint96(-liquidityToMove)
+            ) +
+            (accFR > 0 ? uint96(accFR) : uint96(-accFR));
+
+        return
+            FixedPointMathLib.mulDivDown(shares_, ttl, slot2.traderLiquidities);
     }
 
     function sharesToLiquidity(uint shares_) public view returns (uint) {

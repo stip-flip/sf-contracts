@@ -312,7 +312,6 @@ library PositionLogic {
         }
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(params.liquidityDelta, feeGrowthInside);
-
         emit Burn(
             params.owner,
             params.tickLower,

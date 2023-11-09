@@ -10,8 +10,8 @@ import '../src/test/MockERC20.sol';
 
 import 'forge-std/Test.sol';
 
-address constant STEEP_BTC = 0xb96b763514a7e4a2a9410A75DeB09bB6EB7d3f5E;
-address constant STEEP_ETH = 0x4e411752f571838243B8E38c1957B968B3aa37cD;
+address constant STEEP_BTC = 0x422423B2Cca2f6007995F52Bbac19B3C56446735;
+address constant STEEP_ETH = 0x4FE9e1Aecce84c4B7B7F55777b9f264e971672CB;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -19,7 +19,7 @@ contract PoolGoerli is Test {
     PriceConsumer mockOracle;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 9990510);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
         vm.selectFork(goerliFork);
         // create a new pool implementation
         // Pool pool = new Pool();
@@ -72,28 +72,9 @@ contract PoolGoerli is Test {
         ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
         ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
 
-        // console.log(steepETH.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
-        // console.logInt(getSlot0(steepETH).fr);
-        // console.log(getSlot0(steepETH).totalLiquidities);
-        // console.log(getSlot2(steepETH).traderLiquidities);
+        uint balance = steepBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        steepETH.mint(
-            vm.envAddress('DEPLOYER_ADDRESS'),
-            -1710,
-            -1520,
-            20000 ether
-        );
-
-        console.logInt(getSlot0(steepETH).fr);
-
-        // steepETH.exit(5229000000000000000, vm.envAddress('DEPLOYER_ADDRESS'));
-
-        // steepETH.mint(
-        //     vm.envAddress('DEPLOYER_ADDRESS'),
-        //     -980,
-        //     -930,
-        //     10_000 ether
-        // );
+        console.log(balance);
 
         vm.stopPrank();
     }

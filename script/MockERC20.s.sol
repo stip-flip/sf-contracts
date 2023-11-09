@@ -13,7 +13,7 @@ contract MockERC20Script is Script {
     function run() public {
         string memory path = './addresses/5/mockERC20';
         vm.startBroadcast();
-        MockERC20 mockERC20 = new MockERC20('TST');
+        MockERC20 mockERC20 = new MockERC20('USDC');
 
         vm.writeLine(path, 'MOCKERC20: ');
         vm.writeLine(path, addressToString(address(mockERC20)));
