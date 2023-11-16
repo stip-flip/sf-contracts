@@ -88,8 +88,7 @@ library Tick {
                     ).i80()
                     : -int(
                         FixedPointMathLib.mulDivDown(
-                            uint24(tickNext - params.tickLower) *
-                                params.liquidity,
+                            uint24(tickNext - params.tickLower),
                             uint80(
                                 self[tickNext].feeGrowthOutside - params.pnl
                             ),

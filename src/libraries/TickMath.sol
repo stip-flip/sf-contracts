@@ -10,7 +10,7 @@ import 'forge-std/console.sol';
 library TickMath {
     using SafeCast for int;
 
-    int24 internal constant MIN_TICK = -887272;
+    int24 internal constant MIN_TICK = -8388607;
     int24 internal constant MAX_TICK = -MIN_TICK;
 
     int internal constant Q24 = 2 ** 24;

@@ -66,8 +66,8 @@ contract PoolScript is Script {
     }
 }
 
-address constant STEEP_BTC = 0x10a218FA2AaCa6bcaC70B6aF60A00479d4c6f2D4;
-address constant STEEP_ETH = 0xA0D3948200c6e24a67971eB58BCd76e190519F0a;
+address constant STEEP_BTC = 0x422423B2Cca2f6007995F52Bbac19B3C56446735;
+address constant STEEP_ETH = 0x4FE9e1Aecce84c4B7B7F55777b9f264e971672CB;
 
 contract UpgradeScript is Script {
     function run() public {

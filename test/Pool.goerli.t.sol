@@ -18,11 +18,21 @@ contract PoolGoerli is Test {
     address mockERC20;
     PriceConsumer mockOracle;
 
+    Pool steepETH;
+    Pool steepBTC;
+
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10015505);
         vm.selectFork(goerliFork);
-        // create a new pool implementation
-        // Pool pool = new Pool();
+
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        steepETH = Pool(STEEP_ETH);
+        steepBTC = Pool(STEEP_BTC);
+
+        ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
+
+        vm.stopPrank();
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
@@ -64,18 +74,18 @@ contract PoolGoerli is Test {
 
     function testLive() public {
         // factory.setPoolImplementation(address(new Pool()));
-        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        vm.prank(vm.envAddress('DEPLOYER_ADDRESS'));
+        // steepBTC.enter(
+        //     37000 ether,
+        //     37000 ether,
+        //     604462 * 1e18,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
 
-        Pool steepETH = Pool(STEEP_ETH);
-        Pool steepBTC = Pool(STEEP_BTC);
-
-        ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
-
-        uint balance = steepBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-
-        console.log(balance);
-
-        vm.stopPrank();
+        steepBTC.positionPnL(
+            -2000,
+            -1650,
+            0x62310C887d21bAc7e3E3F7c080e5b517f495c1f5
+        );
     }
 }

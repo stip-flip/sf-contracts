@@ -85,7 +85,7 @@ contract Pool is IPool, IERC20 {
 
     uint24 public constant COLLATERAL_RATIO = 110_00; // in bps (1e4)
 
-    uint public constant FR_TIME_BASIS = 1 days;
+    uint public constant FR_TIME_BASIS = 365 days; // a year
 
     /// @dev Mutually exclusive reentrancy protection into the pool to/from a method. This method also prevents entrance
     /// to a function before the pool is initialized. The reentrancy guard is required throughout the contract because
@@ -498,8 +498,6 @@ contract Pool is IPool, IERC20 {
             shares[msg.sender],
             balanceOf(msg.sender)
         );
-
-        console.log(amount, balanceOf(msg.sender));
 
         uint sharesBalance = shares[msg.sender];
 
