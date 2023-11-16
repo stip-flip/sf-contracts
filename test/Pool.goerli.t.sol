@@ -22,7 +22,7 @@ contract PoolGoerli is Test {
     Pool steepBTC;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10015505);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10053375);
         vm.selectFork(goerliFork);
 
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
@@ -73,19 +73,15 @@ contract PoolGoerli is Test {
     }
 
     function testLive() public {
-        // factory.setPoolImplementation(address(new Pool()));
-        vm.prank(vm.envAddress('DEPLOYER_ADDRESS'));
-        // steepBTC.enter(
-        //     37000 ether,
-        //     37000 ether,
-        //     604462 * 1e18,
-        //     vm.envAddress('DEPLOYER_ADDRESS')
-        // );
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        steepBTC.positionPnL(
-            -2000,
-            -1650,
-            0x62310C887d21bAc7e3E3F7c080e5b517f495c1f5
+        steepETH.mint(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -1390,
+            1390,
+            100 * 1e18
         );
+
+        vm.stopPrank();
     }
 }
