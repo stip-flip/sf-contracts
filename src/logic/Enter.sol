@@ -109,7 +109,6 @@ library Enter {
 
             computeStep(state, step, params, frNext, swapFees);
 
-            console.log(state.totalLiquidities, step.liquidityMoved);
             // assign the swapfees to the feeGrowthInside of the next initialised tick, pro rata to the filling of the current range
             // and to the pnl, which is the PnL per amount of liquidity active
             if (step.feeAmount > 0) {

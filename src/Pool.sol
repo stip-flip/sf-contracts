@@ -40,6 +40,9 @@ contract Pool is IPool, IERC20 {
 
     address public collateral;
 
+    // the pool debt, ie the amount of liquidities that are not backed by collateral
+    uint96 public poolDebt;
+
     IOracle public oracle;
 
     /// @inheritdoc IPoolImmutables
@@ -154,7 +157,6 @@ contract Pool is IPool, IERC20 {
                 amount
             );
         }
-
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
@@ -172,6 +174,7 @@ contract Pool is IPool, IERC20 {
                 liquidityDelta: int96(amount)
             })
         );
+
         if (tickLower < slot1.leftMostInitializedTick) {
             slot1.leftMostInitializedTick = tickLower;
         }
@@ -179,9 +182,32 @@ contract Pool is IPool, IERC20 {
             slot1.rightMostInitializedTick = tickUpper;
         }
 
-        if (liquidityActive > 0) {
-            // increase totalLiquidities by the amount deposited to the left of the tick (which will be swaped out in the next swap)
-            slot0.totalLiquidities += uint96(liquidityActive);
+        int96 amountToSwap = int96(poolDebt) - liquidityActive;
+
+        if (amountToSwap > 0) {
+            // secure the missing liquidities, swapping left to right
+            uint96 liquidityMoved = SwapLogic.swap(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                SwapLogic.SwapParams({
+                    amountToSwap: amountToSwap,
+                    frLimit: slot1.rightMostInitializedTick.iToFR(),
+                    tickSpacing: tickSpacing
+                })
+            );
+            // decrease totalLiquidities as it has been increase in the previous swap
+            // @todo check the overflow
+            slot0.totalLiquidities -= uint96(amountToSwap);
+
+            if (liquidityMoved != uint96(amountToSwap)) {
+                poolDebt = uint96(amountToSwap) - liquidityMoved;
+            }
+            // there is the case where minting is used to compound the fees, in that case liquidityActive might increase
+        } else if (amountToSwap < 0) {
+            // increase totalLiquidities as it will be decreased in the following swap
+            slot0.totalLiquidities += uint96(-amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -189,24 +215,8 @@ contract Pool is IPool, IERC20 {
                 ticks,
                 tickBitmap,
                 SwapLogic.SwapParams({
-                    amountToSwap: -liquidityActive,
+                    amountToSwap: amountToSwap,
                     frLimit: slot1.leftMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing
-                })
-            );
-            // there is the case where minting is used to compound the fees, in that case liquidityActive might decrease
-        } else if (liquidityActive < 0) {
-            // decrease totalLiquidities by the amount deposited to the right of the tick (which will be swaped out in the next swap)
-            slot0.totalLiquidities -= uint96(-liquidityActive);
-            // secure the removed liquidities, swapping left to right
-            SwapLogic.swap(
-                slot0,
-                slot1,
-                ticks,
-                tickBitmap,
-                SwapLogic.SwapParams({
-                    amountToSwap: -liquidityActive,
-                    frLimit: slot1.rightMostInitializedTick.iToFR(),
                     tickSpacing: tickSpacing
                 })
             );
@@ -238,24 +248,30 @@ contract Pool is IPool, IERC20 {
             })
         );
 
+        int96 amountToSwap = int96(poolDebt) - liquidityActive;
+
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (liquidityActive < 0) {
-            slot0.totalLiquidities -= uint96(-liquidityActive);
+        if (amountToSwap > 0) {
+            slot0.totalLiquidities -= uint96(amountToSwap);
             // secure the removed liquidities, swapping left to right
-            SwapLogic.swap(
+            uint96 liquidityMoved = SwapLogic.swap(
                 slot0,
                 slot1,
                 ticks,
                 tickBitmap,
                 SwapLogic.SwapParams({
-                    amountToSwap: -liquidityActive,
+                    amountToSwap: amountToSwap,
                     frLimit: slot1.rightMostInitializedTick.iToFR(),
                     tickSpacing: tickSpacing
                 })
             );
+
+            if (liquidityMoved != uint96(-liquidityActive)) {
+                poolDebt = uint96(-liquidityActive) - liquidityMoved;
+            }
             // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
-        } else if (liquidityActive > 0) {
-            slot0.totalLiquidities += uint96(liquidityActive);
+        } else if (amountToSwap < 0) {
+            slot0.totalLiquidities -= uint96(amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -263,7 +279,7 @@ contract Pool is IPool, IERC20 {
                 ticks,
                 tickBitmap,
                 SwapLogic.SwapParams({
-                    amountToSwap: -liquidityActive,
+                    amountToSwap: amountToSwap,
                     frLimit: slot1.leftMostInitializedTick.iToFR(),
                     tickSpacing: tickSpacing
                 })
@@ -513,9 +529,6 @@ contract Pool is IPool, IERC20 {
                 )
             );
 
-        console.log('traderPnl');
-        console.logInt(traderPnl);
-
         (uint96 liquidityMoved, uint96 feeAmount) = Exit.swap(
             slot0,
             slot1,
@@ -564,6 +577,7 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
+    /// on each rebalance, we'll try to repay the debt of the pool, if any
     /// can be called by anyone but only once by block
     function rebalance() public {
         PriceData memory p = oracle.getPrice();
@@ -594,8 +608,13 @@ contract Pool is IPool, IERC20 {
         // if the accumulated FR is positive, it is a gain for the pool, so we remove active liquidities (totalLiquidities)
         liquidityToMove -= accFR;
 
+        if (poolDebt != 0) {
+            // try to secure the pool debt if any
+            liquidityToMove += int96(poolDebt);
+        }
+
         // we do have to swap on each update to avoid inconsistencies with the value of the shares
-        SwapLogic.swap(
+        uint96 liquidityMoved = SwapLogic.swap(
             slot0,
             slot1,
             ticks,
@@ -608,6 +627,12 @@ contract Pool is IPool, IERC20 {
                 tickSpacing: tickSpacing
             })
         );
+        if (liquidityToMove > 0) {
+            poolDebt = uint96(liquidityToMove) - liquidityMoved;
+        } else {
+            // if liquidityToMove is negative, the debt was repaid already
+            poolDebt = 0;
+        }
     }
 
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
