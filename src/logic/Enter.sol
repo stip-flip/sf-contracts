@@ -108,6 +108,8 @@ library Enter {
             int80 frNext = step.tickNext.iToFR();
 
             computeStep(state, step, params, frNext, swapFees);
+
+            console.log(state.totalLiquidities, step.liquidityMoved);
             // assign the swapfees to the feeGrowthInside of the next initialised tick, pro rata to the filling of the current range
             // and to the pnl, which is the PnL per amount of liquidity active
             if (step.feeAmount > 0) {
@@ -115,7 +117,7 @@ library Enter {
                     FixedPointMathLib.mulDivUp(
                         step.feeAmount,
                         WAD,
-                        state.totalLiquidities + step.liquidityAvailable
+                        state.totalLiquidities + step.liquidityMoved
                     )
                 ).i80();
                 ticks[step.tickNext].feeGrowthInside += int(

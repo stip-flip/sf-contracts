@@ -212,7 +212,7 @@ contract PoolTest is Test {
         assertEq(getSlot2().lastUpdate, 1 days + 1, 'lastUpdate=1 days');
 
         // go forward in time
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(block.timestamp + pool.FR_TIME_BASIS());
 
         // have a trader entering the pool to activate some liquidities
         vm.startPrank(vm.addr(2));
@@ -235,24 +235,25 @@ contract PoolTest is Test {
         // the swap fees should have been accounted for
         assertEq(
             getSlot0().pnl,
-            (1000 ether * 500 * PRECISION) / (1e4 * 1000 ether),
-            'pnl>0'
+            int(FixedPointMathLib.mulDivUp(50 ether, WAD, 950 ether)),
+            'pnl'
         );
 
         // go forward in time to accumulate some FR now
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(block.timestamp + pool.FR_TIME_BASIS());
         // change the price so that we can then trigger an rebalance and move liquidities around
         // in effect diminish the price to avoid running out of liquidity, which is a scenario that will be covered later
         mockOracle.setPrice(0.9 ether);
         // test that the positionPnL view function do not need an actual rebalance to reflect the most up to date pnl
         int previewPositionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
-        // trigger an rebalance to move the tick and accumulate some more FR
+
+        // trigger a rebalance to move the tick and accumulate some more FR
         pool.rebalance();
         // trader pnl only get realised once the trader exits the pool, so we should still have pnl including only the swap fees
         assertEq(
             getSlot0().pnl,
-            ((1000 ether * 500 * PRECISION) / (1e4 * 1000 ether)),
-            'pnl>swapFees'
+            int(FixedPointMathLib.mulDivUp(50 ether, WAD, 950 ether)),
+            'pnl = swapFees'
         );
 
         // get the feeGrowth since the pool inception
@@ -266,7 +267,6 @@ contract PoolTest is Test {
 
     function testMintAndFeeAccrualsWithEnterExit() public {
         vm.startPrank(vm.addr(1));
-        console.log('mint');
         pool.mint(vm.addr(1), -1200, 1200, 1000 ether);
         vm.stopPrank();
 
@@ -290,11 +290,11 @@ contract PoolTest is Test {
         // the swap fees should have been accounted for
         assertEq(
             getSlot0().pnl,
-            (1000 ether * 500 * PRECISION) / (1e4 * 1000 ether),
+            int(FixedPointMathLib.mulDivUp(50 ether, WAD, 950 ether)),
             'pnl>0'
         );
 
-        uint sharesValueBefore = pool.sharesValue(pool.balanceOf(vm.addr(2)));
+        uint sharesValueBefore = pool.balanceOf(vm.addr(2));
         uint totalLiquiditiesBefore = getSlot0().totalLiquidities;
         uint traderLiquiditiesBefore = getSlot2().traderLiquidities;
         // sharesValueBefore should be 1000 ether minus the swap fees
@@ -305,7 +305,7 @@ contract PoolTest is Test {
         );
 
         // go forward in time to accumulate some FR now
-        vm.warp(block.timestamp + 1 days);
+        vm.warp(block.timestamp + pool.FR_TIME_BASIS());
 
         // mark a checkpoint in the pool
         pool.rebalance();
@@ -318,7 +318,7 @@ contract PoolTest is Test {
         console.log(getSlot0().totalLiquidities, getSlot2().traderLiquidities);
         // since the fr was positive, the trader should have accumulated some negative pnl since entering the trade
         assertEq(
-            pool.sharesValue(pool.balanceOf(vm.addr(2))),
+            pool.balanceOf(vm.addr(2)),
             sharesValueBefore - (sharesValueBefore * 1080) / 1e4,
             'sharesValueAfter<sharesValueBefore'
         );
@@ -328,8 +328,10 @@ contract PoolTest is Test {
         int pnlBeforeExit = getSlot0().pnl;
         // only the swap fees on enter should accumulate on the position, ie 50 ether
         assertEq(positionPnLBeforeExit, 50 ether, 'positionPnL');
-        uint exitSwapFees = (pool.sharesValue(pool.balanceOf(vm.addr(2))) *
-            500) / 1e4;
+        uint exitSwapFees = (pool.balanceOf(vm.addr(2)) * 500) / 1e4;
+
+        uint traderPnl = (sharesValueBefore * 1080) / 1e4;
+
         // have a trader exit the pool to increase the accumulated FR of the previous trade
         vm.startPrank(vm.addr(2));
         pool.exit(pool.balanceOf(vm.addr(2)), vm.addr(2));
@@ -337,17 +339,17 @@ contract PoolTest is Test {
 
         int positionPnLAfterExit = pool.positionPnL(-1200, 1200, vm.addr(1));
         int pnlAfterExit = getSlot0().pnl;
-        // now the position pnl should have increased by the swap fees from the exit
+        // now the position pnl should have increased by the swap fees from the exit and the trader pnl, which is the accFR
         assertEq(
             positionPnLAfterExit,
-            int((950 ether * 1080) / 1e4) + int(50 ether + exitSwapFees),
+            int(traderPnl) + int(50 ether + exitSwapFees),
             'positionPnLAfterExit'
         );
 
         assertGt(
             positionPnLAfterExit,
             positionPnLBeforeExit,
-            'pnlAfter>pnlBefore'
+            'positionPnLAfter>positionPnLBefore'
         );
 
         assertGt(pnlAfterExit, pnlBeforeExit, 'pnlAfter>pnlBefore');

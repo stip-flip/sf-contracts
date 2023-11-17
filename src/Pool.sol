@@ -191,8 +191,7 @@ contract Pool is IPool, IERC20 {
                 SwapLogic.SwapParams({
                     amountToSwap: -liquidityActive,
                     frLimit: slot1.leftMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing,
-                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                    tickSpacing: tickSpacing
                 })
             );
             // there is the case where minting is used to compound the fees, in that case liquidityActive might decrease
@@ -208,8 +207,7 @@ contract Pool is IPool, IERC20 {
                 SwapLogic.SwapParams({
                     amountToSwap: -liquidityActive,
                     frLimit: slot1.rightMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing,
-                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                    tickSpacing: tickSpacing
                 })
             );
         }
@@ -252,8 +250,7 @@ contract Pool is IPool, IERC20 {
                 SwapLogic.SwapParams({
                     amountToSwap: -liquidityActive,
                     frLimit: slot1.rightMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing,
-                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                    tickSpacing: tickSpacing
                 })
             );
             // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
@@ -268,8 +265,7 @@ contract Pool is IPool, IERC20 {
                 SwapLogic.SwapParams({
                     amountToSwap: -liquidityActive,
                     frLimit: slot1.leftMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing,
-                    pnlSnapshot: 0 // since we previously rebalanced, price and FR changed was accounted for
+                    tickSpacing: tickSpacing
                 })
             );
         }
@@ -517,6 +513,9 @@ contract Pool is IPool, IERC20 {
                 )
             );
 
+        console.log('traderPnl');
+        console.logInt(traderPnl);
+
         (uint96 liquidityMoved, uint96 feeAmount) = Exit.swap(
             slot0,
             slot1,
@@ -527,7 +526,7 @@ contract Pool is IPool, IERC20 {
                 frLimit: type(int80).min,
                 tickSpacing: tickSpacing,
                 fee: fee,
-                pnlSnapshot: -traderPnl.i96()
+                pnlSnapshot: traderPnl.i96()
             })
         );
 
@@ -596,7 +595,6 @@ contract Pool is IPool, IERC20 {
         liquidityToMove -= accFR;
 
         // we do have to swap on each update to avoid inconsistencies with the value of the shares
-        // and snap the pnl to the current tick
         SwapLogic.swap(
             slot0,
             slot1,
@@ -607,8 +605,7 @@ contract Pool is IPool, IERC20 {
                 frLimit: liquidityToMove > 0
                     ? type(int80).max
                     : type(int80).min,
-                tickSpacing: tickSpacing,
-                pnlSnapshot: accFR
+                tickSpacing: tickSpacing
             })
         );
     }

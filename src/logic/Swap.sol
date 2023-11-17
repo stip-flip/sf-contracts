@@ -50,7 +50,6 @@ library SwapLogic {
         int96 amountToSwap;
         int80 frLimit;
         int24 tickSpacing;
-        int96 pnlSnapshot; // in this case the funding rate pnl
     }
 
     function swap(
@@ -72,10 +71,6 @@ library SwapLogic {
                 ? uint96(params.amountToSwap)
                 : uint96(-params.amountToSwap)
         });
-
-        if (params.pnlSnapshot != 0) {
-            applyPnl(state, tickBitmap, ticks, params);
-        }
 
         // continue swapping as long as we haven't used the entire input and haven't reached the fr limit
         while (
@@ -272,58 +267,6 @@ library SwapLogic {
             }
         }
         return state;
-    }
-
-    function applyPnl(
-        SwapState memory state,
-        mapping(int16 => uint) storage tickBitmap,
-        mapping(int24 => Tick.Info) storage ticks,
-        SwapParams memory params
-    ) internal {
-        // find the upper tick of the range
-        int24 upperTick = tickBitmap.nextInitializedTick(
-            state.tick,
-            params.tickSpacing,
-            false
-        );
-        // this represent the amount of liquidity above the current FR in the current tick range
-        uint upperLiquidityInTick = LiquidityMath.liquidityDeltaFromFR(
-            uint80(upperTick.iToFR() - state.fr),
-            state.liquidityPerTickX24
-        );
-
-        // increase the total pnl of the pool with the funding rate pnl
-        state.pnl -= params.pnlSnapshot > 0
-            ? int(
-                FixedPointMathLib.mulDivUp(
-                    uint96(params.pnlSnapshot),
-                    WAD,
-                    state.totalLiquidities + upperLiquidityInTick
-                )
-            ).i80()
-            : -int(
-                FixedPointMathLib.mulDivUp(
-                    uint96(-params.pnlSnapshot),
-                    WAD,
-                    state.totalLiquidities + upperLiquidityInTick
-                )
-            ).i80();
-        // increase the feeGrowthInside to the next initialised tick, pro rata to the filling of the current range
-        ticks[upperTick].feeGrowthInside += params.pnlSnapshot > 0
-            ? int(
-                FixedPointMathLib.mulDivDown(
-                    uint96(params.pnlSnapshot),
-                    WAD,
-                    state.totalLiquidities + upperLiquidityInTick
-                )
-            ).i80()
-            : -int(
-                FixedPointMathLib.mulDivDown(
-                    uint96(-params.pnlSnapshot),
-                    WAD,
-                    state.totalLiquidities + upperLiquidityInTick
-                )
-            ).i80();
     }
 
     /// @notice Computes the result of swapping some amount in and mark it as feeGrowthInside/Ouside on the crossed tick

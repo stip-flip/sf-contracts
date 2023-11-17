@@ -39,13 +39,9 @@ contract LiquidityTest is Test {
 
     function testLiquidityDeltaFromTick(
         uint24 tickRange,
-        int128 liquidityPerTick
+        uint128 liquidityPerTickX24
     ) public {
-        int128 liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick).i128();
-        int liquidityDelta = LiquidityMath.liquidityDeltaFromTick(
-            tickRange,
-            liquidityPerTickX24
-        );
+        LiquidityMath.liquidityDeltaFromTick(tickRange, liquidityPerTickX24);
     }
 
     function testLiquidityDeltaFromTick() public {
@@ -60,20 +56,22 @@ contract LiquidityTest is Test {
     }
 
     function testLiquidityPerTickX24FromTick(
-        int128 liquidityDelta,
+        int96 liquidityDelta,
         uint24 tickRange
     ) public {
-        // console.log(uint(liquidityDelta), tickRange);
+        console.logInt(type(int128).max);
+        // since tickSpacing is 10, the lower bound for tickRange is 10
+        vm.assume(tickRange > 10);
         LiquidityMath.liquidityPerTickX24FromTick(liquidityDelta, tickRange);
     }
 
     function testLiquidityPerTickX24FromTick() public {
-        int liquidityDelta = 4771112767815133993419189331108040341934;
-        uint24 tickRange = 37;
+        int liquidityDelta = type(int96).max;
+        uint24 tickRange = 10;
         int liquidityPerTickX24 = LiquidityMath.liquidityPerTickX24FromTick(
             liquidityDelta,
             tickRange
         );
-        assertEq(liquidityPerTickX24, LiquidityMath.x24(liquidityDelta) / 37);
+        assertEq(liquidityPerTickX24, LiquidityMath.x24(liquidityDelta) / 10);
     }
 }

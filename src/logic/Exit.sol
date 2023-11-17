@@ -124,12 +124,11 @@ library Exit {
                         TickMath.deltaFR(upperTick.iToFR(), step.frStart),
                         state.liquidityPerTickX24
                     );
-
                 state.pnl += int(
                     FixedPointMathLib.mulDivDown(
                         step.feeAmount,
                         WAD,
-                        state.totalLiquidities + upperLiquidityInRange
+                        state.totalLiquidities
                     )
                 ).i80();
                 // we keep accounting of feeGrowthInside for the tick on the right of the range
@@ -196,18 +195,18 @@ library Exit {
                 FixedPointMathLib.mulDivUp(
                     uint96(params.pnlSnapshot),
                     WAD,
-                    state.totalLiquidities + upperLiquidityInTick
+                    state.totalLiquidities
                 )
             ).i80()
             : -int(
                 FixedPointMathLib.mulDivUp(
                     uint96(-params.pnlSnapshot),
                     WAD,
-                    state.totalLiquidities + upperLiquidityInTick
+                    state.totalLiquidities
                 )
             ).i80();
         // increase the feeGrowthInside to the next initialised tick, pro rata to the filling of the current range
-        ticks[upperTick].feeGrowthInside += params.pnlSnapshot > 0
+        ticks[upperTick].feeGrowthInside -= params.pnlSnapshot > 0
             ? int(
                 FixedPointMathLib.mulDivDown(
                     uint96(params.pnlSnapshot),
