@@ -7,8 +7,6 @@ import './SafeCast.sol';
 
 import './TickMath.sol';
 
-import 'forge-std/console.sol';
-
 /// @title Math library for liquidity
 library LiquidityMath {
     using SafeCast for int;

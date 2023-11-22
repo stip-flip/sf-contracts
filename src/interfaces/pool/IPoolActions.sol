@@ -24,6 +24,9 @@ interface IPoolActions {
     /// @param amount How much liquidity to burn
     function burn(int24 tickLower, int24 tickUpper, uint96 amount) external;
 
+    /// @notice Collects the bounty for a data provider (oracle)
+    // function claimOracleBounty(uint shares, address recipient) external;
+
     /// @notice Swap token0 for token1, or token1 for token0
     /// @dev The caller of this method receives a callback in the form of IUniswapV3SwapCallback#uniswapV3SwapCallback
     /// @param amountSpecified The amount of the swap, which implicitly configures the swap as exact input (positive), or exact output (negative)

@@ -37,6 +37,8 @@ interface IPoolState {
         bool unlocked;
     }
 
+    function collateral() external view returns (address);
+
     /// @notice The 0th storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
     /// @return fr the current fr of the pool
@@ -112,4 +114,6 @@ interface IPoolState {
     function positions(
         bytes32 key
     ) external view returns (uint96 liquidity, int80 feeGrowthInsideLast);
+
+    function getOracleBounty() external view returns (uint96);
 }

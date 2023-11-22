@@ -38,12 +38,16 @@ contract Pool is IPool, IERC20 {
 
     // immutable variables (not mark as such because of the upgradeable nature of the pool)
 
-    address public collateral;
+    address public override collateral;
 
     // the pool debt, ie the amount of liquidities that are not backed by collateral
     uint96 public poolDebt;
 
     IOracle public oracle;
+
+    uint96 public oracleBounty;
+
+    uint8 public oracleSlot;
 
     /// @inheritdoc IPoolImmutables
     uint24 public override fee;
@@ -420,6 +424,9 @@ contract Pool is IPool, IERC20 {
             })
         );
 
+        // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
+        require(liquidityMoved == amount, 'LIM');
+
         slot2.traderLiquidities += liquidityMoved;
 
         debt[recipient] += (liquidityMoved - collateralAmount);
@@ -572,6 +579,9 @@ contract Pool is IPool, IERC20 {
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
 
+        // on trader exit, the amount exited is deducted from the poolDebt
+        poolDebt -= liquidityMoved;
+
         // transfer the amount earned
         TransferHelper.safeTransfer(collateral, recipient, totalEarned);
     }
@@ -634,6 +644,22 @@ contract Pool is IPool, IERC20 {
             poolDebt = 0;
         }
     }
+
+    function getOracleBounty() external view returns (uint96) {
+        require(msg.sender == address(oracle), 'NAA');
+        return oracleBounty;
+    }
+
+    /// @notice claim the oracle bounty belonging to the data provider
+    // function claimOracleBounty(
+    //     uint shares_,
+    //     address recipient
+    // ) external override {
+    //     require(msg.sender == address(oracle), 'NAA');
+    //     uint bounty = FixedPointMathLib.mulDivDown(oracleBounty, shares_, WAD);
+    //     oracleBounty -= bounty;
+    //     TransferHelper.safeTransfer(collateral, recipient, bounty);
+    // }
 
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
         frAccumulated = slot0.fr > 0
