@@ -60,6 +60,7 @@ library Enter {
         int80 frLimit;
         int24 tickSpacing;
         uint24 fee;
+        uint24 oracleFee;
     }
 
     /// @notice To enter a trade means locking some liquidity in the pool, if done by a trader swap fees will apply, and will be removed from the trader liquidities
@@ -69,7 +70,10 @@ library Enter {
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params
-    ) internal returns (uint96 liquidityMoved, uint96 swapFees) {
+    )
+        internal
+        returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
+    {
         SwapState memory state = SwapState({
             fr: slot0.fr,
             tick: slot1.tick,
@@ -80,13 +84,18 @@ library Enter {
         });
 
         // cache the amount of fees for this swap
-        if (params.fee != 0) {
-            swapFees = FixedPointMathLib
-                .mulDivUp(params.amountToSwap, params.fee, 1e4)
-                .u96();
-        }
+        swapFees = FixedPointMathLib
+            .mulDivUp(params.amountToSwap, params.fee, 1e4)
+            .u96();
 
         state.amountSpecifiedRemaining -= swapFees;
+
+        // some of the swap fees needs to be reserved for the oracle
+        oracleFees = FixedPointMathLib
+            .mulDivUp(swapFees, params.oracleFee, 1e4)
+            .u96();
+
+        swapFees -= oracleFees;
 
         // continue swapping as long as we haven't used the entire input/output and haven't reached the price limit
         while (

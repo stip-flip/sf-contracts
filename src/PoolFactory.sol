@@ -39,15 +39,14 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
     }
 
     function createPool(
-        address collateral,
         IOracle oracle,
+        uint8 oracleSlot,
         string memory name,
+        uint24 swapFees,
         bool long
     ) external override noDelegateCall returns (address pool) {
-        require(collateral != address(0));
-
         bytes32 key = keccak256(
-            abi.encodePacked(collateral, address(oracle), oracle.deviation())
+            abi.encodePacked(address(oracle), oracleSlot, swapFees, long)
         );
 
         require(pools[key] == address(0), 'Pool already exists');
@@ -57,9 +56,9 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
                 poolImplementation,
                 abi.encodeWithSignature(
                     'initialize(uint24,address,address,string,bool)',
-                    oracle.deviation(), // set the swap fee equal to the oracle deviation, to avoid oracle latencies attack on the network
-                    collateral,
+                    swapFees,
                     address(oracle),
+                    oracleSlot,
                     name,
                     long
                 )
@@ -68,7 +67,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
 
         pools[key] = pool;
         // populate mapping in the reverse direction, deliberate choice to avoid the cost of comparing addresses
-        emit PoolCreated(collateral, address(oracle), oracle.deviation(), pool);
+        emit PoolCreated(address(oracle), pool, long);
     }
 
     /// @inheritdoc IPoolFactory

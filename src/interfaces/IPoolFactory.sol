@@ -12,16 +12,10 @@ interface IPoolFactory {
     event OwnerChanged(address indexed oldOwner, address indexed newOwner);
 
     /// @notice Emitted when a pool is created
-    /// @param collateral The second token of the pool by address sort order
     /// @param oracle The oracle used to determine the price of the share token
-    /// @param fee The fee collected upon every swap in the pool, denominated in hundredths of a bip
     /// @param pool The address of the short pool
-    event PoolCreated(
-        address indexed collateral,
-        address indexed oracle,
-        uint24 indexed fee,
-        address pool
-    );
+    /// @param long Whether the pool is a long pool
+    event PoolCreated(address indexed oracle, address indexed pool, bool long);
 
     /// @notice Emitted when a new fee amount is enabled for pool creation via the factory
     /// @param fee The enabled fee, denominated in hundredths of a bip
@@ -46,16 +40,17 @@ interface IPoolFactory {
     // ) external view returns (address pool);
 
     /// @notice Creates a pool for the given two tokens and fee
-    /// @param collateral The collateral used in the pool
     /// @param oracle The oracle used in the pool
-    /// @dev tokenA and tokenB may be passed in either order: token0/token1 or token1/token0. tickSpacing is retrieved
-    /// from the fee. The call will revert if the pool already exists, the fee is invalid, or the token arguments
-    /// are invalid.
+    /// @param oracleSlot The oracle slot used in the pool
+    /// @param name The name of the pool
+    /// @param swapFees The fee collected upon every swap in the pool, denominated in bip
+    /// @param long Whether the pool is a long pool
     /// @return pool The address of the newly created pool
     function createPool(
-        address collateral,
         IOracle oracle,
+        uint8 oracleSlot,
         string memory name,
+        uint24 swapFees,
         bool long
     ) external returns (address pool);
 

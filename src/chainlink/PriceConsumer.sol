@@ -9,13 +9,17 @@ contract PriceConsumer is IOracle {
     using SafeCast for uint;
     AggregatorV3Interface internal priceFeed;
 
-    uint24 public override deviation;
+    uint24 public override maxMedianDeviation;
 
-    uint8 public override decimals;
+    uint8 public decimals;
+
+    uint256 public override minStake;
+
+    string public description;
 
     constructor(address aggregator, uint24 deviation_, uint8 decimals_) {
         priceFeed = AggregatorV3Interface(aggregator);
-        deviation = deviation_; // the max deviation for this oracle in bps
+        maxMedianDeviation = deviation_; // the max deviation for this oracle in bps
         decimals = decimals_;
     }
 
@@ -23,14 +27,20 @@ contract PriceConsumer is IOracle {
         return ((price * 10 ** 6) / (10 ** decimals)).u64();
     }
 
-    function getName() external view override returns (string memory) {
+    function getName() external view returns (string memory) {
         return priceFeed.description();
+    }
+
+    function setPrices(uint256 prices, uint64 block_) external override {
+        // do nothing
     }
 
     /**
      * Returns the latest price
      */
-    function getPrice() external view override returns (PriceData memory) {
+    function lastPrice(
+        uint8 slot
+    ) external view override returns (uint64, uint64) {
         (
             uint80 roundID,
             int price,
@@ -38,6 +48,22 @@ contract PriceConsumer is IOracle {
             uint timeStamp,
             uint80 answeredInRound
         ) = priceFeed.latestRoundData();
-        return PriceData(_toConstantDecimals(uint(price)), timeStamp.u64());
+        return (_toConstantDecimals(uint(price)), 1);
+    }
+
+    function deposit(uint amount) external override {
+        // do nothing
+    }
+
+    function withdraw(uint amount) external override {}
+
+    function claim(
+        address recipient
+    ) external override returns (uint accumulatedBounty) {}
+
+    function slash(address user, uint64 block, uint8 slot) external override {}
+
+    function getOracleFee() external view override returns (uint24) {
+        return 100;
     }
 }

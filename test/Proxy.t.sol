@@ -12,8 +12,8 @@ contract Dummy {
         return 'dumb';
     }
 
-    function getPrice() public pure returns (PriceData memory) {
-        return PriceData(100, 100);
+    function getPrice() public pure returns (uint) {
+        return 100;
     }
 }
 
@@ -64,17 +64,17 @@ contract ProxyTest is Test {
         //change the implementation
         // factory.setPoolImplementation(address(new Dummy()));
         // vm.expectRevert();
-        PriceData memory pd = Pool(long).getPrice();
+        uint price = Pool(long).getPrice();
 
-        console.log('timestamp', pd.timestamp);
+        console.log('price', price);
 
         // string memory price = dummy.getPrice();
 
         // query dumb on the long pool
         string memory result = dummy.dumb();
-        PriceData memory p = dummy.getPrice();
+        price = dummy.getPrice();
 
-        console.log('result', result, p.timestamp);
+        console.log('result', result, price);
 
         // console.log(result);
     }

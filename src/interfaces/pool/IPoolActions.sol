@@ -8,13 +8,11 @@ interface IPoolActions {
     /// @param recipient The address for which the liquidity will be created
     /// @param tickLower The lower tick of the position in which to add liquidity
     /// @param tickUpper The upper tick of the position in which to add liquidity
-    /// @param amount The amount of liquidity to mint
     function mint(
         address recipient,
         int24 tickLower,
-        int24 tickUpper,
-        uint96 amount
-    ) external;
+        int24 tickUpper
+    ) external payable;
 
     /// @notice Burn liquidity from the sender and account tokens owed for the liquidity to the position
     /// @dev Can be used to trigger a recalculation of fees owed to a position by calling with an amount of 0
@@ -22,7 +20,13 @@ interface IPoolActions {
     /// @param tickLower The lower tick of the position for which to burn liquidity
     /// @param tickUpper The upper tick of the position for which to burn liquidity
     /// @param amount How much liquidity to burn
-    function burn(int24 tickLower, int24 tickUpper, uint96 amount) external;
+    /// @param recipient The address which will receive the tokens owed for the liquidity
+    function burn(
+        int24 tickLower,
+        int24 tickUpper,
+        uint96 amount,
+        address recipient
+    ) external;
 
     /// @notice Collects the bounty for a data provider (oracle)
     // function claimOracleBounty(uint shares, address recipient) external;

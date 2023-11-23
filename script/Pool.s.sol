@@ -24,7 +24,7 @@ contract PoolScript is Script {
         }
         MockERC20(mockERC20).approve(pool, type(uint).max);
         // fill the market
-        Pool(pool).mint(msg.sender, -1200, 1200, 500_000 ether);
+        Pool(pool).mint{value: 5 ether}(msg.sender, -1200, 1200);
     }
 
     function run() public {
@@ -42,7 +42,7 @@ contract PoolScript is Script {
             8
         );
 
-        address pool = factory.createPool(mockERC20, btcConsumer, 'BTC', true);
+        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
         // deposit some initial liquidities in the pool
         fillMarket(pool);
 
@@ -55,7 +55,7 @@ contract PoolScript is Script {
             8
         );
 
-        pool = factory.createPool(mockERC20, ethConsumer, 'ETH', true);
+        pool = factory.createPool(ethConsumer, 1, 'ETH', 50, true);
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));

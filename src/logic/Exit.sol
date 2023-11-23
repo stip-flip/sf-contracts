@@ -58,6 +58,7 @@ library Exit {
         int80 frLimit;
         int24 tickSpacing;
         uint24 fee;
+        uint24 oracleFee;
         int96 pnlSnapshot; // in this case the trader pnl
     }
 
@@ -67,7 +68,10 @@ library Exit {
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params
-    ) internal returns (uint96 liquidityMoved, uint96 swapFees) {
+    )
+        internal
+        returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
+    {
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap,
             fr: slot0.fr,
@@ -78,11 +82,15 @@ library Exit {
         });
 
         // cache the amount of fees for this swap
-        if (params.fee != 0) {
-            swapFees = FixedPointMathLib
-                .mulDivUp(params.amountToSwap, params.fee, 1e4)
-                .u96();
-        }
+        swapFees = FixedPointMathLib
+            .mulDivUp(params.amountToSwap, params.fee, 1e4)
+            .u96();
+        // some of the swap fees needs to be reserved for the oracle
+        oracleFees = FixedPointMathLib
+            .mulDivUp(swapFees, params.oracleFee, 1e4)
+            .u96();
+
+        swapFees -= oracleFees;
 
         if (params.pnlSnapshot != 0) {
             applyTraderPnl(state, tickBitmap, ticks, params);

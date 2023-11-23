@@ -38,8 +38,6 @@ contract Pool is IPool, IERC20 {
 
     // immutable variables (not mark as such because of the upgradeable nature of the pool)
 
-    address public override collateral;
-
     // the pool debt, ie the amount of liquidities that are not backed by collateral
     uint96 public poolDebt;
 
@@ -48,6 +46,9 @@ contract Pool is IPool, IERC20 {
     uint96 public oracleBounty;
 
     uint8 public oracleSlot;
+
+    // @todo oracleFee should be defined by the oracle
+    uint24 public oracleFee;
 
     /// @inheritdoc IPoolImmutables
     uint24 public override fee;
@@ -106,8 +107,8 @@ contract Pool is IPool, IERC20 {
 
     function initialize(
         uint24 fee_,
-        address collateral_,
         address oracle_,
+        uint8 oracleSlot_,
         string memory name_,
         bool long_
     ) external {
@@ -117,12 +118,11 @@ contract Pool is IPool, IERC20 {
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
 
         fee = fee_;
-        collateral = collateral_;
         oracle = IOracle(oracle_);
 
         //@todo see if we should rather check the block, as timestamp can easily be manipulated
         slot2.lastUpdate = uint64(block.timestamp);
-        slot2.lastPrice = oracle.getPrice().price;
+        slot2.lastPrice = getPrice();
 
         // initialise the pool as an ERC20
         name = long_
@@ -142,25 +142,16 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
-    function getPrice() external view returns (PriceData memory) {
-        return oracle.getPrice();
+    function getPrice() public view returns (uint64 price) {
+        (price, ) = oracle.lastPrice(oracleSlot);
     }
 
     /// @inheritdoc IPoolActions
     function mint(
         address recipient,
         int24 tickLower,
-        int24 tickUpper,
-        uint96 amount
-    ) external override lock {
-        if (amount > 0) {
-            TransferHelper.safeTransferFrom(
-                collateral,
-                msg.sender,
-                address(this),
-                amount
-            );
-        }
+        int24 tickUpper
+    ) external payable override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
@@ -175,7 +166,7 @@ contract Pool is IPool, IERC20 {
                 tickLower: tickLower,
                 tickUpper: tickUpper,
                 tickSpacing: tickSpacing,
-                liquidityDelta: int96(amount)
+                liquidityDelta: int96(int(msg.value))
             })
         );
 
@@ -232,7 +223,8 @@ contract Pool is IPool, IERC20 {
     function burn(
         int24 tickLower,
         int24 tickUpper,
-        uint96 amount
+        uint96 amount,
+        address recipient
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
@@ -290,7 +282,7 @@ contract Pool is IPool, IERC20 {
             );
         }
 
-        TransferHelper.safeTransfer(collateral, msg.sender, amount);
+        TransferHelper.safeTransferETH(recipient, amount);
     }
 
     function positionPnL(
@@ -336,7 +328,7 @@ contract Pool is IPool, IERC20 {
             liquidities = int96(
                 LiquidityMath.balanceToLiquidity(
                     FixedPointMathLib.mulDivDown(uint(-swapIn), 1e4 + fee, 1e4), // apply the swap fees to swap in
-                    oracle.getPrice().price
+                    getPrice()
                 )
             );
         } else {
@@ -355,7 +347,7 @@ contract Pool is IPool, IERC20 {
             swapOut = -int(
                 LiquidityMath.liquidityToBalance(
                     uint(swapIn).u96() - feeAmount,
-                    oracle.getPrice().price
+                    getPrice()
                 )
             );
         }
@@ -372,7 +364,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            oracle.getPrice().price
+            getPrice()
         );
 
         int96 accFR = _accumulatedFR();
@@ -395,23 +387,20 @@ contract Pool is IPool, IERC20 {
     }
 
     function enter(
-        uint96 collateralAmount,
         uint96 amount,
         int80 frLimit,
         address recipient
-    ) external returns (uint96 liquidityMoved, uint feeAmount) {
-        require(amount >= collateralAmount, 'AM');
-        TransferHelper.safeTransferFrom(
-            collateral,
-            msg.sender,
-            address(this),
-            collateralAmount
-        );
+    )
+        external
+        payable
+        returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees)
+    {
+        require(amount >= msg.value, 'AM');
 
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (liquidityMoved, feeAmount) = Enter.swap(
+        (liquidityMoved, feeAmount, oracleSwapFees) = Enter.swap(
             slot0,
             slot1,
             ticks,
@@ -420,7 +409,8 @@ contract Pool is IPool, IERC20 {
                 amountToSwap: amount,
                 frLimit: frLimit,
                 tickSpacing: tickSpacing,
-                fee: fee
+                fee: fee,
+                oracleFee: oracleFee
             })
         );
 
@@ -429,8 +419,11 @@ contract Pool is IPool, IERC20 {
 
         slot2.traderLiquidities += liquidityMoved;
 
-        debt[recipient] += (liquidityMoved - collateralAmount);
-        _mintShares(recipient, liquidityToShares(liquidityMoved - feeAmount));
+        debt[recipient] += (liquidityMoved - msg.value);
+        _mintShares(
+            recipient,
+            liquidityToShares(liquidityMoved - feeAmount - oracleSwapFees)
+        );
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -448,10 +441,7 @@ contract Pool is IPool, IERC20 {
 
         if (derivative) {
             liquidities = int96(
-                LiquidityMath.balanceToLiquidity(
-                    uint(swapIn),
-                    oracle.getPrice().price
-                )
+                LiquidityMath.balanceToLiquidity(uint(swapIn), getPrice())
             );
         } else {
             liquidities = -swapIn;
@@ -469,7 +459,7 @@ contract Pool is IPool, IERC20 {
             swapOut = int(
                 LiquidityMath.liquidityToBalance(
                     uint(-swapIn).u96(),
-                    oracle.getPrice().price
+                    getPrice()
                 )
             );
         }
@@ -485,7 +475,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            oracle.getPrice().price
+            getPrice()
         );
 
         int96 accFR = _accumulatedFR();
@@ -507,7 +497,13 @@ contract Pool is IPool, IERC20 {
     /// @notice exit the pool, burning the shares and receiving the collateral
     /// @param amount the amount of **derivative** to burn
     /// @param recipient the address to send the collateral to
-    function exit(uint amount, address recipient) external {
+    function exit(
+        uint amount,
+        address recipient
+    )
+        external
+        returns (uint96 liquidityMoved, uint swapFees, uint oracleSwapFees)
+    {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
 
@@ -536,7 +532,7 @@ contract Pool is IPool, IERC20 {
                 )
             );
 
-        (uint96 liquidityMoved, uint96 feeAmount) = Exit.swap(
+        (liquidityMoved, swapFees, oracleSwapFees) = Exit.swap(
             slot0,
             slot1,
             ticks,
@@ -546,6 +542,7 @@ contract Pool is IPool, IERC20 {
                 frLimit: type(int80).min,
                 tickSpacing: tickSpacing,
                 fee: fee,
+                oracleFee: oracleFee,
                 pnlSnapshot: traderPnl.i96()
             })
         );
@@ -569,32 +566,41 @@ contract Pool is IPool, IERC20 {
                 sharesBalance
             );
 
-            totalEarned = liquidityMoved - debtBurnt - feeAmount;
+            totalEarned =
+                liquidityMoved -
+                debtBurnt -
+                swapFees -
+                oracleSwapFees;
 
             debt[msg.sender] -= debtBurnt;
             // reduce the debt pro rata to the shares burned
         } else {
-            totalEarned = liquidityMoved - feeAmount;
+            totalEarned = liquidityMoved - swapFees - oracleSwapFees;
         }
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
 
         // on trader exit, the amount exited is deducted from the poolDebt
+        // @todo this is wrong
         poolDebt -= liquidityMoved;
 
         // transfer the amount earned
-        TransferHelper.safeTransfer(collateral, recipient, totalEarned);
+        // if the trader is in profit, take the oracleFees from the amount earned
+        // otherwise the fees are taken from the LP, as said above
+        TransferHelper.safeTransferETH(recipient, totalEarned);
+        // in any situation, send the oracleFees to the oracle
+        TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
     /// on each rebalance, we'll try to repay the debt of the pool, if any
     /// can be called by anyone but only once by block
     function rebalance() public {
-        PriceData memory p = oracle.getPrice();
+        uint64 price = getPrice();
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            p.price
+            price
         );
         // if no time has passed and price did not change, do nothing
         if (block.timestamp - slot2.lastUpdate == 0 && liquidityToMove == 0) {
@@ -602,7 +608,7 @@ contract Pool is IPool, IERC20 {
             return;
         }
 
-        slot2.lastPrice = p.price;
+        slot2.lastPrice = price;
 
         // mark a checkpoint before moving the liquidities around
         if (slot0.totalLiquidities == 0) {
@@ -644,22 +650,6 @@ contract Pool is IPool, IERC20 {
             poolDebt = 0;
         }
     }
-
-    function getOracleBounty() external view returns (uint96) {
-        require(msg.sender == address(oracle), 'NAA');
-        return oracleBounty;
-    }
-
-    /// @notice claim the oracle bounty belonging to the data provider
-    // function claimOracleBounty(
-    //     uint shares_,
-    //     address recipient
-    // ) external override {
-    //     require(msg.sender == address(oracle), 'NAA');
-    //     uint bounty = FixedPointMathLib.mulDivDown(oracleBounty, shares_, WAD);
-    //     oracleBounty -= bounty;
-    //     TransferHelper.safeTransfer(collateral, recipient, bounty);
-    // }
 
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
         frAccumulated = slot0.fr > 0
@@ -751,7 +741,7 @@ contract Pool is IPool, IERC20 {
             FixedPointMathLib.mulDivDown(
                 sharesValueWithRebalance(shares[owner]) - debt[owner],
                 1e6,
-                oracle.getPrice().price
+                getPrice()
             );
     }
 
@@ -760,7 +750,7 @@ contract Pool is IPool, IERC20 {
             FixedPointMathLib.mulDivDown(
                 sharesValueWithRebalance(totalSupply_),
                 1e6,
-                oracle.getPrice().price
+                getPrice()
             );
     }
 
@@ -795,7 +785,7 @@ contract Pool is IPool, IERC20 {
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities,
             slot2.lastPrice,
-            oracle.getPrice().price
+            getPrice()
         );
         int96 accFR = _accumulatedFR();
 

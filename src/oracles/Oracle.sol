@@ -5,11 +5,13 @@ import '@solmate/utils/FixedPointMathLib.sol';
 import '../interfaces/pool/IPoolActions.sol';
 import '../interfaces/pool/IPoolState.sol';
 
+import '../interfaces/IOracle.sol';
+
 import '../libraries/TransferHelper.sol';
 import '../constants/Constants.sol';
 
 /// @notice Oracle contract, price are submitted on every block, by anyone
-contract Oracle {
+contract Oracle is IOracle {
     uint256 internal constant SLOT_0_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000; // prettier-ignore
     uint256 internal constant SLOT_1_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFF; // prettier-ignore
     uint256 internal constant SLOT_2_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF; // prettier-ignore
@@ -19,9 +21,12 @@ contract Oracle {
     uint256 internal constant SLOT_6_MASK = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
     uint256 internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
-    uint24 public immutable maxMedianDeviation;
+    uint24 public immutable override maxMedianDeviation;
+    uint8[8] public decimals;
+
     /// the minimum stake required to submit a price
-    uint public immutable minStake;
+    uint public immutable override minStake;
+    string public description;
     // /// @notice for each block, the average price that was submitted
     mapping(uint64 => uint256) public prices;
     /// @notice for each block, the weight of the average price that was submitted, each price submitter add on this weight
@@ -40,9 +45,16 @@ contract Oracle {
 
     uint internal accBountyPerShare;
 
-    constructor(uint24 maxMedianDeviation_, uint minStake_) {
+    constructor(
+        uint8[8] memory decimals_,
+        uint24 maxMedianDeviation_,
+        uint minStake_,
+        string memory description_
+    ) {
         maxMedianDeviation = maxMedianDeviation_;
         minStake = minStake_;
+        decimals = decimals_;
+        description = description_;
     }
 
     function getSlots(
@@ -71,7 +83,7 @@ contract Oracle {
         data |= slots[7] << 224;
     }
 
-    function setPrices(uint256 prices_, uint64 block_) public {
+    function setPrices(uint256 prices_, uint64 block_) public override {
         // make sure the transaction was not late, revert otherwise
         require(block_ == uint64(block.number), 'OB');
         // the price provider must have some weight in the oracle, revert otherwise
@@ -93,13 +105,13 @@ contract Oracle {
             weights[block_] = userWeight;
         }
 
-        // for every successful price update, the oracle provider mint one mana
-        mana[msg.sender]++;
-        totalManaSupply++;
+        // for every successful price update, the oracle provider mint an amount of mana equal to the tx gas price
+        mana[msg.sender] += tx.gasprice;
+        totalManaSupply += tx.gasprice;
 
         // update the debt of the sender, so that we don't steal from the previous stackers
         debt[msg.sender] += FixedPointMathLib.mulDivDown(
-            stakes[msg.sender],
+            stakes[msg.sender] * tx.gasprice,
             accBountyPerShare,
             WAD
         );
@@ -108,18 +120,32 @@ contract Oracle {
     /// @notice returns the last price submitted and the number of blocks since the last price update
     /// useful for pools to adjust their oracle bounty
     /// @param slot the slot to get the price from
-    /// @return price_ the last price submitted
+    /// @return price_ the last price submitted, with 18 decimals, always
     /// @return blocksSinceLastUpdate the number of blocks since the last price update
     function lastPrice(
         uint8 slot
-    ) public view returns (uint32 price_, uint64 blocksSinceLastUpdate) {
+    )
+        public
+        view
+        override
+        returns (uint64 price_, uint64 blocksSinceLastUpdate)
+    {
         uint64 i = 0;
         uint allPrices;
         while (allPrices == 0) {
             allPrices = prices[uint64(block.number) - i];
             i++;
         }
-        return (uint32(getSlots(allPrices)[slot]), i);
+        return (
+            uint64(
+                FixedPointMathLib.mulDivDown(
+                    uint32(getSlots(allPrices)[slot]),
+                    1e6,
+                    decimals[slot]
+                )
+            ),
+            i
+        );
     }
 
     function averagePrice(
@@ -144,7 +170,7 @@ contract Oracle {
     }
 
     /// @notice increase the user stake, will also claim the bounty attached if any
-    function deposit(uint256 amount) public {
+    function deposit(uint256 amount) public override {
         debt[msg.sender] += FixedPointMathLib.mulDivDown(
             amount * mana[msg.sender],
             accBountyPerShare,
@@ -156,7 +182,7 @@ contract Oracle {
 
     /// @notice decrease the user stake, will also claim the bounty attached
     /// @param amount the amount of stake to withdraw
-    function withdraw(uint256 amount) public {
+    function withdraw(uint256 amount) public override {
         debt[msg.sender] -= FixedPointMathLib.mulDivDown(
             amount * mana[msg.sender],
             accBountyPerShare,
@@ -170,7 +196,9 @@ contract Oracle {
     /// @notice claim the bounties in the pools, claiming the bounty will set your mana back to 0
     /// @param recipient the address that will receive the bounty
     /// @return accumulatedBounty the amount of bounty accumulated by the user
-    function claim(address recipient) public returns (uint accumulatedBounty) {
+    function claim(
+        address recipient
+    ) public override returns (uint accumulatedBounty) {
         accumulatedBounty = FixedPointMathLib.mulDivDown(
             stakes[msg.sender] * mana[msg.sender],
             accBountyPerShare,
@@ -189,7 +217,7 @@ contract Oracle {
     /// however, being slashed does not mean loosing all your stake, you will get slashed pro-rata to your divergeance on the medium price.
     /// your mana will be back to 0
     /// the amount slashed will go to the liquidator, the bounty unclaimed will be distributed to the other data provider
-    function slash(address user, uint64 block_, uint8 slot) public {
+    function slash(address user, uint64 block_, uint8 slot) public override {
         // verify that the given user at the given block and at the given slot was indeed slashable
         // get the median price at this block and for this slot
         uint medianPrice = getSlots(prices[block_])[slot];
@@ -226,23 +254,39 @@ contract Oracle {
         mana[user] = 0;
         debt[user] = 0;
 
-        // send the bounty back to all the stackers
-        accBountyPerShare += FixedPointMathLib.mulDivDown(
-            accumulatedBounty,
-            WAD,
-            totalStakesSupply * totalManaSupply
-        );
+        if (totalStakesSupply * totalManaSupply > 0) {
+            // send the bounty back to all the stackers
+            accBountyPerShare += FixedPointMathLib.mulDivDown(
+                accumulatedBounty,
+                WAD,
+                totalStakesSupply * totalManaSupply
+            );
+        }
 
         // send the slashed amount to the liquidator
         TransferHelper.safeTransferETH(msg.sender, amountSlashed);
     }
 
+    // the oracle fee depends on the frequency of the oracle update, the more frequent the update, the lower the fee
+    function getOracleFee() external view override returns (uint24) {
+        uint24 i = 1;
+        uint allPrices;
+        while (allPrices == 0 && i < 50) {
+            allPrices = prices[uint64(block.number) - i];
+            i++;
+        }
+        // for each block without a price, we increase oracle fee by a percent
+        return i * 100;
+    }
+
     receive() external payable {
-        // increase the total bounty tracking of the oracle
-        accBountyPerShare += FixedPointMathLib.mulDivDown(
-            msg.value,
-            WAD,
-            totalStakesSupply * totalManaSupply
-        );
+        if (totalStakesSupply * totalManaSupply > 0) {
+            // increase the total bounty tracking of the oracle
+            accBountyPerShare += FixedPointMathLib.mulDivDown(
+                msg.value,
+                WAD,
+                totalStakesSupply * totalManaSupply
+            );
+        }
     }
 }
