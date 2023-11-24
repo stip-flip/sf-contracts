@@ -11,6 +11,13 @@ contract PoolFactoryTest is Test {
     MockERC20 mockERC20 = new MockERC20('TST');
     MockOracle mockOracle = new MockOracle();
     Pool public long;
+    // total amount minted in the pool for testing
+    uint96 public constant minted = 100 ether;
+
+    // total amount to enter with
+    uint96 public constant entered = 20 ether;
+    // total amount to actually be exposed to
+    uint96 public constant exposed = 80 ether;
 
     function fillMarket(address long_) public {
         if (MockERC20(mockERC20).balanceOf(vm.addr(1)) < 2_000_000 ether) {
@@ -19,7 +26,7 @@ contract PoolFactoryTest is Test {
         // MockERC20(mockERC20).approve(short_, type(uint).max);
         MockERC20(mockERC20).approve(long_, type(uint).max);
         // fill the market
-        Pool(long_).mint(vm.addr(1), -1200, 1200, 500_000 ether);
+        Pool(long_).mint{value: minted}(address(this), -1200, 1200);
     }
 
     function setUp() public {
@@ -27,12 +34,7 @@ contract PoolFactoryTest is Test {
 
         mockOracle.setPrice(1 ether);
 
-        address long_ = factory.createPool(
-            address(mockERC20),
-            mockOracle,
-            'TST',
-            true
-        );
+        address long_ = factory.createPool(mockOracle, 1, 'TST', 50, true);
 
         long = Pool(long_);
 
@@ -99,10 +101,10 @@ contract PoolFactoryTest is Test {
     function testNegativeFundingRate() public {
         vm.startPrank(vm.addr(2));
         // enter the long pool with a 4X leverage, make sure the funding rate remains negative
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
         assertEq(
             getSlot0(long).totalLiquidities,
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (entered * (1e4 - 500)) / 1e4,
             'total liquidities'
         );
         assertEq(
@@ -112,12 +114,12 @@ contract PoolFactoryTest is Test {
         );
         assertEq(
             long.sharesValue(long.balanceOf(vm.addr(2))),
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (entered * (1e4 - 500)) / 1e4,
             'shares value'
         );
         assertEq(
             long.balanceOf(vm.addr(2)),
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (entered * (1e4 - 500)) / 1e4,
             'balance'
         );
         assertLt(getSlot0(long).fr, 0, 'funding rate');
@@ -143,16 +145,21 @@ contract PoolFactoryTest is Test {
             'funding rate'
         );
         // make another deposit in the -500 / 500 tick range
-        long.mint(vm.addr(2), -500, 500, 20_000 ether);
+        long.mint{value: 20 ether}(vm.addr(2), -500, 500);
         vm.stopPrank();
 
         vm.startPrank(vm.addr(3));
-        uint96 amountDeposited = 250_000 ether;
+        uint96 collateral = 20 ether;
+        uint96 amountToEnter = 80 ether;
         // enter the pool so that we get in the -500 / 500 tick range
-        long.enter(50_000 ether, amountDeposited, type(int80).max, vm.addr(3));
+        long.enter{value: collateral}(
+            amountToEnter,
+            type(int80).max,
+            vm.addr(3)
+        );
         assertApproxEqRel(
             getSlot0(long).totalLiquidities,
-            (amountDeposited * (1e4 - 500)) / 1e4,
+            (amountToEnter * (1e4 - 500)) / 1e4,
             1,
             'total liquidities'
         );
@@ -164,13 +171,13 @@ contract PoolFactoryTest is Test {
         );
         assertApproxEqRel(
             long.sharesValue(long.balanceOf(vm.addr(3))),
-            (amountDeposited * (1e4 - 500)) / 1e4,
+            (amountToEnter * (1e4 - 500)) / 1e4,
             1,
             'shares value'
         );
         assertApproxEqRel(
             long.balanceOf(vm.addr(3)),
-            (amountDeposited * (1e4 - 500)) / 1e4,
+            (amountToEnter * (1e4 - 500)) / 1e4,
             1,
             'balance'
         );
@@ -180,12 +187,12 @@ contract PoolFactoryTest is Test {
     function testMintThenBurnAndCollectOnly() public {
         vm.startPrank(vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
         // swap fees should have accumulated in the long pool
         assertEq(
             long.positionPnL(-1200, 1200, vm.addr(1)),
-            (80_000 ether * 500) / 1e4,
+            int96((exposed * 500) / 1e4),
             'pnl'
         );
         uint traderBalanceBeforeExit = long.balanceOf(vm.addr(2));
@@ -195,8 +202,7 @@ contract PoolFactoryTest is Test {
         // swap fees should have accumulated again
         assertEq(
             uint(long.positionPnL(-1200, 1200, vm.addr(1))),
-            ((80_000 ether * 500) / 1e4) +
-                ((traderBalanceBeforeExit * 500) / 1e4),
+            ((exposed * 500) / 1e4) + ((traderBalanceBeforeExit * 500) / 1e4),
             'pnl2'
         );
 
@@ -205,16 +211,16 @@ contract PoolFactoryTest is Test {
         uint balanceBeforeCollect = mockERC20.balanceOf(vm.addr(1));
 
         // burn the position
-        long.burn(-1200, 1200, 500_000 ether);
+        long.burn(-1200, 1200, minted, vm.addr(1));
 
         (uint liquidity, ) = long.positions(
             keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
         );
-        uint enterAndExitFees = ((80_000 ether * 500) / 1e4) +
+        uint enterAndExitFees = ((exposed * 500) / 1e4) +
             ((traderBalanceBeforeExit * 500) / 1e4);
         assertEq(liquidity, 0, 'liquidity');
-        // uint expectedTokensOwed = 500_000 ether +
-        //     ((80_000 ether * 500) / 1e4) +
+        // uint expectedTokensOwed = minted +
+        //     ((exposed * 500) / 1e4) +
         //     ((traderBalanceBeforeExit * 500) / 1e4);
         // console.log('expectedTokensOwed', expectedTokensOwed);
         assertEq(
@@ -240,7 +246,7 @@ contract PoolFactoryTest is Test {
         mockOracle.setPrice(1 ether);
         console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
 
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));
         console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
         console.log('shares', long.balanceOf(vm.addr(2)));
@@ -248,7 +254,7 @@ contract PoolFactoryTest is Test {
         // swap fees should have accumulated in the long pool
         assertEq(
             long.positionPnL(-1200, 1200, vm.addr(1)),
-            (80_000 ether * 500) / 1e4,
+            int96((exposed * 500) / 1e4),
             'position pnl'
         );
         uint traderBalanceBeforeExit = long.balanceOf(vm.addr(2));
@@ -261,7 +267,7 @@ contract PoolFactoryTest is Test {
             'traderSharesValueBeforeExitWithPriceChange',
             traderSharesValueBeforeExitWithPriceChange
         );
-        uint positionPnlAfterExit = (((80_000 ether * 500) / 1e4) +
+        uint positionPnlAfterExit = (((exposed * 500) / 1e4) +
             ((traderSharesValueBeforeExitWithPriceChange * 500) / 1e4) + // swap fees
             ((traderSharesValueBeforeExit * 1000) / 1e4)); // price moves
         // have a 10% decrease in price
@@ -297,15 +303,15 @@ contract PoolFactoryTest is Test {
         uint balanceBeforeCollect = mockERC20.balanceOf(vm.addr(1));
 
         // burn the position
-        long.burn(-1200, 1200, 500_000 ether);
+        long.burn(-1200, 1200, minted, vm.addr(1));
 
         (uint liquidity, ) = long.positions(
             keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
         );
-        uint enterAndExitFees = ((80_000 ether * 500) / 1e4) +
+        uint enterAndExitFees = ((exposed * 500) / 1e4) +
             ((traderBalanceBeforeExit * 500) / 1e4);
         assertEq(liquidity, 0, 'liquidity');
-        uint expectedTokensOwed = 500_000 ether + positionPnlAfterExit; // 10% decrease in price;
+        uint expectedTokensOwed = minted + positionPnlAfterExit; // 10% decrease in price;
 
         assertEq(
             getSlot0(long).fr,
@@ -315,7 +321,7 @@ contract PoolFactoryTest is Test {
         assertEq(getSlot1(long).tick, -1201, 'tick');
         // assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         console.log(mockERC20.balanceOf(address(long)), expectedTokensOwed);
-        long.burn(-1200, 1200, uint96(expectedTokensOwed));
+        long.burn(-1200, 1200, uint96(expectedTokensOwed), vm.addr(1));
 
         assertEq(
             mockERC20.balanceOf(vm.addr(1)),
@@ -327,15 +333,15 @@ contract PoolFactoryTest is Test {
     function testFeeGrowth() public {
         // 1. open a position to the left of the current liquidity deposit
         vm.startPrank(vm.addr(3));
-        long.mint(vm.addr(3), -2200, -1200, 10_000 ether);
+        long.mint{value: 10 ether}(vm.addr(3), -2200, -1200);
         assertEq(getSlot1(long).tick, -2201, 'tick');
         vm.stopPrank();
         vm.startPrank(vm.addr(2));
         // enter the long pool with a 4X leverage, make sure the funding rate remains negative
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
         assertEq(
             getSlot0(long).totalLiquidities,
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (exposed * (1e4 - 500)) / 1e4,
             'total liquidities'
         );
         // swap fees should have accumulated accross that position
@@ -358,12 +364,12 @@ contract PoolFactoryTest is Test {
         );
         assertEq(
             long.sharesValue(long.balanceOf(vm.addr(2))),
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (exposed * (1e4 - 500)) / 1e4,
             'shares value'
         );
         assertEq(
             long.balanceOf(vm.addr(2)),
-            (80_000 ether * (1e4 - 500)) / 1e4,
+            (exposed * (1e4 - 500)) / 1e4,
             'balance'
         );
         // make sure the FR is still negative
@@ -385,7 +391,7 @@ contract PoolFactoryTest is Test {
         // burn and collect 10k from the 500k position, and verify the tokens awed afterwards is equal to 490k
 
         int ppnl = long.positionPnL(-1200, 1200, vm.addr(1));
-        long.burn(-1200, 1200, 10_000 ether);
+        long.burn(-1200, 1200, 10_000 ether, vm.addr(1));
         // assertEq(
         //     uint128(getPosition(long, vm.addr(1), -1200, 1200).tokensOwed),
         //     10_000 ether + uint(ppnl),
@@ -398,7 +404,7 @@ contract PoolFactoryTest is Test {
         );
 
         // deposit another position
-        long.mint(vm.addr(1), 0, 1200, 10_000 ether);
+        long.mint{value: 10 ether}(vm.addr(1), 0, 1200);
         console.log(
             'fee growth inside last',
             uint80(getPosition(long, vm.addr(1), 0, 1200).feeGrowthInsideLast)
@@ -420,11 +426,11 @@ contract PoolFactoryTest is Test {
     function testExitInMultipleSteps() public {
         vm.startPrank(vm.addr(2));
         // enter the long pool with a 4X leverage, make sure the funding rate remains negative
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
 
-        long.exit(74_000 ether, vm.addr(2));
+        long.exit(74 ether, vm.addr(2));
 
-        long.exit(2_000 ether, vm.addr(2));
+        long.exit(2 ether, vm.addr(2));
 
         vm.stopPrank();
     }
@@ -434,7 +440,7 @@ contract PoolFactoryTest is Test {
         uint balanceBeforeEnter1 = mockERC20.balanceOf(vm.addr(2));
         console.log('balance before enter 1:', balanceBeforeEnter1);
         // enter the long pool with a 4X leverage, make sure the funding rate remains negative
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
 
         console.log('before exit 1: ', long.balanceOf(vm.addr(2)));
 
@@ -465,7 +471,7 @@ contract PoolFactoryTest is Test {
             'pnl 1'
         );
 
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
 
         console.log('before exit 2: ', long.balanceOf(vm.addr(2)));
 
@@ -495,7 +501,7 @@ contract PoolFactoryTest is Test {
             'pnl 2'
         );
 
-        long.enter(20_000 ether, 80_000 ether, type(int80).max, vm.addr(2));
+        long.enter{value: entered}(exposed, type(int80).max, vm.addr(2));
 
         console.log('before exit 3: ', long.balanceOf(vm.addr(2)));
 

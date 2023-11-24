@@ -17,7 +17,7 @@ contract PoolHandler {
     }
 
     function mint(int24 tickLower, int24 tickUpper, uint96 amount) external {
-        pool.mint(msg.sender, tickLower, tickUpper, amount);
+        pool.mint{value: 20 ether}(msg.sender, tickLower, tickUpper);
     }
 }
 
@@ -30,9 +30,7 @@ contract PoolInvariant is Test {
     constructor() {
         PoolFactory factory = new PoolFactory();
 
-        pool = Pool(
-            factory.createPool(address(mockERC20), mockOracle, 'TST', true)
-        );
+        pool = Pool(factory.createPool(mockOracle, 1, 'TST', 50, true));
 
         mockERC20.approve(address(pool), type(uint256).max);
 
