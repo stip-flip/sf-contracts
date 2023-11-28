@@ -6,4 +6,5 @@ cache/
 out/
 test_/
 broadcast/
+docker-compose.yml
 .env

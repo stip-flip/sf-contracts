@@ -18,10 +18,9 @@ remappings = [
 [rpc_endpoints]
 goerli = "${RPC_GOERLI}"
 sepolia = "${RPC_SEPOLIA}"
-chapel = "${RPC_CHAPEL}"
+mordor = "${RPC_MORDOR}"
 
 [etherscan]
 goerli = { key = "${ETHERSCAN_API_KEY}" }
 sepolia = { key = "${ETHERSCAN_API_KEY}" }
-mumbai = { key = "${MUMBAI_API_KEY}" }
-chapel = { key = "${CHAPEL_API_KEY}" }
+mordor = { key = "${BLOCKSCOUT_API_KEY}" }
