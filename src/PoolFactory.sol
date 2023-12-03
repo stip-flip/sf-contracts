@@ -55,7 +55,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
-                    'initialize(uint24,address,address,string,bool)',
+                    'initialize(uint24,address,uint8,string,bool)',
                     swapFees,
                     address(oracle),
                     oracleSlot,
@@ -66,7 +66,6 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         );
 
         pools[key] = pool;
-        // populate mapping in the reverse direction, deliberate choice to avoid the cost of comparing addresses
         emit PoolCreated(address(oracle), pool, long);
     }
 

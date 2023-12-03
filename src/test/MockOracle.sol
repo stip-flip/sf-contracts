@@ -11,6 +11,9 @@ contract MockOracle is IOracle {
     // NOTE" By default let's use ethers decimals
     uint8 public decimals = 18;
     uint24 public override maxMedianDeviation = 5_00; // 5%
+    uint24 public override frequency = 1;
+    uint24 public override roundDuration = 1;
+    uint64 public override initialized = 0;
     uint public override minStake = 0;
     string public description = 'MockOracle';
 
@@ -50,9 +53,9 @@ contract MockOracle is IOracle {
         return (_toConstantDecimals(price), 1);
     }
 
-    function deposit(uint amount) external override {}
+    function deposit() external payable override {}
 
-    function withdraw(uint amount) external override {}
+    function withdraw(uint amount, address recipient) external override {}
 
     function claim(
         address recipient

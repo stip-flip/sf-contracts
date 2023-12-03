@@ -5,6 +5,8 @@ import '../src/PoolFactory.sol';
 import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
 import '../src/chainlink/PriceConsumer.sol';
+
+import '../src/interfaces/IOracle.sol';
 import './lib/Strings.sol';
 import 'forge-std/Script.sol';
 
@@ -31,36 +33,72 @@ contract PoolScript is Script {
         string memory path = './addresses/5/pool';
         vm.startBroadcast();
         factory = new PoolFactory();
-        mockERC20 = vm.envAddress('MOCKERC20');
+
+        vm.writeLine(path, 'POOL_FACTORY: ');
+        vm.writeLine(path, addressToString(address(factory)));
 
         // have a price consumer of BTC/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
-        PriceConsumer btcConsumer = new PriceConsumer(
-            0xA39434A63A52E749F02807ae27335515BA4b07F7,
-            100, // 1%
-            8
+        IOracle commodityOracle = IOracle(
+            0x30b14C1401AdF9A6c0AD98b53e55C3aa88b852B9
         );
 
-        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
-        // deposit some initial liquidities in the pool
-        fillMarket(pool);
+        address gold = factory.createPool(commodityOracle, 1, 'GLD', 30, true);
+        vm.writeLine(path, 'GOLD POOL: ');
+        vm.writeLine(path, addressToString(address(gold)));
 
-        // have a price consumer of ETH/USD
-        // https://docs.chain.link/data-feeds/price-feeds/addresses
-        // ETH/USD price feed
-        PriceConsumer ethConsumer = new PriceConsumer(
-            0xD4a33860578De61DBAbDc8BFdb98FD742fA7028e,
-            100, // 1%
-            8
+        address silver = factory.createPool(
+            commodityOracle,
+            2,
+            'SLV',
+            30,
+            true
         );
+        vm.writeLine(path, 'SILVER POOL: ');
+        vm.writeLine(path, addressToString(address(silver)));
 
-        pool = factory.createPool(ethConsumer, 1, 'ETH', 50, true);
+        address copper = factory.createPool(
+            commodityOracle,
+            3,
+            'CPR',
+            30,
+            true
+        );
+        vm.writeLine(path, 'COPPER POOL: ');
+        vm.writeLine(path, addressToString(address(copper)));
 
-        vm.writeLine(path, 'POOL_FACTORY: ');
-        vm.writeLine(path, addressToString(address(factory)));
-        // deposit some initial liquidities in the pool
-        fillMarket(pool);
+        address aluminium = factory.createPool(
+            commodityOracle,
+            4,
+            'ALM',
+            30,
+            true
+        );
+        vm.writeLine(path, 'ALUMINIUM POOL: ');
+        vm.writeLine(path, addressToString(address(aluminium)));
+
+        address oil = factory.createPool(commodityOracle, 5, 'OIL', 30, true);
+        vm.writeLine(path, 'OIL POOL: ');
+        vm.writeLine(path, addressToString(address(oil)));
+
+        address coffee = factory.createPool(
+            commodityOracle,
+            6,
+            'CFE',
+            30,
+            true
+        );
+        vm.writeLine(path, 'COFFEE POOL: ');
+        vm.writeLine(path, addressToString(address(coffee)));
+
+        address wheat = factory.createPool(commodityOracle, 7, 'WHT', 30, true);
+        vm.writeLine(path, 'WHEAT POOL: ');
+        vm.writeLine(path, addressToString(address(wheat)));
+
+        address corn = factory.createPool(commodityOracle, 8, 'CRN', 30, true);
+        vm.writeLine(path, 'CORN POOL: ');
+        vm.writeLine(path, addressToString(address(corn)));
 
         vm.stopBroadcast();
     }

@@ -10,26 +10,31 @@ import '../interfaces/IOracle.sol';
 import '../libraries/TransferHelper.sol';
 import '../constants/Constants.sol';
 
+import 'forge-std/console.sol';
+
 /// @notice Oracle contract, price are submitted on every block, by anyone
 contract Oracle is IOracle {
-    uint256 internal constant SLOT_0_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000; // prettier-ignore
-    uint256 internal constant SLOT_1_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_2_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_3_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_4_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_5_MASK = 0xFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_6_MASK = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
-    uint256 internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_0_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000; // prettier-ignore
+    uint internal constant SLOT_1_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_2_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_3_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_4_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_5_MASK = 0xFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_6_MASK = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
+    uint internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
-    uint24 public immutable override maxMedianDeviation;
     uint8[8] public decimals;
+    uint24 public immutable override maxMedianDeviation;
+    uint24 public immutable override frequency; // the frequency of the oracle in seconds, could be 24 hours for example
+    uint24 public immutable override roundDuration; // how long does a round last, in seconds
+    uint64 public override initialized; // when was the oracle initialized
 
     /// the minimum stake required to submit a price
     uint public immutable override minStake;
     string public description;
-    // /// @notice for each block, the average price that was submitted
+    // /// @notice for each round, the average price that was submitted
     mapping(uint64 => uint256) public prices;
-    /// @notice for each block, the weight of the average price that was submitted, each price submitter add on this weight
+    /// @notice for each round, the weight of the average price that was submitted, each price submitter add on this weight
     mapping(uint64 => uint256) public weights;
     /// @notice for each oracle submitter, keep an history of their price submission, used only for slashing
     mapping(address => mapping(uint64 => uint256)) public userPrices;
@@ -48,70 +53,98 @@ contract Oracle is IOracle {
     constructor(
         uint8[8] memory decimals_,
         uint24 maxMedianDeviation_,
+        uint24 frequency_,
+        uint24 roundDuration_,
         uint minStake_,
         string memory description_
     ) {
-        maxMedianDeviation = maxMedianDeviation_;
-        minStake = minStake_;
         decimals = decimals_;
+        maxMedianDeviation = maxMedianDeviation_;
+        frequency = frequency_;
+        roundDuration = roundDuration_;
+        minStake = minStake_;
         description = description_;
+        // substracting the frequency to make sure the 0 round is skipped
+        initialized = uint64(block.timestamp) - frequency_;
+    }
+
+    /// @notice returns the last round for which a price is available
+    function getLastRound() public view returns (uint64 lastRound) {
+        return
+            (uint64(block.timestamp) - (initialized + roundDuration)) /
+            frequency;
+    }
+
+    /// @notice used for price submission, returns the current round expected for a price update
+    /// returns 0 if no round is "current" and available for a price update
+    function getCurrentRound() public view returns (uint64 currentRound) {
+        uint lastRound = (uint64(block.timestamp) - initialized) / frequency;
+        if ((uint64(block.timestamp) - initialized) % frequency > roundDuration)
+            return 0;
+        return uint64(lastRound);
+    }
+
+    /// @notice returns the round timestamp for which a price is expected
+    /// a round price is only valid for this particular timestamp
+    function getRoundTimestamp(uint64 round) public view returns (uint64) {
+        return initialized + round * frequency;
     }
 
     function getSlots(
         uint256 data
-    ) internal pure returns (uint256[8] memory slots) {
-        slots[0] = data & SLOT_0_MASK;
-        slots[1] = (data & SLOT_1_MASK) >> 32;
-        slots[2] = (data & SLOT_2_MASK) >> 64;
-        slots[3] = (data & SLOT_3_MASK) >> 96;
-        slots[4] = (data & SLOT_4_MASK) >> 128;
-        slots[5] = (data & SLOT_5_MASK) >> 160;
-        slots[6] = (data & SLOT_6_MASK) >> 192;
-        slots[7] = (data & SLOT_7_MASK) >> 224;
+    ) public pure returns (uint256[8] memory slots) {
+        slots[0] = data & ~SLOT_0_MASK;
+        slots[1] = (data & ~SLOT_1_MASK) >> 32;
+        slots[2] = (data & ~SLOT_2_MASK) >> 64;
+        slots[3] = (data & ~SLOT_3_MASK) >> 96;
+        slots[4] = (data & ~SLOT_4_MASK) >> 128;
+        slots[5] = (data & ~SLOT_5_MASK) >> 160;
+        slots[6] = (data & ~SLOT_6_MASK) >> 192;
+        slots[7] = (data & ~SLOT_7_MASK) >> 224;
     }
 
-    function setSlots(
-        uint256[8] memory slots
-    ) internal pure returns (uint256 data) {
-        data = slots[0];
-        data |= slots[1] << 32;
-        data |= slots[2] << 64;
-        data |= slots[3] << 96;
-        data |= slots[4] << 128;
-        data |= slots[5] << 160;
-        data |= slots[6] << 192;
-        data |= slots[7] << 224;
+    function setSlots(uint[8] memory slots) public pure returns (uint data) {
+        data = (data & SLOT_0_MASK) | slots[0];
+        data = (data & SLOT_1_MASK) | (slots[1] << 32);
+        data = (data & SLOT_2_MASK) | (slots[2] << 64);
+        data = (data & SLOT_3_MASK) | (slots[3] << 96);
+        data = (data & SLOT_4_MASK) | (slots[4] << 128);
+        data = (data & SLOT_5_MASK) | (slots[5] << 160);
+        data = (data & SLOT_6_MASK) | (slots[6] << 192);
+        data = (data & SLOT_7_MASK) | (slots[7] << 224);
     }
 
-    function setPrices(uint256 prices_, uint64 block_) public override {
+    function setPrices(uint256 prices_, uint64 round) public override {
+        uint256 startGas = gasleft();
         // make sure the transaction was not late, revert otherwise
-        require(block_ == uint64(block.number), 'OB');
+        require(round != 0 && round == getCurrentRound(), 'OB');
         // the price provider must have some weight in the oracle, revert otherwise
         uint userWeight = getUserWeight(msg.sender);
-        require(stakes[msg.sender] > minStake, 'Z');
-        userPrices[msg.sender][block_] = prices_;
+        require(stakes[msg.sender] >= minStake, 'Z');
+        userPrices[msg.sender][round] = prices_;
         uint256[8] memory averagePrices;
-        if (prices[block_] != 0) {
-            averagePrices = getSlots(prices[block_]);
+        if (prices[round] != 0) {
+            averagePrices = getSlots(prices[round]);
             uint256[8] memory submittedPriced = getSlots(prices_);
-            (prices[block_], weights[block_]) = averagePrice(
+            (prices[round], weights[round]) = averagePrice(
                 averagePrices,
-                weights[block_],
+                weights[round],
                 submittedPriced,
                 userWeight
             );
         } else {
-            prices[block_] = prices_;
-            weights[block_] = userWeight;
+            prices[round] = prices_;
+            weights[round] = userWeight;
         }
+        uint256 gascost = (startGas - gasleft()) * tx.gasprice;
 
-        // for every successful price update, the oracle provider mint an amount of mana equal to the tx gas price
-        mana[msg.sender] += tx.gasprice;
-        totalManaSupply += tx.gasprice;
+        // for every successful price update, the oracle provider mint an amount of mana equal to the tx gas cost
+        mana[msg.sender] += gascost;
+        totalManaSupply += gascost;
 
         // update the debt of the sender, so that we don't steal from the previous stackers
         debt[msg.sender] += FixedPointMathLib.mulDivDown(
-            stakes[msg.sender] * tx.gasprice,
+            gascost,
             accBountyPerShare,
             WAD
         );
@@ -131,9 +164,11 @@ contract Oracle is IOracle {
         returns (uint64 price_, uint64 blocksSinceLastUpdate)
     {
         uint64 i = 0;
+        uint64 lastRound = getLastRound();
+        if (lastRound == 0) return (0, 0);
         uint allPrices;
         while (allPrices == 0) {
-            allPrices = prices[uint64(block.number) - i];
+            allPrices = prices[lastRound - i];
             i++;
         }
         return (
@@ -153,7 +188,7 @@ contract Oracle is IOracle {
         uint256 weight0,
         uint256[8] memory prices1,
         uint256 weight1
-    ) internal pure returns (uint256 prices_, uint256 weight) {
+    ) internal view returns (uint256 prices_, uint256 weight) {
         uint256[8] memory averagePrices;
         for (uint256 i = 0; i < 8; i++) {
             averagePrices[i] =
@@ -166,31 +201,34 @@ contract Oracle is IOracle {
 
     function getUserWeight(address user) public view returns (uint256) {
         // user weight is zero for the first price submission, this is normal
-        return stakes[user] * mana[user];
+        return stakes[user] + mana[user];
     }
 
     /// @notice increase the user stake, will also claim the bounty attached if any
-    function deposit(uint256 amount) public override {
+    function deposit() public payable override {
         debt[msg.sender] += FixedPointMathLib.mulDivDown(
-            amount * mana[msg.sender],
+            msg.value,
             accBountyPerShare,
             WAD
         );
-        stakes[msg.sender] += amount;
-        totalStakesSupply += amount;
+        stakes[msg.sender] += msg.value;
+        totalStakesSupply += msg.value;
     }
 
     /// @notice decrease the user stake, will also claim the bounty attached
     /// @param amount the amount of stake to withdraw
-    function withdraw(uint256 amount) public override {
+    function withdraw(uint256 amount, address recipient) public override {
         debt[msg.sender] -= FixedPointMathLib.mulDivDown(
-            amount * mana[msg.sender],
+            amount,
             accBountyPerShare,
             WAD
         );
         // just let it underflow if amount is more than the user stake
         stakes[msg.sender] -= amount;
         totalStakesSupply -= amount;
+
+        // send the amount back to the recipient
+        TransferHelper.safeTransferETH(recipient, amount);
     }
 
     /// @notice claim the bounties in the pools, claiming the bounty will set your mana back to 0
@@ -200,17 +238,23 @@ contract Oracle is IOracle {
         address recipient
     ) public override returns (uint accumulatedBounty) {
         accumulatedBounty = FixedPointMathLib.mulDivDown(
-            stakes[msg.sender] * mana[msg.sender],
+            stakes[msg.sender] + mana[msg.sender],
             accBountyPerShare,
             WAD
         );
         totalManaSupply -= mana[msg.sender];
         mana[msg.sender] = 0;
-        // debt is now 0 because setting mana to 0 effectively erase all its stakes
-        // debt will be subsequently increase in the setPrice function
-        debt[msg.sender] = 0;
 
-        TransferHelper.safeTransferETH(recipient, accumulatedBounty);
+        TransferHelper.safeTransferETH(
+            recipient,
+            accumulatedBounty - debt[msg.sender]
+        );
+
+        debt[msg.sender] = FixedPointMathLib.mulDivDown(
+            stakes[msg.sender],
+            accBountyPerShare,
+            WAD
+        );
     }
 
     /// @notice slashing happen anytime a user submit a price that is too far from the median price
@@ -238,7 +282,7 @@ contract Oracle is IOracle {
         require(divergeance > maxMedianDeviation, 'DIV');
 
         uint accumulatedBounty = FixedPointMathLib.mulDivDown(
-            stakes[msg.sender] * mana[msg.sender],
+            stakes[msg.sender] + mana[msg.sender],
             accBountyPerShare,
             WAD
         );
@@ -252,16 +296,23 @@ contract Oracle is IOracle {
         // set the mana back to 0
         totalManaSupply -= mana[user];
         mana[user] = 0;
-        debt[user] = 0;
+        stakes[user] -= amountSlashed;
+        totalStakesSupply -= amountSlashed;
 
-        if (totalStakesSupply * totalManaSupply > 0) {
+        if (totalStakesSupply + totalManaSupply > 0) {
             // send the bounty back to all the stackers
             accBountyPerShare += FixedPointMathLib.mulDivDown(
-                accumulatedBounty,
+                accumulatedBounty - debt[user],
                 WAD,
-                totalStakesSupply * totalManaSupply
+                totalStakesSupply + totalManaSupply
             );
         }
+
+        debt[user] = FixedPointMathLib.mulDivDown(
+            stakes[user],
+            accBountyPerShare,
+            WAD
+        );
 
         // send the slashed amount to the liquidator
         TransferHelper.safeTransferETH(msg.sender, amountSlashed);
@@ -280,12 +331,12 @@ contract Oracle is IOracle {
     }
 
     receive() external payable {
-        if (totalStakesSupply * totalManaSupply > 0) {
+        if (totalStakesSupply + totalManaSupply > 0) {
             // increase the total bounty tracking of the oracle
             accBountyPerShare += FixedPointMathLib.mulDivDown(
                 msg.value,
                 WAD,
-                totalStakesSupply * totalManaSupply
+                totalStakesSupply + totalManaSupply
             );
         }
     }

@@ -11,6 +11,12 @@ contract PriceConsumer is IOracle {
 
     uint24 public override maxMedianDeviation;
 
+    uint24 public override frequency;
+
+    uint24 public override roundDuration;
+
+    uint64 public override initialized;
+
     uint8 public decimals;
 
     uint256 public override minStake;
@@ -51,11 +57,11 @@ contract PriceConsumer is IOracle {
         return (_toConstantDecimals(uint(price)), 1);
     }
 
-    function deposit(uint amount) external override {
+    function deposit() external payable override {
         // do nothing
     }
 
-    function withdraw(uint amount) external override {}
+    function withdraw(uint amount, address recipient) external override {}
 
     function claim(
         address recipient
