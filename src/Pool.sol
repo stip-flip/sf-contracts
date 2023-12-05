@@ -87,6 +87,8 @@ contract Pool is IPool, IERC20 {
     /// @inheritdoc IPoolState
     mapping(bytes32 => Position.Info) public override positions;
 
+    Block[] public blocks;
+
     // uint internal INITIAL_CHAIN_ID;
 
     // bytes32 internal INITIAL_DOMAIN_SEPARATOR;
@@ -119,6 +121,7 @@ contract Pool is IPool, IERC20 {
 
         fee = fee_;
         oracle = IOracle(oracle_);
+        oracleSlot = oracleSlot_;
 
         //@todo see if we should rather check the block, as timestamp can easily be manipulated
         slot2.lastUpdate = uint64(block.timestamp);
@@ -126,7 +129,7 @@ contract Pool is IPool, IERC20 {
 
         // initialise the pool as an ERC20
         name = long_
-            ? string(abi.encodePacked('steep-', name_))
+            ? string(abi.encodePacked('stip-', name_))
             : string(abi.encodePacked('flip-', name_));
 
         symbol = long_
@@ -134,11 +137,78 @@ contract Pool is IPool, IERC20 {
             : string(abi.encodePacked('f-', name_));
 
         decimals = 18;
+        // use index 0 of the block array as the block implementation
+        blocks.push(new Block());
 
         // INITIAL_CHAIN_ID = block.chainid;
         // INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
 
         slot2.unlocked = true;
+    }
+
+    /**
+     * @dev Deploys and returns the address of a clone that mimics the behaviour of `implementation`.
+     *
+     * This function uses the create opcode, which should never revert.
+     */
+    function clone(address implementation) internal returns (address instance) {
+        /// @solidity memory-safe-assembly
+        assembly {
+            // Cleans the upper 96 bits of the `implementation` word, then packs the first 3 bytes
+            // of the `implementation` address with the bytecode before the address.
+            mstore(
+                0x00,
+                or(
+                    shr(0xe8, shl(0x60, implementation)),
+                    0x3d602d80600a3d3981f3363d3d373d3d3d363d73000000
+                )
+            )
+            // Packs the remaining 17 bytes of `implementation` with the bytecode after the address.
+            mstore(
+                0x20,
+                or(shl(0x78, implementation), 0x5af43d82803e903d91602b57fd5bf3)
+            )
+            instance := create(0, 0x09, 0x37)
+        }
+    }
+
+    /// @notice mine a new block, rebalance the pool
+    function mine() external {
+        // verify that the oracle round is on par with the block height of the pool
+        require(oracle.getLastRound() == blocks.length - 1, 'ORM'); // Oracle Round Mismatch
+        // get the current block not yet mined
+        Block block_ = blocks[blocks.length - 1];
+
+        // rebalance the pool with the aggregated FR and price differential
+        rebalance();
+
+        // get the shares value of all the exitees
+        uint totalSharesValue = sharesValue(block_.totalExits());
+
+        // traderPnL to be reported in the pool
+        int traderPnL = int(totalSharesValue) -
+            int(
+                FixedPointMathLib.mulDivUp(
+                    block_.totalExits(),
+                    averageExitRatio,
+                    WAD
+                )
+            );
+
+        // get the total swap fees
+        uint swapFees = FixedPointMathLib.mulDivDown(
+            block_.totalDeposits() + block_.totalExits(),
+            fee,
+            1e4
+        );
+
+        uint oracleFees = FixedPointMathLib.mulDivDown(
+            swapFees,
+            oracleFee,
+            1e4
+        );
+
+        swapFees -= oracleFees;
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
@@ -547,7 +617,8 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        // update the trader liquidities pro rata to the totalLiquidities moved, in order to preserve the ratio trader/total before the swap
+        // update the trader liquidities pro rata to the totalLiquidities moved,
+        // in order to preserve the ratio trader/total before the swap
         slot2.traderLiquidities -= uint96(
             FixedPointMathLib.mulDivDown(
                 liquidityMoved,

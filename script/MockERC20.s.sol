@@ -11,7 +11,14 @@ function addressToString(address a) pure returns (string memory) {
 
 contract MockERC20Script is Script {
     function run() public {
-        string memory path = './addresses/5/mockERC20';
+        string memory path = string(
+            abi.encodePacked(
+                './addresses/',
+                Strings.toString(block.chainid),
+                '/mockERC20'
+            )
+        );
+
         vm.startBroadcast();
         MockERC20 mockERC20 = new MockERC20('USDC');
 

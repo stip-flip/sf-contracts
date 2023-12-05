@@ -30,7 +30,14 @@ contract PoolScript is Script {
     }
 
     function run() public {
-        string memory path = './addresses/5/pool';
+        string memory path = string(
+            abi.encodePacked(
+                './addresses/',
+                Strings.toString(block.chainid),
+                '/pool'
+            )
+        );
+
         vm.startBroadcast();
         factory = new PoolFactory();
 
@@ -41,7 +48,11 @@ contract PoolScript is Script {
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
         IOracle commodityOracle = IOracle(
-            0x30b14C1401AdF9A6c0AD98b53e55C3aa88b852B9
+            vm.envAddress(
+                string(
+                    abi.encodePacked('ORACLE_', Strings.toString(block.chainid))
+                )
+            )
         );
 
         address gold = factory.createPool(commodityOracle, 1, 'GLD', 30, true);

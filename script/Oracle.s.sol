@@ -11,7 +11,14 @@ function addressToString(address a) pure returns (string memory) {
 
 contract OracleScript is Script {
     function run() public {
-        string memory path = './addresses/5/oracle';
+        string memory path = string(
+            abi.encodePacked(
+                './addresses/',
+                Strings.toString(block.chainid),
+                '/oracle'
+            )
+        );
+
         vm.startBroadcast();
 
         // gold/ounce, silver/ounce, copper/metric-ton, aluminium/metric-ton, oil/barrel, coffee/pound, wheat/bushel, corn/bushel
