@@ -72,4 +72,7 @@ contract PriceConsumer is IOracle {
     function getOracleFee() external view override returns (uint24) {
         return 100;
     }
+
+    // too send the actual swap fees
+    receive() external payable {}
 }

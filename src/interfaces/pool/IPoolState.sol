@@ -8,16 +8,15 @@ interface IPoolState {
     struct Slot0 {
         // the current FR
         int80 fr;
-        // the pnl for all LPs, accumulated since pool creation, per unit of liquidity WAD
-        // for int8, this give us a ratio of 1 million / unit of liquidity
-        int80 pnl;
+        // the ratio of liquidity per shares since pool inception
+        uint128 pnl;
         // total liquidies are the liquidities needed to secure the trader trades
         uint96 totalLiquidities;
     }
 
     struct Slot1 {
-        // the amount of liquidity per tick, WAD * 2^24
-        uint128 liquidityPerTickX24;
+        // the amount of shares per tick, WAD * 2^24
+        uint128 sharesPerTickX24;
         // the current tick (do we really need to store it if we know the fr)
         int24 tick;
         // the left most initialized tick
@@ -45,7 +44,7 @@ interface IPoolState {
     function slot0()
         external
         view
-        returns (int80 fr, int80 pnl, uint96 totalLiquidities);
+        returns (int80 fr, uint128 pnl, uint96 totalLiquidities);
 
     /// @notice The 1st storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
@@ -81,9 +80,9 @@ interface IPoolState {
 
     /// @notice Look up information about a specific tick in the pool
     /// @param tick The tick to look up
-    /// @return netLiquidityPerTickX24 how much liquidity changes when the pool price crosses the tick,
-    /// feeGrowthInside the fee growth inside that tick
-    /// feeGrowthOutside the fee growth outside that tick
+    /// @return netSharesPerTickX24 how much liquidity changes when the pool price crosses the tick,
+    /// ratioInside the fee growth inside that tick
+    /// ratioOutside the fee growth outside that tick
     /// initialized Set to true if the tick is initialized, i.e. liquidityGross is greater than 0, otherwise equal to false.
     /// Outside values can only be used if the tick is initialized, i.e. if liquidityGross is greater than 0.
     /// In addition, these values are only relative and must be used only in comparison to previous snapshots for
@@ -95,9 +94,9 @@ interface IPoolState {
         view
         returns (
             // uint liquidityGross,
-            int128 netLiquidityPerTickX24,
-            int80 feeGrowthInside,
-            int80 feeGrowthOutside,
+            int128 netSharesPerTickX24,
+            uint128 ratioInside,
+            uint128 ratioOutside,
             bool initialized
         );
 
@@ -111,5 +110,5 @@ interface IPoolState {
     /// tokensOwed the computed amount of token owed to the position as of the last mint/burn
     function positions(
         bytes32 key
-    ) external view returns (uint96 liquidity, int80 feeGrowthInsideLast);
+    ) external view returns (uint96 liquidity, uint128 sharesRatio);
 }

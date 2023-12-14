@@ -32,7 +32,7 @@ contract PoolTest is Test {
 
     struct Position {
         uint96 liquidity;
-        int80 feeGrowthInsideLast;
+        uint128 sharesRatio;
     }
 
     function getPosition(
@@ -40,11 +40,11 @@ contract PoolTest is Test {
         int24 tickLower,
         int24 tickUpper
     ) public view returns (Position memory) {
-        (uint96 liquidity, int80 feeGrowthInsideLast) = pool.positions(
+        (uint96 liquidity, uint128 sharesRatio) = pool.positions(
             keccak256(abi.encodePacked(owner, tickLower, tickUpper))
         );
 
-        return Position(liquidity, feeGrowthInsideLast);
+        return Position(liquidity, sharesRatio);
     }
 
     function logPoolState() public {
@@ -54,14 +54,14 @@ contract PoolTest is Test {
         console.logInt(getSlot1().tick);
 
         console.log('pnl');
-        console.logInt(getSlot0().pnl);
+        console.log(getSlot0().pnl);
         // console.log('pnlSnapshot', uint(pool.pnlSnapshot()));
         // console.log('pnlSnapshot', uint(-pool.pnlSnapshot()));
-        console.log('liquidity per tick', getSlot1().liquidityPerTickX24);
+        console.log('liquidity per tick', getSlot1().sharesPerTickX24);
     }
 
     function getSlot0() public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, int80 pnl, uint96 totalLiquidities) = pool.slot0();
+        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
         return IPoolState.Slot0(fr, pnl, totalLiquidities);
     }
 
@@ -229,7 +229,7 @@ contract PoolTest is Test {
         // the swap fees should have been accounted for
         assertEq(
             getSlot0().pnl,
-            int(FixedPointMathLib.mulDivUp(50 ether, WAD, 950 ether)),
+            FixedPointMathLib.mulDivUp(50 ether, WAD, 950 ether),
             'pnl'
         );
 
@@ -246,7 +246,7 @@ contract PoolTest is Test {
         // trader pnl only get realised once the trader exits the pool, so we should still have pnl including only the swap fees
         assertEq(
             getSlot0().pnl,
-            int(FixedPointMathLib.mulDivUp(0.05 ether, WAD, 0.95 ether)),
+            FixedPointMathLib.mulDivUp(0.05 ether, WAD, 0.95 ether),
             'pnl = swapFees'
         );
 
@@ -284,7 +284,7 @@ contract PoolTest is Test {
         // the swap fees should have been accounted for
         assertEq(
             getSlot0().pnl,
-            int(FixedPointMathLib.mulDivUp(0.05 ether, WAD, 0.95 ether)),
+            FixedPointMathLib.mulDivUp(0.05 ether, WAD, 0.95 ether),
             'pnl>0'
         );
 
@@ -319,7 +319,7 @@ contract PoolTest is Test {
 
         // get the feeGrowth since the pool inception
         int positionPnLBeforeExit = pool.positionPnL(-1200, 1200, vm.addr(1));
-        int pnlBeforeExit = getSlot0().pnl;
+        uint pnlBeforeExit = getSlot0().pnl;
         // only the swap fees on enter should accumulate on the position, ie 50 ether
         assertEq(positionPnLBeforeExit, 0.05 ether, 'positionPnL');
         uint exitSwapFees = (pool.balanceOf(vm.addr(2)) * 500) / 1e4;
@@ -332,7 +332,7 @@ contract PoolTest is Test {
         vm.stopPrank();
 
         int positionPnLAfterExit = pool.positionPnL(-1200, 1200, vm.addr(1));
-        int pnlAfterExit = getSlot0().pnl;
+        uint pnlAfterExit = getSlot0().pnl;
         // now the position pnl should have increased by the swap fees from the exit and the trader pnl, which is the accFR
         assertEq(
             positionPnLAfterExit,

@@ -115,8 +115,8 @@ contract PoolScript is Script {
     }
 }
 
-address constant STEEP_BTC = 0x422423B2Cca2f6007995F52Bbac19B3C56446735;
-address constant STEEP_ETH = 0x4FE9e1Aecce84c4B7B7F55777b9f264e971672CB;
+address constant STIP_BTC = 0x7c9f76eEc15bE00836852A4318970978946E6Ee8;
+address constant STIP_ETH = 0x79DCcFe27160C2b5c67e866E5edD51596f46Af53;
 
 contract UpgradeScript is Script {
     function run() public {
@@ -124,8 +124,8 @@ contract UpgradeScript is Script {
         // deploy a new pool implementation
         Pool pool = new Pool();
 
-        ERC1967(payable(STEEP_ETH)).upgradeTo(address(pool));
-        ERC1967(payable(STEEP_BTC)).upgradeTo(address(pool));
+        ERC1967(payable(STIP_ETH)).upgradeTo(address(pool));
+        ERC1967(payable(STIP_BTC)).upgradeTo(address(pool));
 
         vm.stopBroadcast();
     }

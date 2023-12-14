@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.5.0 <=0.8.20;
 
-import '../constants/Constants.sol';
+import './Constants.sol';
 import './LiquidityMath.sol';
 import './Tick.sol';
 import './TickBitmap.sol';
@@ -20,8 +20,8 @@ library Position {
     struct Info {
         // the amount of liquidity owned by this position
         uint96 liquidity;
-        // fee growth per unit of liquidity as of the last update to liquidity or fees owed
-        int80 feeGrowthInsideLast;
+        // the average shares ratio accross all ticks for the liquidity deposited
+        uint128 sharesRatio;
     }
 
     /// @notice Returns the Info struct of a position, given an owner and position boundaries
@@ -44,68 +44,52 @@ library Position {
     /// @notice Returns the Profit and Loss of a position
     function pnl(
         Info storage self,
-        int80 feeGrowthInside
+        uint128 sharesRatio
     ) internal view returns (int96) {
+        if (self.sharesRatio == sharesRatio) {
+            return 0;
+        }
         return
-            feeGrowthInside - self.feeGrowthInsideLast > 0
+            int128(sharesRatio) - int128(self.sharesRatio) > 0
                 ? int(
                     FixedPointMathLib.mulDivDown(
-                        uint80(feeGrowthInside - self.feeGrowthInsideLast),
                         self.liquidity,
-                        WAD
+                        sharesRatio - self.sharesRatio,
+                        RAY
                     )
                 ).i96()
                 : -int(
                     FixedPointMathLib.mulDivDown(
-                        uint80(self.feeGrowthInsideLast - feeGrowthInside),
                         self.liquidity,
-                        WAD
+                        self.sharesRatio - sharesRatio,
+                        RAY
                     )
                 ).i96();
-    }
-
-    /// @notice Returns the position's total value, taking into account the PnL on that position
-    function value(
-        Info storage self,
-        int80 feeGrowthInside
-    ) internal view returns (uint96) {
-        int96 pnl_ = pnl(self, feeGrowthInside);
-        return
-            pnl_ > 0
-                ? FixedPointMathLib
-                    .mulDivDown(uint96(pnl_), self.liquidity, WAD)
-                    .u96()
-                : FixedPointMathLib
-                    .mulDivDown(uint96(-pnl_), self.liquidity, WAD)
-                    .u96();
     }
 
     /// @notice Update a position with the given liquidity delta, important note, the pnl is already applied to the liquidity delta
     /// @param self The individual position to update
     /// @param liquidityDelta The change in pool liquidity as a result of the position update
-    /// @param feeGrowthInside The all-time fee growth, per unit of liquidity, inside the position's tick boundaries
+    /// @param sharesRatio The average shares ratio accross all ticks for the liquidity deposited
     function update(
         Info storage self,
         int96 liquidityDelta,
-        int80 feeGrowthInside
+        uint128 sharesRatio
     ) internal {
         Info memory _self = self;
 
-        uint96 liquidityNext;
-        if (liquidityDelta == 0) {
-            require(_self.liquidity > 0, 'NP'); // disallow pokes for 0 liquidity positions
-            liquidityNext = _self.liquidity;
-        } else {
-            liquidityNext = LiquidityMath
-                .addDelta(_self.liquidity, liquidityDelta)
-                .u96();
+        // recompute the average sharesRatio of the positions liquidity given the new influx of liquidity
+        if (liquidityDelta > 0) {
+            self.sharesRatio = uint128(
+                uint(_self.liquidity) *
+                    uint(_self.sharesRatio) +
+                    (uint(uint96(liquidityDelta)) * uint(sharesRatio)) /
+                    (_self.liquidity + uint96(liquidityDelta))
+            );
         }
 
-        int96 feeGrowth = feeGrowthInside - _self.feeGrowthInsideLast;
-
-        // update the position
-        if (liquidityDelta != 0) self.liquidity = liquidityNext;
-        // mark a checkpoint in the fee growth inside the position's tick boundaries
-        self.feeGrowthInsideLast = feeGrowthInside;
+        self.liquidity = LiquidityMath
+            .addDelta(_self.liquidity, liquidityDelta)
+            .u96();
     }
 }

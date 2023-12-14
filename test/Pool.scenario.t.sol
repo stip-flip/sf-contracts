@@ -49,7 +49,7 @@ contract PoolFactoryTest is Test {
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, int80 pnl, uint96 totalLiquidities) = pool.slot0();
+        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
         return IPoolState.Slot0(fr, pnl, totalLiquidities);
     }
 
@@ -91,11 +91,11 @@ contract PoolFactoryTest is Test {
         int24 tickLower,
         int24 tickUpper
     ) public view returns (Position.Info memory) {
-        (uint96 liquidity, int80 feeGrowthInsideLast) = pool.positions(
+        (uint96 liquidity, uint128 sharesRatio) = pool.positions(
             keccak256(abi.encodePacked(owner, tickLower, tickUpper))
         );
 
-        return Position.Info(liquidity, feeGrowthInsideLast);
+        return Position.Info(liquidity, sharesRatio);
     }
 
     function testNegativeFundingRate() public {
@@ -406,8 +406,8 @@ contract PoolFactoryTest is Test {
         // deposit another position
         long.mint{value: 10 ether}(vm.addr(1), 0, 1200);
         console.log(
-            'fee growth inside last',
-            uint80(getPosition(long, vm.addr(1), 0, 1200).feeGrowthInsideLast)
+            'shares ratio at entry',
+            getPosition(long, vm.addr(1), 0, 1200).sharesRatio
         );
         assertEq(
             uint(long.positionPnL(0, 1200, vm.addr(1))),

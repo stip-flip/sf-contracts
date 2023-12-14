@@ -10,33 +10,30 @@ import '../src/test/MockERC20.sol';
 
 import 'forge-std/Test.sol';
 
-address constant STEEP_BTC = 0x422423B2Cca2f6007995F52Bbac19B3C56446735;
-address constant STEEP_ETH = 0x4FE9e1Aecce84c4B7B7F55777b9f264e971672CB;
+address constant STIP_BTC = 0x714f6545CD0Cff3cBdD5d104c871fE19C275063c;
+address constant STIP_ETH = 0xB755ea1DBBa3998bd35Ddc8D257dBD3b3d207B87;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
     address mockERC20;
     PriceConsumer mockOracle;
 
-    Pool steepETH;
-    Pool steepBTC;
+    Pool stipETH;
+    Pool stipBTC;
 
     function setUp() public {
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10021013);
-        vm.selectFork(goerliFork);
-
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        steepETH = Pool(STEEP_ETH);
-        steepBTC = Pool(STEEP_BTC);
-
-        ERC1967(payable(STEEP_ETH)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STEEP_BTC)).upgradeTo(address(new Pool()));
-
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10206572);
+        vm.selectFork(goerliFork);
+        stipETH = Pool(STIP_ETH);
+        stipBTC = Pool(STIP_BTC);
+        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         vm.stopPrank();
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, int80 pnl, uint96 totalLiquidities) = pool.slot0();
+        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
         return IPoolState.Slot0(fr, pnl, totalLiquidities);
     }
 
@@ -75,22 +72,69 @@ contract PoolGoerli is Test {
     function testLive() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        int pnl1 = steepBTC.positionPnL(
+        stipETH.burn(
             -1200,
             1200,
+            997734834403844085,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        int pnl2 = steepBTC.positionPnL(
-            -2000,
-            -1650,
+        stipETH.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        // deposit some initial liquidities in the pool
+        stipETH.enter{value: 1 ether}(
+            1 ether,
+            1200 * 1e18,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
-
-        console.logInt(pnl1);
-
-        console.logInt(pnl2);
 
         vm.stopPrank();
     }
+
+    // function testClean() public {
+    //     vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+    //     factory = new PoolFactory();
+
+    //     // have a price consumer of BTC/USD
+    //     // https://docs.chain.link/data-feeds/price-feeds/addresses
+    //     // BTC/USD price feed
+    //     PriceConsumer btcConsumer = new PriceConsumer(
+    //         0xA39434A63A52E749F02807ae27335515BA4b07F7,
+    //         100, // 1%
+    //         8
+    //     );
+
+    //     address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+    //     // deposit some initial liquidities in the pool
+    //     Pool(pool).mint{value: 5 ether}(
+    //         vm.envAddress('DEPLOYER_ADDRESS'),
+    //         -1200,
+    //         1200
+    //     );
+
+    //     int pnl = Pool(pool).positionPnL(
+    //         -1200,
+    //         1200,
+    //         vm.envAddress('DEPLOYER_ADDRESS')
+    //     );
+
+    //     console.logInt(pnl);
+
+    //     // Pool(pool).enter{value: 1 ether}(
+    //     //     1 ether,
+    //     //     604462 * 1e18,
+    //     //     vm.envAddress('DEPLOYER_ADDRESS')
+    //     // );
+
+    //     // uint balanceBefore = (vm.envAddress('DEPLOYER_ADDRESS').balance);
+
+    //     // Pool(pool).burn(
+    //     //     -1200,
+    //     //     1200,
+    //     //     1 ether,
+    //     //     vm.envAddress('DEPLOYER_ADDRESS')
+    //     // );
+
+    //     vm.stopPrank();
+    // }
 }

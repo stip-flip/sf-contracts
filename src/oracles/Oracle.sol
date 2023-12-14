@@ -8,7 +8,7 @@ import '../interfaces/pool/IPoolState.sol';
 import '../interfaces/IOracle.sol';
 
 import '../libraries/TransferHelper.sol';
-import '../constants/Constants.sol';
+import '../libraries/Constants.sol';
 
 import 'forge-std/console.sol';
 
