@@ -85,18 +85,18 @@ library Enter {
         });
 
         // cache the amount of fees for this swap
-        swapFees = FixedPointMathLib
-            .mulDivUp(params.amountToSwap, params.fee, 1e4)
-            .u96();
+        // swapFees = FixedPointMathLib
+        //     .mulDivUp(params.amountToSwap, params.fee, 1e4)
+        //     .u96();
 
-        state.amountSpecifiedRemaining -= swapFees;
+        // state.amountSpecifiedRemaining -= swapFees;
 
         // some of the swap fees needs to be reserved for the oracle
-        oracleFees = FixedPointMathLib
-            .mulDivUp(swapFees, params.oracleFee, 1e4)
-            .u96();
+        // oracleFees = FixedPointMathLib
+        //     .mulDivUp(swapFees, params.oracleFee, 1e4)
+        //     .u96();
 
-        swapFees -= oracleFees;
+        // swapFees -= oracleFees;
 
         // continue swapping as long as we haven't used the entire input/output and haven't reached the price limit
         while (
@@ -139,8 +139,8 @@ library Enter {
                 step,
                 params,
                 frNext,
-                liquidityPerTickX24,
-                swapFees
+                liquidityPerTickX24
+                // swapFees
             );
 
             // assign the swapfees to the feeGrowthInside of the next initialised tick, pro rata to the filling of the current range
@@ -156,6 +156,7 @@ library Enter {
                     int96(step.feeAmount),
                     state.totalLiquidities + step.liquidityAvailable
                 );
+                swapFees += step.feeAmount;
             }
 
             state.totalLiquidities += step.liquidityMoved;
@@ -188,15 +189,13 @@ library Enter {
     /// @param step The current step computations
     /// @param params The swap parameters
     /// @param frNext The fr of the next tick
-    /// @param totalFees The total fees of the swap
     function computeStep(
         SwapState memory state,
         StepComputations memory step,
         SwapParams memory params,
         int80 frNext,
-        uint128 liquidityPerTickX24,
-        uint96 totalFees
-    ) internal pure {
+        uint128 liquidityPerTickX24 // uint96 totalFees
+    ) internal view {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
             TickMath.deltaFR(
                 state.fr,
@@ -205,36 +204,58 @@ library Enter {
             liquidityPerTickX24
         );
 
+        console.log(
+            'sl: ',
+            step.liquidityMoved,
+            TickMath.deltaFR(
+                state.fr,
+                params.frLimit < frNext ? params.frLimit : frNext
+            )
+        );
+
+        step.liquidityMoved = step.liquidityMoved >
+            state.amountSpecifiedRemaining
+            ? state.amountSpecifiedRemaining
+            : step.liquidityMoved;
+
+        // for each liquidity moved, we add a swap fee, so the amount of liquidty moved is actually higher
+        step.feeAmount = FixedPointMathLib
+            .mulDivDown(step.liquidityMoved, params.fee, 1e4)
+            .u96();
+
+        // step.liquidityMoved += step.feeAmount;
+
         step.liquidityAvailable = LiquidityMath.liquidityDeltaFromFR(
             TickMath.deltaFR(state.fr, frNext),
             liquidityPerTickX24
         );
 
-        if (state.amountSpecifiedRemaining > step.liquidityMoved) {
+        // step.liquidityAvailable += step.feeAmount;
+
+        if (
+            state.amountSpecifiedRemaining >
+            (step.liquidityMoved + step.feeAmount)
+        ) {
+            console.log('enter hey', step.liquidityMoved, step.feeAmount);
+            console.logInt(state.fr);
             // we move all the way to the next active tick or the fr limit
             state.fr = params.frLimit < frNext ? params.frLimit : frNext;
             // amountSpecifiedRemaining decrease by the amount of liquidity moved
-            state.amountSpecifiedRemaining -= step.liquidityMoved;
+            state.amountSpecifiedRemaining -= (step.liquidityMoved +
+                step.feeAmount);
         } else {
-            step.liquidityMoved = state.amountSpecifiedRemaining;
+            console.log('enter hoy', step.liquidityMoved, step.feeAmount);
+            console.logInt(state.fr);
             state.fr = LiquidityMath.addFRDelta(
                 state.fr,
                 LiquidityMath.deltaFR(
-                    state.amountSpecifiedRemaining,
+                    step.liquidityMoved - step.feeAmount,
                     liquidityPerTickX24
                 )
             );
             state.amountSpecifiedRemaining = 0;
-        }
-
-        if (totalFees > 0) {
-            step.feeAmount = FixedPointMathLib
-                .mulDivUp(
-                    step.liquidityMoved,
-                    totalFees,
-                    params.amountToSwap - totalFees
-                )
-                .u96();
+            // step.liquidityMoved -= step.feeAmount;
+            console.logInt(state.fr);
         }
     }
 
