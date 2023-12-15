@@ -230,7 +230,7 @@ library Tick {
         );
     }
 
-    /// @notice return the current shareRatio in range, used only for swap purpose,
+    /// @notice return the current shareRatio in range
     /// always return the upper tick ratioInside because we are always in the active tick when we swap
     function ratioInRange(
         mapping(int24 => Tick.Info) storage self,
@@ -314,6 +314,8 @@ library Tick {
             params.sharesDelta,
             params.tickDelta
         );
+        console.log('shares delta');
+        console.logInt(params.sharesDelta);
         // when the lower (upper) tick is crossed left to right (right to left), liquidity must be added (removed)
         info.netSharesPerTickX24 = params.upper
             ? int(info.netSharesPerTickX24).sub(netSharesPerTickX24).i128()

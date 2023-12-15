@@ -67,6 +67,17 @@ library Position {
                 ).i96();
     }
 
+    /// @notice Returns the total value of a position
+    function value(
+        Info storage self,
+        uint128 sharesRatio
+    ) internal view returns (uint) {
+        return
+            uint(
+                FixedPointMathLib.mulDivDown(self.liquidity, sharesRatio, RAY)
+            );
+    }
+
     /// @notice Update a position with the given liquidity delta, important note, the pnl is already applied to the liquidity delta
     /// @param self The individual position to update
     /// @param liquidityDelta The change in pool liquidity as a result of the position update

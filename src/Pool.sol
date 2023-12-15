@@ -288,6 +288,9 @@ contract Pool is IPool, IERC20 {
                 })
             );
         }
+        console.log(slot0.totalLiquidities);
+        console.log(slot1.sharesPerTickX24);
+        console.logInt(slot1.tick);
     }
 
     /// @inheritdoc IPoolActions
@@ -295,27 +298,27 @@ contract Pool is IPool, IERC20 {
     function burn(
         int24 tickLower,
         int24 tickUpper,
-        uint96 amount,
+        uint96 liquidityAndPnL,
         address recipient
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int96 liquidityActive, , uint128 ratioInRange) = PositionLogic
-            .burnPosition(
-                slot0,
-                slot1,
-                positions,
-                ticks,
-                tickBitmap,
-                PositionLogic.BurnPositionParams({
-                    owner: msg.sender,
-                    tickLower: tickLower,
-                    tickUpper: tickUpper,
-                    tickSpacing: tickSpacing,
-                    liquidityDelta: -int96(amount)
-                })
-            );
+        (, int96 liquidityActive, ) = PositionLogic.burnPosition(
+            slot0,
+            slot1,
+            positions,
+            ticks,
+            tickBitmap,
+            PositionLogic.BurnPositionParams({
+                owner: msg.sender,
+                tickLower: tickLower,
+                tickUpper: tickUpper,
+                tickSpacing: tickSpacing,
+                liquidityAndPnLDelta: -int96(liquidityAndPnL)
+            })
+        );
+
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
@@ -354,10 +357,7 @@ contract Pool is IPool, IERC20 {
             );
         }
 
-        TransferHelper.safeTransferETH(
-            recipient,
-            FixedPointMathLib.mulDivDown(amount, ratioInRange, RAY)
-        );
+        TransferHelper.safeTransferETH(recipient, liquidityAndPnL);
     }
 
     function positionPnL(
@@ -378,6 +378,26 @@ contract Pool is IPool, IERC20 {
         );
 
         return position.pnl(newRatio);
+    }
+
+    function positionValue(
+        int24 tickLower,
+        int24 tickUpper,
+        address owner
+    ) external view returns (uint) {
+        Position.Info storage position = positions.get(
+            owner,
+            tickLower,
+            tickUpper
+        );
+
+        uint128 newRatio = ticks.ratioInRange(
+            tickBitmap,
+            slot1.tick,
+            tickSpacing
+        );
+
+        return position.value(newRatio);
     }
 
     /// @notice preview the impact of an enter on the pool for the trader, and how much shares they will receive
@@ -464,6 +484,7 @@ contract Pool is IPool, IERC20 {
         payable
         returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees)
     {
+        console.log('enter');
         require(amount >= msg.value, 'AM');
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
@@ -482,7 +503,7 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        console.log(liquidityMoved, amount);
+        console.log(liquidityMoved, amount, feeAmount);
 
         // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
         require(liquidityMoved == amount, 'LIM');
@@ -500,6 +521,8 @@ contract Pool is IPool, IERC20 {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
+
+        console.logInt(slot1.tick);
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -663,6 +686,9 @@ contract Pool is IPool, IERC20 {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
+
+        console.logInt(slot1.tick);
+        console.log(slot0.totalLiquidities);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool

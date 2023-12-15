@@ -78,7 +78,6 @@ library SwapLogic {
         while (
             state.amountSpecifiedRemaining != 0 && state.fr != params.frLimit
         ) {
-            console.log('step');
             StepComputations memory step;
 
             step.frStart = state.fr;

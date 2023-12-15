@@ -75,6 +75,8 @@ library Exit {
         internal
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
+        console.log('exit');
+        console.log('amountToSwap: ', params.amountToSwap);
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap,
             fr: slot0.fr,
@@ -250,17 +252,39 @@ library Exit {
         int80 frNext,
         uint128 liquidityPerTickX24,
         uint96 totalFees
-    ) internal pure {
+    ) internal view {
         step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
             TickMath.deltaFR(
                 state.fr,
-                params.frLimit < frNext ? params.frLimit : frNext
+                params.frLimit > frNext ? params.frLimit : frNext
             ),
             liquidityPerTickX24
         );
+        console.log(
+            'sl: ',
+            step.liquidityMoved,
+            state.amountSpecifiedRemaining,
+            TickMath.deltaFR(
+                state.fr,
+                params.frLimit > frNext ? params.frLimit : frNext
+            )
+        );
+
+        step.liquidityMoved = step.liquidityMoved >
+            state.amountSpecifiedRemaining
+            ? state.amountSpecifiedRemaining
+            : step.liquidityMoved;
+
+        step.feeAmount = FixedPointMathLib
+            .mulDivDown(step.liquidityMoved, params.fee, 1e4)
+            .u96();
 
         // if liquidityRemaining is higher than liquidity moved ratio after is equal to the next tick
-        if (state.amountSpecifiedRemaining > step.liquidityMoved) {
+        if (
+            state.amountSpecifiedRemaining >
+            (step.liquidityMoved + step.feeAmount)
+        ) {
+            console.log('exit hey', step.liquidityMoved, step.feeAmount);
             // we move all the way to the next active tick or the fr limit
             state.fr = params.frLimit < frNext ? params.frLimit : frNext;
             // amountSpecifiedRemaining decrease by the amount of liquidity moved
@@ -268,22 +292,22 @@ library Exit {
         }
         // if liquidity remaining is lower that liquidity moved, we compute the price after the swap
         else {
-            step.liquidityMoved = state.amountSpecifiedRemaining;
+            console.log('exit hoy', step.liquidityMoved, step.feeAmount);
             state.fr = LiquidityMath.subFRDelta(
                 state.fr,
                 LiquidityMath.deltaFR(
-                    state.amountSpecifiedRemaining,
+                    step.liquidityMoved,
                     liquidityPerTickX24
+                    // FixedPointMathLib.mulDivDown(
+                    //     liquidityPerTickX24,
+                    //     1e4 + (params.fee / 2),
+                    //     1e4
+                    // )
                 )
             );
-
-            state.amountSpecifiedRemaining = 0;
-        }
-
-        if (totalFees > 0) {
-            step.feeAmount = FixedPointMathLib
-                .mulDivUp(step.liquidityMoved, totalFees, params.amountToSwap)
-                .u96();
+            console.logInt(state.fr);
+            // state.amountSpecifiedRemaining -= step.liquidityMoved;
+            state.amountSpecifiedRemaining -= step.liquidityMoved;
         }
     }
 

@@ -23,7 +23,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10206572);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10201624);
         vm.selectFork(goerliFork);
         stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -69,72 +69,117 @@ contract PoolGoerli is Test {
             );
     }
 
-    function testLive() public {
-        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+    // function testLive() public {
+    //     vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        stipETH.burn(
-            -1200,
-            1200,
-            997734834403844085,
-            vm.envAddress('DEPLOYER_ADDRESS')
+    //     // stipETH.burn(
+    //     //     -1200,
+    //     //     1200,
+    //     //     997734834403844085,
+    //     //     vm.envAddress('DEPLOYER_ADDRESS')
+    //     // );
+
+    //     stipETH.mint{value: 5 ether}(
+    //         vm.envAddress('DEPLOYER_ADDRESS'),
+    //         -1200,
+    //         1200
+    //     );
+    //     revert('ok');
+    //     // stipETH.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+    //     // deposit some initial liquidities in the pool
+    //     stipETH.enter{value: 2 ether}(
+    //         2 ether,
+    //         1200 * 1e18,
+    //         vm.envAddress('DEPLOYER_ADDRESS')
+    //     );
+
+    //     vm.stopPrank();
+    // }
+
+    function testClean() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        factory = new PoolFactory();
+
+        // have a price consumer of BTC/USD
+        // https://docs.chain.link/data-feeds/price-feeds/addresses
+        // BTC/USD price feed
+        PriceConsumer btcConsumer = new PriceConsumer(
+            0xA39434A63A52E749F02807ae27335515BA4b07F7,
+            100, // 1%
+            8
         );
 
-        stipETH.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-
+        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
         // deposit some initial liquidities in the pool
-        stipETH.enter{value: 1 ether}(
+        Pool(pool).mint{value: 2 ether}(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -1200,
+            1200
+        );
+
+        Pool(pool).enter{value: 1 ether}(
             1 ether,
             1200 * 1e18,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
+        console.log('pool balance 0:', pool.balance);
+
+        console.log(
+            'position value: ',
+            Pool(pool).positionValue(
+                -1200,
+                1200,
+                vm.envAddress('DEPLOYER_ADDRESS')
+            )
+        );
+
+        Pool(pool).burn(
+            -1200,
+            1200,
+            1 ether,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log('pool balance 1:', pool.balance);
+        console.log(
+            'position value: ',
+            Pool(pool).positionValue(
+                -1200,
+                1200,
+                vm.envAddress('DEPLOYER_ADDRESS')
+            )
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log('pool balance 2:', pool.balance);
+        console.log(
+            'position value: ',
+            Pool(pool).positionValue(
+                -1200,
+                1200,
+                vm.envAddress('DEPLOYER_ADDRESS')
+            )
+        );
+        // int pnl = Pool(pool).positionPnL(
+        //     -1200,
+        //     1200,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
+
+        // console.logInt(pnl);
+
+        // uint balanceBefore = (vm.envAddress('DEPLOYER_ADDRESS').balance);
+
+        // Pool(pool).burn(
+        //     -1200,
+        //     1200,
+        //     1 ether,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
+
         vm.stopPrank();
     }
-
-    // function testClean() public {
-    //     vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-    //     factory = new PoolFactory();
-
-    //     // have a price consumer of BTC/USD
-    //     // https://docs.chain.link/data-feeds/price-feeds/addresses
-    //     // BTC/USD price feed
-    //     PriceConsumer btcConsumer = new PriceConsumer(
-    //         0xA39434A63A52E749F02807ae27335515BA4b07F7,
-    //         100, // 1%
-    //         8
-    //     );
-
-    //     address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
-    //     // deposit some initial liquidities in the pool
-    //     Pool(pool).mint{value: 5 ether}(
-    //         vm.envAddress('DEPLOYER_ADDRESS'),
-    //         -1200,
-    //         1200
-    //     );
-
-    //     int pnl = Pool(pool).positionPnL(
-    //         -1200,
-    //         1200,
-    //         vm.envAddress('DEPLOYER_ADDRESS')
-    //     );
-
-    //     console.logInt(pnl);
-
-    //     // Pool(pool).enter{value: 1 ether}(
-    //     //     1 ether,
-    //     //     604462 * 1e18,
-    //     //     vm.envAddress('DEPLOYER_ADDRESS')
-    //     // );
-
-    //     // uint balanceBefore = (vm.envAddress('DEPLOYER_ADDRESS').balance);
-
-    //     // Pool(pool).burn(
-    //     //     -1200,
-    //     //     1200,
-    //     //     1 ether,
-    //     //     vm.envAddress('DEPLOYER_ADDRESS')
-    //     // );
-
-    //     vm.stopPrank();
-    // }
 }

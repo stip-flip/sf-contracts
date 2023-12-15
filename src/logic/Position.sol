@@ -98,7 +98,7 @@ library PositionLogic {
                 tickSpacing: params.tickSpacing,
                 tickLower: params.tickLower,
                 tickUpper: params.tickUpper,
-                liquidity: position.liquidity,
+                liquidity: uint96(params.liquidityDelta),
                 mint: true
             })
         );
@@ -115,7 +115,6 @@ library PositionLogic {
             params.liquidityDelta,
             slot0.fr
         );
-
         // update the current liquidity delta per tick if the minting is in range
         if (slot1.tick > params.tickLower && slot1.tick < params.tickUpper) {
             uint128 ratioInRange = Tick.ratioInRange(
@@ -131,13 +130,18 @@ library PositionLogic {
                     int(
                         FixedPointMathLib.mulDivDown(
                             uint128(liquidityDeltaPerTickX24),
-                            ratioInRange,
-                            RAY
+                            RAY,
+                            ratioInRange
                         )
                     )
                 )
                 .u128();
         }
+
+        console.logInt(slot1.tick);
+        console.logInt(ticks[params.tickLower].netSharesPerTickX24);
+        console.logInt(ticks[params.tickUpper].netSharesPerTickX24);
+        console.log(slot1.sharesPerTickX24);
 
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(params.liquidityDelta, ratioInside);
@@ -158,8 +162,8 @@ library PositionLogic {
         int24 tickLower;
         int24 tickUpper;
         int24 tickSpacing;
-        /// @notice the amount of liquidity to add/remove
-        int96 liquidityDelta;
+        /// @notice the amount of liquidity to add/remove, the pnl is already aggregated in the liquidityDelta
+        int96 liquidityAndPnLDelta;
     }
 
     function burnPosition(
@@ -174,8 +178,7 @@ library PositionLogic {
         returns (
             Position.Info storage position,
             int96 liquidityActive,
-            int96 liquidityInactive,
-            uint128 ratioInRange
+            int96 liquidityInactive
         )
     {
         position = positions.get(
@@ -185,7 +188,7 @@ library PositionLogic {
         );
 
         // update all the ticks inside the position
-        ratioInRange = ticks.getSharesRatioInsideAndUpdate(
+        uint128 ratioInRange = ticks.getSharesRatioInsideAndUpdate(
             tickBitmap,
             Tick.SharesRatioInsideAndUpdateParams({
                 pnl: slot0.pnl,
@@ -193,10 +196,12 @@ library PositionLogic {
                 tickSpacing: params.tickSpacing,
                 tickLower: params.tickLower,
                 tickUpper: params.tickUpper,
-                liquidity: uint96(-params.liquidityDelta),
+                liquidity: uint96(-params.liquidityAndPnLDelta),
                 mint: false
             })
         );
+
+        //
 
         int128 liquidityDeltaPerTickX24;
 
@@ -207,7 +212,7 @@ library PositionLogic {
         ) = TickMath.getAmounts(
             params.tickLower,
             params.tickUpper,
-            params.liquidityDelta,
+            params.liquidityAndPnLDelta,
             slot0.fr
         );
 
@@ -226,8 +231,8 @@ library PositionLogic {
                     -int(
                         FixedPointMathLib.mulDivDown(
                             uint128(-liquidityDeltaPerTickX24),
-                            ratioInRange_,
-                            RAY
+                            RAY,
+                            ratioInRange_
                         )
                     )
                 )
@@ -242,14 +247,23 @@ library PositionLogic {
 
         // update the position with the new liquidityDelta
         position.liquidity = uint96(
-            LiquidityMath.addDelta(position.liquidity, params.liquidityDelta)
+            LiquidityMath.addDelta(
+                position.liquidity,
+                -int(
+                    FixedPointMathLib.mulDivDown(
+                        uint96(-params.liquidityAndPnLDelta),
+                        RAY,
+                        ratioInRange
+                    )
+                )
+            )
         );
 
         emit Burn(
             params.owner,
             params.tickLower,
             params.tickUpper,
-            params.liquidityDelta
+            params.liquidityAndPnLDelta
         );
     }
 }

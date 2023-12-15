@@ -255,14 +255,14 @@ library LiquidityMath {
             if (tickRange == 0) return 0;
             liquidityPerTickX24 = liquidityDelta > 0
                 ? int(
-                    FixedPointMathLib.mulDivDown(
+                    FixedPointMathLib.mulDivUp(
                         uint(liquidityDelta),
                         MAX_UINT24,
                         tickRange
                     )
                 ).i128()
                 : -int(
-                    FixedPointMathLib.mulDivDown(
+                    FixedPointMathLib.mulDivUp(
                         uint(-liquidityDelta),
                         MAX_UINT24,
                         tickRange
