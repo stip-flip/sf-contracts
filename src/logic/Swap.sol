@@ -11,6 +11,9 @@ library SwapLogic {
     using Tick for mapping(int24 => Tick.Info);
     using TickMath for int24;
 
+    using LiquidityMath for uint96;
+    using LiquidityMath for uint;
+
     using SafeCast for uint;
     using SafeCast for int;
 
@@ -24,14 +27,13 @@ library SwapLogic {
     // the top level state of the swap, the results of which are recorded in storage at the end
     struct SwapState {
         // the amount remaining to be swapped
-        uint96 amountSpecifiedRemaining;
+        uint amountSpecifiedRemainingX24;
         // current funding rate
         int80 fr;
         // the tick associated with the current FR
         int24 tick;
         // the current total liquidities actives
-        uint96 totalLiquidities;
-        // the liquidity per shares ratio, it does change on each step, because swap fees accumulate
+        uint totalLiquiditiesX24;
         uint128 pnl;
         // the current sharesPerTickX24 in range
         uint128 sharesPerTickX24;
@@ -43,7 +45,7 @@ library SwapLogic {
         // the next tick to swap to from the current tick in the swap direction
         int24 tickNext;
         // how much is being swapped in in this step
-        uint96 liquidityMoved;
+        uint liquidityMovedX24;
         // for each step, the translation of sharesPerTickX24 to liquidityPerTickX24
         uint128 liquidityPerTickX24;
     }
@@ -66,17 +68,17 @@ library SwapLogic {
         SwapState memory state = SwapState({
             fr: slot0.fr,
             tick: slot1.tick,
-            totalLiquidities: slot0.totalLiquidities,
-            pnl: slot0.pnl,
+            totalLiquiditiesX24: slot0.totalLiquidities.x24(),
             sharesPerTickX24: slot1.sharesPerTickX24,
-            amountSpecifiedRemaining: params.amountToSwap > 0
-                ? uint96(params.amountToSwap)
-                : uint96(-params.amountToSwap)
+            pnl: slot0.pnl,
+            amountSpecifiedRemainingX24: params.amountToSwap > 0
+                ? uint96(params.amountToSwap).x24()
+                : uint96(-params.amountToSwap).x24()
         });
 
         // continue swapping as long as we haven't used the entire input and haven't reached the fr limit
         while (
-            state.amountSpecifiedRemaining != 0 && state.fr != params.frLimit
+            state.amountSpecifiedRemainingX24 != 0 && state.fr != params.frLimit
         ) {
             StepComputations memory step;
 
@@ -114,7 +116,7 @@ library SwapLogic {
                 )
             );
 
-            step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
+            step.liquidityMovedX24 = LiquidityMath.liquidityDeltaFromFRX24(
                 TickMath.deltaFR(
                     state.fr,
                     (enter ? params.frLimit < frNext : params.frLimit > frNext)
@@ -125,39 +127,39 @@ library SwapLogic {
             );
 
             // if liquidity remaining is higher than liquidity moved, FR after is equal to the next tick
-            if (state.amountSpecifiedRemaining >= step.liquidityMoved) {
+            if (state.amountSpecifiedRemainingX24 >= step.liquidityMovedX24) {
                 state.fr = (
                     enter ? params.frLimit < frNext : params.frLimit > frNext
                 )
                     ? params.frLimit
                     : frNext;
-                state.amountSpecifiedRemaining -= step.liquidityMoved;
+                state.amountSpecifiedRemainingX24 -= step.liquidityMovedX24;
             }
             // if liquidity remaining is lower that liquidity moved, we compute the FR after the swap
             else {
-                step.liquidityMoved = state.amountSpecifiedRemaining;
+                step.liquidityMovedX24 = state.amountSpecifiedRemainingX24;
                 state.fr = enter
                     ? LiquidityMath.addFRDelta(
                         state.fr,
-                        LiquidityMath.deltaFR(
-                            state.amountSpecifiedRemaining,
+                        LiquidityMath.deltaFRFromX24(
+                            step.liquidityMovedX24,
                             step.liquidityPerTickX24
                         )
                     )
                     : LiquidityMath.subFRDelta(
                         state.fr,
-                        LiquidityMath.deltaFR(
-                            state.amountSpecifiedRemaining,
+                        LiquidityMath.deltaFRFromX24(
+                            step.liquidityMovedX24,
                             step.liquidityPerTickX24
                         )
                     );
-                state.amountSpecifiedRemaining = 0;
+                state.amountSpecifiedRemainingX24 = 0;
             }
 
             if (enter) {
-                state.totalLiquidities += step.liquidityMoved;
+                state.totalLiquiditiesX24 += step.liquidityMovedX24;
             } else {
-                state.totalLiquidities -= step.liquidityMoved;
+                state.totalLiquiditiesX24 -= step.liquidityMovedX24;
             }
             computeCrossTickSwap(state, step, ticks, enter);
         }
@@ -174,23 +176,20 @@ library SwapLogic {
             slot1.sharesPerTickX24 = state.sharesPerTickX24;
         }
 
-        liquidityMoved =
-            (
-                params.amountToSwap > 0
-                    ? uint96(params.amountToSwap)
-                    : uint96(-params.amountToSwap)
-            ) -
-            state.amountSpecifiedRemaining;
+        liquidityMoved = ((
+            params.amountToSwap > 0
+                ? uint96(params.amountToSwap)
+                : uint96(-params.amountToSwap)
+        ).x24() - state.amountSpecifiedRemainingX24).fromX24().u96();
 
-        slot0.totalLiquidities = state.totalLiquidities;
-        slot0.pnl = state.pnl;
+        slot0.totalLiquidities = state.totalLiquiditiesX24.fromX24().u96();
 
         emit Swap(liquidityMoved, state.fr, state.sharesPerTickX24, state.tick);
     }
 
     struct PreviewSwapState {
         // the amount remaining to be swapped
-        uint96 amountSpecifiedRemaining;
+        uint amountSpecifiedRemainingX24;
         // current funding rate
         int80 fr;
         // the tick associated with the current FR
@@ -212,11 +211,13 @@ library SwapLogic {
         PreviewSwapParams memory params
     ) external view returns (PreviewSwapState memory) {
         bool enter = params.amountToSwap > 0;
-        state.amountSpecifiedRemaining = params.amountToSwap > 0
-            ? uint96(params.amountToSwap)
-            : uint96(-params.amountToSwap);
+        state.amountSpecifiedRemainingX24 = (
+            params.amountToSwap > 0
+                ? uint96(params.amountToSwap)
+                : uint96(-params.amountToSwap)
+        ).x24();
         while (
-            state.amountSpecifiedRemaining != 0 && state.fr != params.frLimit
+            state.amountSpecifiedRemainingX24 != 0 && state.fr != params.frLimit
         ) {
             StepComputations memory step;
 
@@ -254,35 +255,35 @@ library SwapLogic {
                 )
             );
 
-            step.liquidityMoved = LiquidityMath.liquidityDeltaFromFR(
+            step.liquidityMovedX24 = LiquidityMath.liquidityDeltaFromFRX24(
                 TickMath.deltaFR(state.fr, params.frLimit),
                 step.liquidityPerTickX24
             );
 
             // if liquidity remaining is higher than liquidity moved, FR after is equal to the next tick
-            if (state.amountSpecifiedRemaining >= step.liquidityMoved) {
+            if (state.amountSpecifiedRemainingX24 >= step.liquidityMovedX24) {
                 state.fr = params.frLimit < frNext ? params.frLimit : frNext;
-                state.amountSpecifiedRemaining -= step.liquidityMoved;
+                state.amountSpecifiedRemainingX24 -= step.liquidityMovedX24;
             }
             // if liquidity remaining is lower that liquidity moved, we compute the FR after the swap
             else {
-                step.liquidityMoved = state.amountSpecifiedRemaining;
+                step.liquidityMovedX24 = state.amountSpecifiedRemainingX24;
                 state.fr = enter
                     ? LiquidityMath.addFRDelta(
                         state.fr,
                         LiquidityMath.deltaFR(
-                            state.amountSpecifiedRemaining,
+                            state.amountSpecifiedRemainingX24,
                             step.liquidityPerTickX24
                         )
                     )
                     : LiquidityMath.subFRDelta(
                         state.fr,
                         LiquidityMath.deltaFR(
-                            state.amountSpecifiedRemaining,
+                            state.amountSpecifiedRemainingX24,
                             step.liquidityPerTickX24
                         )
                     );
-                state.amountSpecifiedRemaining = 0;
+                state.amountSpecifiedRemainingX24 = 0;
             }
 
             if (state.fr == step.tickNext.iToFR()) {

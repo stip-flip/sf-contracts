@@ -371,10 +371,16 @@ contract Pool is IPool, IERC20 {
             tickUpper
         );
 
-        uint128 newRatio = ticks.ratioInRange(
+        uint128 newRatio = ticks.getSharesRatioInside(
             tickBitmap,
-            slot1.tick,
-            tickSpacing
+            Tick.SharesRatioInsideParams({
+                pnl: slot0.pnl,
+                tick: slot1.tick,
+                tickSpacing: tickSpacing,
+                tickLower: tickLower,
+                tickUpper: tickUpper,
+                liquidity: position.liquidity
+            })
         );
 
         return position.pnl(newRatio);
@@ -391,10 +397,16 @@ contract Pool is IPool, IERC20 {
             tickUpper
         );
 
-        uint128 newRatio = ticks.ratioInRange(
+        uint128 newRatio = ticks.getSharesRatioInside(
             tickBitmap,
-            slot1.tick,
-            tickSpacing
+            Tick.SharesRatioInsideParams({
+                pnl: slot0.pnl,
+                tick: slot1.tick,
+                tickSpacing: tickSpacing,
+                tickLower: tickLower,
+                tickUpper: tickUpper,
+                liquidity: position.liquidity
+            })
         );
 
         return position.value(newRatio);
@@ -444,7 +456,7 @@ contract Pool is IPool, IERC20 {
         // compute the fr after such a swap
 
         SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemaining: 0, // setted up in the preview function
+            amountSpecifiedRemainingX24: 0, // setted up in the preview function
             fr: slot0.fr,
             tick: slot1.tick,
             sharesPerTickX24: slot1.sharesPerTickX24
@@ -565,7 +577,7 @@ contract Pool is IPool, IERC20 {
 
         // compute the fr after such a swap
         SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemaining: 0, // setted up in the preview function
+            amountSpecifiedRemainingX24: 0, // setted up in the preview function
             fr: slot0.fr,
             tick: slot1.tick,
             sharesPerTickX24: slot1.sharesPerTickX24

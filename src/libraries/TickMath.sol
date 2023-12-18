@@ -13,8 +13,6 @@ library TickMath {
     int24 internal constant MIN_TICK = -8386047;
     int24 internal constant MAX_TICK = -MIN_TICK;
 
-    int internal constant Q24 = 2 ** 24;
-
     uint internal constant FR_PRECISION = 1e18;
     int internal constant IFR_PRECISION = 1e18;
 

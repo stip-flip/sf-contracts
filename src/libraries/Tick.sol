@@ -64,7 +64,7 @@ library Tick {
         mapping(int24 => Tick.Info) storage self,
         mapping(int16 => uint) storage tickBitmap,
         SharesRatioInsideParams memory params
-    ) internal view returns (uint128 sharesRatio) {
+    ) external view returns (uint128 sharesRatio) {
         require(params.tickUpper > params.tickLower, 'TLU');
         uint24 tickDelta = uint24(params.tickUpper - params.tickLower);
         while (params.tickLower < params.tickUpper) {

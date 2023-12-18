@@ -12,8 +12,8 @@ library LiquidityMath {
     using SafeCast for int;
     using SafeCast for uint;
 
-    int public constant IMAX_UINT24 = 2 ** 24 + 2;
-    uint public constant MAX_UINT24 = 2 ** 24 + 2;
+    int public constant IMAX_UINT24 = 2 ** 24;
+    uint public constant MAX_UINT24 = 2 ** 24;
 
     function x24(int x) internal pure returns (int) {
         return x * IMAX_UINT24;
@@ -21,6 +21,14 @@ library LiquidityMath {
 
     function x24(uint x) internal pure returns (uint) {
         return x * MAX_UINT24;
+    }
+
+    function fromX24(int x) internal pure returns (int) {
+        return x / IMAX_UINT24;
+    }
+
+    function fromX24(uint x) internal pure returns (uint) {
+        return x / MAX_UINT24;
     }
 
     function uint24toInt(uint24 x) internal pure returns (int converted) {
@@ -171,44 +179,6 @@ library LiquidityMath {
             ).i96();
     }
 
-    // @note this is actually not used
-    /// @notice Multiply an usigned range delta by a signed liquidityPerTickX24 and revert if it overflows or underflows
-    function liquidityDeltaFromTick(
-        uint24 tickRange,
-        int128 liquidityPerTickX24
-    ) internal pure returns (int128 liquidityDelta) {
-        unchecked {
-            liquidityDelta = liquidityPerTickX24 > 0
-                ? int(
-                    FixedPointMathLib.mulDivUp(
-                        tickRange,
-                        uint128(liquidityPerTickX24),
-                        MAX_UINT24
-                    )
-                ).i128()
-                : -int(
-                    FixedPointMathLib.mulDivUp(
-                        tickRange,
-                        uint128(-liquidityPerTickX24),
-                        MAX_UINT24
-                    )
-                ).i128();
-        }
-    }
-
-    // @note this is actually not used
-    /// @notice Multiply an usigned range delta by a signed liquidityPerTickX24 and revert if it overflows or underflows
-    function liquidityDeltaFromTick(
-        uint24 tickRange,
-        uint128 liquidityPerTickX24
-    ) internal pure returns (uint128 liquidityDelta) {
-        unchecked {
-            liquidityDelta = FixedPointMathLib
-                .mulDivUp(tickRange, liquidityPerTickX24, MAX_UINT24)
-                .u128();
-        }
-    }
-
     function liquidityDeltaFromFR(
         uint80 frRange,
         int128 liquidityPerTickX24
@@ -216,14 +186,14 @@ library LiquidityMath {
         unchecked {
             liquidityDelta = liquidityPerTickX24 > 0
                 ? int(
-                    FixedPointMathLib.mulDivUp(
+                    FixedPointMathLib.mulDivDown(
                         frRange,
                         uint128(liquidityPerTickX24),
                         MAX_UINT24 * TickMath.FR_PRECISION
                     )
                 ).i96()
                 : -int(
-                    FixedPointMathLib.mulDivUp(
+                    FixedPointMathLib.mulDivDown(
                         frRange,
                         uint128(-liquidityPerTickX24),
                         MAX_UINT24 * TickMath.FR_PRECISION
@@ -238,13 +208,24 @@ library LiquidityMath {
     ) internal pure returns (uint96 liquidityDelta) {
         unchecked {
             liquidityDelta = FixedPointMathLib
-                .mulDivUp(
+                .mulDivDown(
                     frRange,
                     liquidityPerTickX24,
                     MAX_UINT24 * TickMath.FR_PRECISION
                 )
                 .u96();
         }
+    }
+
+    function liquidityDeltaFromFRX24(
+        uint80 frRange,
+        uint128 liquidityPerTickX24
+    ) internal pure returns (uint liquidityDeltaX24) {
+        liquidityDeltaX24 = FixedPointMathLib.mulDivDown(
+            frRange,
+            liquidityPerTickX24,
+            TickMath.FR_PRECISION
+        );
     }
 
     function liquidityPerTickX24FromTick(
@@ -276,9 +257,22 @@ library LiquidityMath {
         uint liquidityPerTickX24
     ) internal pure returns (uint80 delta) {
         delta = uint80(
-            FixedPointMathLib.mulDivUp(
+            FixedPointMathLib.mulDivDown(
                 liquidity,
                 MAX_UINT24 * TickMath.FR_PRECISION,
+                liquidityPerTickX24
+            )
+        );
+    }
+
+    function deltaFRFromX24(
+        uint liquidityX24,
+        uint128 liquidityPerTickX24
+    ) internal pure returns (uint80 delta) {
+        delta = uint80(
+            FixedPointMathLib.mulDivUp(
+                liquidityX24,
+                TickMath.FR_PRECISION,
                 liquidityPerTickX24
             )
         );

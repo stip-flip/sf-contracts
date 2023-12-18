@@ -37,23 +37,23 @@ contract LiquidityTest is Test {
         uint160 delta = LiquidityMath.frDelta(fr0, fr1);
     }
 
-    function testLiquidityDeltaFromTick(
-        uint24 tickRange,
-        uint128 liquidityPerTickX24
-    ) public {
-        LiquidityMath.liquidityDeltaFromTick(tickRange, liquidityPerTickX24);
-    }
+    // function testLiquidityDeltaFromTick(
+    //     uint24 tickRange,
+    //     uint128 liquidityPerTickX24
+    // ) public {
+    //     LiquidityMath.liquidityDeltaFromTick(tickRange, liquidityPerTickX24);
+    // }
 
-    function testLiquidityDeltaFromTick() public {
-        uint24 tickRange = 1;
-        int128 liquidityPerTick = -1;
-        int128 liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick).i128();
-        int liquidityDelta = LiquidityMath.liquidityDeltaFromTick(
-            tickRange,
-            liquidityPerTickX24
-        );
-        assertEq(liquidityDelta, -1);
-    }
+    // function testLiquidityDeltaFromTick() public {
+    //     uint24 tickRange = 1;
+    //     int128 liquidityPerTick = -1;
+    //     int128 liquidityPerTickX24 = LiquidityMath.x24(liquidityPerTick).i128();
+    //     int liquidityDelta = LiquidityMath.liquidityDeltaFromTick(
+    //         tickRange,
+    //         liquidityPerTickX24
+    //     );
+    //     assertEq(liquidityDelta, -1);
+    // }
 
     function testLiquidityPerTickX24FromTick(
         int96 liquidityDelta,
