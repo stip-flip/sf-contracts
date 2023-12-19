@@ -6,8 +6,6 @@ pragma solidity >=0.5.0;
 /// per transaction
 interface IPoolState {
     struct Slot0 {
-        // the current FR
-        int80 fr;
         // the ratio of liquidity per shares since pool inception
         uint128 pnl;
         // total liquidies are the liquidities needed to secure the trader trades
@@ -15,12 +13,10 @@ interface IPoolState {
     }
 
     struct Slot1 {
-        // the amount of shares per tick, WAD * 2^24
-        uint128 sharesPerTickX24;
+        // for the current active tick, what is the ratio of liquidity being active, RAY, 100% = 1e27
+        uint128 tickRatio;
         // the current tick (do we really need to store it if we know the fr)
         int24 tick;
-        // the left most initialized tick
-        int24 leftMostInitializedTick;
         // the right most initialized tick
         int24 rightMostInitializedTick;
     }

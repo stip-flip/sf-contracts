@@ -27,18 +27,14 @@ library Position {
     /// @notice Returns the Info struct of a position, given an owner and position boundaries
     /// @param self The mapping containing all user positions
     /// @param owner The address of the position owner
-    /// @param tickLower The lower tick boundary of the position
-    /// @param tickUpper The upper tick boundary of the position
+    /// @param positionTick The tick at which this position becomes active
     /// @return position The position info struct of the given owners' position
     function get(
         mapping(bytes32 => Info) storage self,
         address owner,
-        int24 tickLower,
-        int24 tickUpper
+        int24 positionTick
     ) internal view returns (Position.Info storage position) {
-        position = self[
-            keccak256(abi.encodePacked(owner, tickLower, tickUpper))
-        ];
+        position = self[keccak256(abi.encodePacked(owner, positionTick))];
     }
 
     /// @notice Returns the Profit and Loss of a position
@@ -72,10 +68,13 @@ library Position {
         Info storage self,
         uint128 sharesRatio
     ) internal view returns (uint) {
-        return
-            uint(
-                FixedPointMathLib.mulDivDown(self.liquidity, sharesRatio, RAY)
-            );
+        // hom much shares the position has
+        uint shares = FixedPointMathLib.mulDivDown(
+            self.liquidity,
+            RAY,
+            self.sharesRatio
+        );
+        return uint(FixedPointMathLib.mulDivDown(shares, sharesRatio, RAY));
     }
 
     /// @notice Update a position with the given liquidity delta, important note, the pnl is already applied to the liquidity delta

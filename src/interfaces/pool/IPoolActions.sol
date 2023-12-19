@@ -6,25 +6,18 @@ pragma solidity >=0.5.0;
 interface IPoolActions {
     /// @notice Adds liquidity for the given recipient/tickLower/tickUpper position, create or update the position
     /// @param recipient The address for which the liquidity will be created
-    /// @param tickLower The lower tick of the position in which to add liquidity
-    /// @param tickUpper The upper tick of the position in which to add liquidity
-    function mint(
-        address recipient,
-        int24 tickLower,
-        int24 tickUpper
-    ) external payable;
+    /// @param positionTick The tick of the position in which to add liquidity
+    function mint(address recipient, int24 positionTick) external payable;
 
     /// @notice Burn liquidity from the sender and account tokens owed for the liquidity to the position
     /// @dev Can be used to trigger a recalculation of fees owed to a position by calling with an amount of 0
     /// @dev Fees must be collected separately via a call to #collect
-    /// @param tickLower The lower tick of the position for which to burn liquidity
-    /// @param tickUpper The upper tick of the position for which to burn liquidity
-    /// @param amount How much liquidity to burn
+    /// @param positionTick The tick of the position for which to burn liquidity
+    /// @param liquidityDeltaAndPnL How much liquidity to burn
     /// @param recipient The address which will receive the tokens owed for the liquidity
     function burn(
-        int24 tickLower,
-        int24 tickUpper,
-        uint96 amount,
+        int24 positionTick,
+        uint96 liquidityDeltaAndPnL,
         address recipient
     ) external;
 

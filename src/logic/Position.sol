@@ -48,15 +48,19 @@ library PositionLogic {
         require(tickUpper <= TickMath.MAX_TICK, 'TUM');
     }
 
+    function checkTick(int24 tick) internal pure {
+        require(tick >= TickMath.MIN_TICK, 'TLM');
+        require(tick <= TickMath.MAX_TICK, 'TUM');
+    }
+
     struct MintPositionParams {
         // the address that owns the position
         address owner;
         // the lower and upper tick of the position
-        int24 tickLower;
-        int24 tickUpper;
+        int24 positionTick;
         int24 tickSpacing;
         /// @notice the amount of liquidity to add/remove
-        int96 liquidityDelta;
+        uint96 liquidityDelta;
     }
 
     function mintPosition(
@@ -74,74 +78,37 @@ library PositionLogic {
             int96 liquidityInactive
         )
     {
-        // check that the ticks are inside the max FR bound range for a pool
-        checkTicks(params.tickLower, params.tickUpper);
+        // check that the tick is inside the max FR bound range for a pool
+        checkTick(params.positionTick);
 
-        position = positions.get(
-            params.owner,
-            params.tickLower,
-            params.tickUpper
-        );
+        position = positions.get(params.owner, params.positionTick);
 
         // flip the ticks if not initialized yet
-        if (!ticks[params.tickLower].initialized)
-            tickBitmap.flipTick(params.tickLower, params.tickSpacing);
-        if (!ticks[params.tickUpper].initialized)
-            tickBitmap.flipTick(params.tickUpper, params.tickSpacing);
+        if (!ticks[params.positionTick].initialized)
+            tickBitmap.flipTick(params.positionTick, params.tickSpacing);
 
         // shares ratio inside the range per unit of liquidities and update each tick
-        uint128 ratioInside = ticks.getSharesRatioInsideAndUpdate(
+        uint128 ratioInside = ticks.update(
             tickBitmap,
-            Tick.SharesRatioInsideAndUpdateParams({
+            Tick.UpdateParams({
                 pnl: slot0.pnl,
-                tick: slot1.tick,
+                positionTick: params.positionTick,
+                currentTick: slot1.tick,
                 tickSpacing: params.tickSpacing,
-                tickLower: params.tickLower,
-                tickUpper: params.tickUpper,
-                liquidity: uint96(params.liquidityDelta),
+                rightMostInitializedTick: slot1.rightMostInitializedTick,
+                liquidityDelta: params.liquidityDelta,
                 mint: true
             })
         );
 
-        int128 liquidityDeltaPerTickX24;
-
-        (
-            liquidityActive,
-            liquidityInactive,
-            liquidityDeltaPerTickX24
-        ) = TickMath.getAmounts(
-            params.tickLower,
-            params.tickUpper,
+        (liquidityActive, liquidityInactive) = TickMath.getAmounts(
+            params.positionTick,
+            slot1.tick,
             params.liquidityDelta,
-            slot0.fr
+            slot1.currentTickRatio
         );
-        // update the current liquidity delta per tick if the minting is in range
-        if (slot1.tick > params.tickLower && slot1.tick < params.tickUpper) {
-            uint128 ratioInRange = Tick.ratioInRange(
-                ticks,
-                tickBitmap,
-                slot1.tick,
-                params.tickSpacing
-            );
-            uint128 sharesBeforeX24 = slot1.sharesPerTickX24; // SLOAD for gas optimization
-            slot1.sharesPerTickX24 = LiquidityMath
-                .addDelta(
-                    sharesBeforeX24,
-                    int(
-                        FixedPointMathLib.mulDivDown(
-                            uint128(liquidityDeltaPerTickX24),
-                            RAY,
-                            ratioInRange
-                        )
-                    )
-                )
-                .u128();
-        }
 
         console.logInt(slot1.tick);
-        console.logInt(ticks[params.tickLower].netSharesPerTickX24);
-        console.logInt(ticks[params.tickUpper].netSharesPerTickX24);
-        console.log(slot1.sharesPerTickX24);
 
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(params.liquidityDelta, ratioInside);
@@ -149,8 +116,7 @@ library PositionLogic {
         emit Mint(
             msg.sender,
             params.owner,
-            params.tickLower,
-            params.tickUpper,
+            params.positionTick,
             params.liquidityDelta
         );
     }
@@ -158,12 +124,11 @@ library PositionLogic {
     struct BurnPositionParams {
         // the address that owns the position
         address owner;
-        // the lower and upper tick of the position
-        int24 tickLower;
-        int24 tickUpper;
+        // the tick of the position
+        int24 positionTick;
         int24 tickSpacing;
         /// @notice the amount of liquidity to add/remove, the pnl is already aggregated in the liquidityDelta
-        int96 liquidityAndPnLDelta;
+        int96 liquidityDeltaAndPnL;
     }
 
     function burnPosition(
@@ -177,73 +142,32 @@ library PositionLogic {
         external
         returns (
             Position.Info storage position,
-            int liquidityActiveX24,
-            int liquidityInactiveX24
+            int96 liquidityActive,
+            int96 liquidityInactive
         )
     {
-        position = positions.get(
-            params.owner,
-            params.tickLower,
-            params.tickUpper
-        );
+        position = positions.get(params.owner, params.positionTick);
 
         // update all the ticks inside the position
-        uint128 ratioInRange = ticks.getSharesRatioInsideAndUpdate(
+        uint128 ratioInRange = ticks.update(
             tickBitmap,
-            Tick.SharesRatioInsideAndUpdateParams({
+            Tick.UpdateParams({
                 pnl: slot0.pnl,
-                tick: slot1.tick,
+                positionTick: params.positionTick,
+                currentTick: slot1.tick,
                 tickSpacing: params.tickSpacing,
-                tickLower: params.tickLower,
-                tickUpper: params.tickUpper,
-                liquidity: uint96(-params.liquidityAndPnLDelta),
+                rightMostInitializedTick: slot1.rightMostInitializedTick,
+                liquidityDelta: params.liquidityAndPnLDelta,
                 mint: false
             })
         );
 
-        //
-
-        int128 liquidityDeltaPerTickX24;
-
-        (
-            liquidityActiveX24,
-            liquidityInactiveX24,
-            liquidityDeltaPerTickX24
-        ) = TickMath.getAmounts(
-            params.tickLower,
-            params.tickUpper,
+        (liquidityActive, liquidityInactive) = TickMath.getAmounts(
+            params.positionTick,
+            slot1.tick,
             params.liquidityAndPnLDelta,
-            slot0.fr
+            slot1.currentTickRatio
         );
-
-        // update the current liquidity delta per tick if the minting/burning is in range
-        if (slot1.tick > params.tickLower && slot1.tick < params.tickUpper) {
-            uint128 ratioInRange_ = Tick.ratioInRange(
-                ticks,
-                tickBitmap,
-                slot1.tick,
-                params.tickSpacing
-            );
-            uint128 sharesBeforeX24 = slot1.sharesPerTickX24; // SLOAD for gas optimization
-            slot1.sharesPerTickX24 = LiquidityMath
-                .addDelta(
-                    sharesBeforeX24,
-                    -int(
-                        FixedPointMathLib.mulDivDown(
-                            uint128(-liquidityDeltaPerTickX24),
-                            RAY,
-                            ratioInRange_
-                        )
-                    )
-                )
-                .u128();
-            console.log(
-                'sharesBeforeX24',
-                sharesBeforeX24,
-                'slot1.sharesPerTickX24',
-                slot1.sharesPerTickX24
-            );
-        }
 
         // update the position with the new liquidityDelta
         position.liquidity = uint96(
@@ -252,8 +176,8 @@ library PositionLogic {
                 -int(
                     FixedPointMathLib.mulDivDown(
                         uint96(-params.liquidityAndPnLDelta),
-                        RAY,
-                        ratioInRange
+                        position.liquidity,
+                        position.value(ratioInRange)
                     )
                 )
             )
@@ -261,8 +185,7 @@ library PositionLogic {
 
         emit Burn(
             params.owner,
-            params.tickLower,
-            params.tickUpper,
+            params.positionTick,
             params.liquidityAndPnLDelta
         );
     }

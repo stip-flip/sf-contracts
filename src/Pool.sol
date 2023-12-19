@@ -118,7 +118,6 @@ contract Pool is IPool, IERC20 {
 
         slot0.pnl = uint128(RAY);
 
-        slot1.leftMostInitializedTick = TickMath.MAX_TICK - 1;
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
 
         fee = fee_;
@@ -221,8 +220,7 @@ contract Pool is IPool, IERC20 {
     /// @inheritdoc IPoolActions
     function mint(
         address recipient,
-        int24 tickLower,
-        int24 tickUpper
+        int24 positionTick
     ) external payable override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
@@ -235,18 +233,14 @@ contract Pool is IPool, IERC20 {
             tickBitmap,
             PositionLogic.MintPositionParams({
                 owner: recipient,
-                tickLower: tickLower,
-                tickUpper: tickUpper,
+                positionTick: positionTick,
                 tickSpacing: tickSpacing,
                 liquidityDelta: int96(int(msg.value))
             })
         );
 
-        if (tickLower < slot1.leftMostInitializedTick) {
-            slot1.leftMostInitializedTick = tickLower;
-        }
-        if (tickUpper > slot1.rightMostInitializedTick) {
-            slot1.rightMostInitializedTick = tickUpper;
+        if (positionTick > slot1.rightMostInitializedTick) {
+            slot1.rightMostInitializedTick = positionTick;
         }
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
@@ -296,15 +290,14 @@ contract Pool is IPool, IERC20 {
     /// @inheritdoc IPoolActions
     /// @dev noDelegateCall is applied indirectly via _modifyPosition
     function burn(
-        int24 tickLower,
-        int24 tickUpper,
-        uint96 liquidityAndPnL,
+        int24 positionTick,
+        uint96 liquidityDeltaAndPnL,
         address recipient
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int liquidityActiveX24, ) = PositionLogic.burnPosition(
+        (, int96 liquidityActive) = PositionLogic.burnPosition(
             slot0,
             slot1,
             positions,
@@ -312,20 +305,19 @@ contract Pool is IPool, IERC20 {
             tickBitmap,
             PositionLogic.BurnPositionParams({
                 owner: msg.sender,
-                tickLower: tickLower,
-                tickUpper: tickUpper,
+                positionTick: positionTick,
                 tickSpacing: tickSpacing,
-                liquidityAndPnLDelta: -int96(liquidityAndPnL)
+                liquidityDelta: -int96(liquidityDeltaAndPnL)
             })
         );
 
-        int amountToSwapX24 = int96(poolDebt) - liquidityActiveX24;
+        int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (amountToSwapX24 > 0) {
-            slot0.totalLiquidities -= uint96(amountToSwapX24.fromX24());
+        if (amountToSwap > 0) {
+            slot0.totalLiquidities -= amountToSwap;
             // secure the removed liquidities, swapping left to right
-            uint96 liquidityMoved = SwapLogic.swap(
+            SwapLogic.swap(
                 slot0,
                 slot1,
                 ticks,
@@ -341,7 +333,7 @@ contract Pool is IPool, IERC20 {
             //     poolDebt = uint96(-liquidityActive) - liquidityMoved;
             // }
             // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
-        } else if (amountToSwapX24 < 0) {
+        } else if (amountToSwap < 0) {
             slot0.totalLiquidities -= uint96(amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
@@ -357,7 +349,7 @@ contract Pool is IPool, IERC20 {
             );
         }
 
-        TransferHelper.safeTransferETH(recipient, liquidityAndPnL);
+        TransferHelper.safeTransferETH(recipient, liquidityDeltaAndPnL);
     }
 
     function positionPnL(

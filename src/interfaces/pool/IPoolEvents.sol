@@ -13,53 +13,42 @@ interface IPoolEvents {
     /// @notice Emitted when liquidity is minted for a given position
     /// @param sender The address that minted the liquidity
     /// @param owner The owner of the position and recipient of any minted liquidity
-    /// @param tickLower The lower tick of the position
-    /// @param tickUpper The upper tick of the position
+    /// @param positionTick The tick of the position
     event Mint(
         address sender,
         address indexed owner,
-        int24 indexed tickLower,
-        int24 indexed tickUpper,
+        int24 indexed positionTick,
         int96 liquidityDelta
     );
 
     /// @notice Emitted when fees are collected by the owner of a position
     /// @dev Collect events may be emitted with zero amount0 and amount1 when the caller chooses not to collect fees
     /// @param owner The owner of the position for which fees are collected
-    /// @param tickLower The lower tick of the position
-    /// @param tickUpper The upper tick of the position
+    /// @param positionTick The tick of the position
+    /// @param recipient The address that receives the collected token fees
     /// @param amount The amount of token fees collected
     event Collect(
         address indexed owner,
+        int24 indexed positionTick,
         address recipient,
-        int24 indexed tickLower,
-        int24 indexed tickUpper,
         uint96 amount
     );
 
     /// @notice Emitted when a position's liquidity is removed
     /// @dev Does not withdraw any fees earned by the liquidity position, which must be withdrawn via #collect
     /// @param owner The owner of the position for which liquidity is removed
-    /// @param tickLower The lower tick of the position
-    /// @param tickUpper The upper tick of the position
+    /// @param positionTick The upper tick of the position
+    /// @param liquidityDelta The amount of liquidity that was removed
     event Burn(
         address indexed owner,
-        int24 indexed tickLower,
-        int24 indexed tickUpper,
+        int24 indexed positionTick,
         int96 liquidityDelta
     );
 
     /// @notice Emitted by the pool for any swaps between token0 and token1
     /// @param liquidityMoved The delta of the token0 balance of the pool
-    /// @param frAfter The fr of the pool after the swap
-    /// @param liquidityPerTickX24 The liquidityPerTickX24 of the pool after the swap
     /// @param tick The log base 1.0001 of price of the pool after the swap
-    event Swap(
-        uint96 liquidityMoved,
-        int80 frAfter,
-        uint128 liquidityPerTickX24,
-        int24 tick
-    );
+    event Swap(uint96 liquidityMoved, int24 tick);
 
     /// @notice Emitted by the pool for any flashes of token0/token1
     /// @param sender The address that initiated the swap call, and that received the callback

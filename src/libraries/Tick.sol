@@ -12,15 +12,15 @@ import './Constants.sol';
 /// @notice Contains functions for managing tick processes and relevant calculations
 library Tick {
     using TickBitmap for mapping(int16 => uint);
-    using LowGasSafeMath for int;
-    using SafeCast for int;
+    using LowGasSafeMath for uint128;
+    using SafeCast for uint;
 
     // info stored for each initialized individual tick
     struct Info {
         // the total position liquidity that references this tick
         // uint liquidityGross;
-        // amount of net liquidity added (subtracted) when tick is crossed from left to right (right to left),
-        int128 netSharesPerTickX24;
+        // amount of net shares added when tick is crossed from left to right
+        uint128 netShares;
         // liquidity to shares (ratio = liquidity / shares) ratio accumulated after the tick went in range
         // takes into account the case where that tick is partially filled
         // per unit of shares RAY
@@ -48,212 +48,121 @@ library Tick {
 
     struct SharesRatioInsideParams {
         uint128 pnl;
-        int24 tick;
-        int24 tickSpacing;
-        int24 tickLower;
-        int24 tickUpper;
-        uint96 liquidity; // the total liquidity of the position
+        int24 currentTick;
+        int24 positionTick;
     }
 
-    /// @notice Retrieves the average shares ratio accross the full range of liquidities deposited in a position
+    /// @notice Retrieves the average shares ratio below the position's tick
     /// @param self The mapping containing all tick information for initialized ticks
-    /// @param tickBitmap The mapping for initialised ticks
     /// @param params The parameters for calculating fee growth
     /// @return sharesRatio The average shares ratio accross the full range of liquidities deposited in a position
     function getSharesRatioInside(
         mapping(int24 => Tick.Info) storage self,
-        mapping(int16 => uint) storage tickBitmap,
         SharesRatioInsideParams memory params
     ) external view returns (uint128 sharesRatio) {
-        require(params.tickUpper > params.tickLower, 'TLU');
-        uint24 tickDelta = uint24(params.tickUpper - params.tickLower);
-        while (params.tickLower < params.tickUpper) {
-            int24 tickNext = tickBitmap.nextInitializedTick(
-                params.tickLower,
-                params.tickSpacing,
-                false
-            );
-            // the "weight" of the current aggregated ratio
-            uint24 ratioWeight = tickDelta -
-                uint24(params.tickUpper - params.tickLower);
-            if (tickNext < params.tick) {
-                // the tick delta is fully below the active tick, formula will be PnL / tickNext.ratioOutside
-                uint128 ratioInRange_ = uint128(
-                    FixedPointMathLib.mulDivDown(
-                        params.pnl,
-                        RAY,
-                        self[tickNext].ratioOutside
-                    )
-                );
-                if (ratioWeight == 0) {
-                    sharesRatio = ratioInRange_;
-                } else {
-                    sharesRatio = uint128(
-                        ((sharesRatio * ratioWeight) +
-                            (ratioInRange_ *
-                                uint24(tickNext - params.tickLower))) /
-                            (ratioWeight + uint24(tickNext - params.tickLower))
-                    );
-                }
-            } else {
-                // the tick delta is above or wrapping the current tick, we just take the ratioInside of the next tick
-                if (ratioWeight == 0) {
-                    sharesRatio = self[tickNext].ratioInside;
-                } else {
-                    sharesRatio = uint128(
-                        ((sharesRatio * ratioWeight) +
-                            (self[tickNext].ratioInside *
-                                uint24(params.tickUpper - tickNext))) /
-                            (ratioWeight + uint24(params.tickUpper - tickNext))
-                    );
-                }
-            }
-            params.tickLower = tickNext;
+        if (params.positionTick <= params.currentTick) {
+            // the position tick is below the active tick, formula will be PnL / positionTick.ratioOutside
+            sharesRatio = FixedPointMathLib
+                .mulDivDown(
+                    params.pnl,
+                    RAY,
+                    self[params.positionTick].ratioOutside
+                )
+                .u128();
+        } else {
+            // the tick delta is above or wrapping the current tick, we just take the ratioInside of the next tick
+            sharesRatio = self[params.positionTick].ratioInside;
         }
     }
 
-    struct SharesRatioInsideAndUpdateParams {
-        uint128 pnl;
-        int24 tick;
-        int24 tickSpacing;
-        int24 tickLower;
-        int24 tickUpper;
-        uint96 liquidity; // the total liquidity of the position
-        bool mint; // this function might be called for a mint or a burn
-    }
-
-    function getSharesRatioInsideAndUpdate(
-        mapping(int24 => Tick.Info) storage self,
-        mapping(int16 => uint) storage tickBitmap,
-        SharesRatioInsideAndUpdateParams memory params
-    ) internal returns (uint128 sharesRatio) {
-        require(params.tickUpper > params.tickLower, 'TLU');
-        uint24 tickDelta = uint24(params.tickUpper - params.tickLower);
-        uint128 previousRatioInRange;
-
-        while (params.tickLower < params.tickUpper) {
-            int24 tickNext = tickBitmap.nextInitializedTick(
-                params.tickLower,
-                params.tickSpacing,
-                false
-            );
-            // the "weight" of the current aggregated ratio
-            uint24 ratioWeight = tickDelta -
-                uint24(params.tickUpper - params.tickLower);
-            uint128 ratioInRange_;
-            if (tickNext < params.tick) {
-                // the tick delta is fully below the active tick, formula will be PnL / tickNext.ratioOutside
-                ratioInRange_ = uint128(
-                    FixedPointMathLib.mulDivDown(
-                        params.pnl,
-                        RAY,
-                        self[tickNext].ratioOutside == 0
-                            ? uint128(RAY)
-                            : self[tickNext].ratioOutside
-                    )
-                );
-                if (ratioWeight == 0) {
-                    sharesRatio = ratioInRange_;
-                } else {
-                    sharesRatio = uint128(
-                        ((sharesRatio * ratioWeight) +
-                            (ratioInRange_ *
-                                uint24(tickNext - params.tickLower))) /
-                            (ratioWeight + uint24(tickNext - params.tickLower))
-                    );
-                }
-            } else {
-                // the tick delta is above or wrapping the current tick, we just take the ratioInside of the next tick
-                ratioInRange_ = self[tickNext].ratioInside == 0
-                    ? uint128(RAY)
-                    : self[tickNext].ratioInside;
-                if (ratioWeight == 0) {
-                    sharesRatio = ratioInRange_;
-                } else {
-                    sharesRatio = uint128(
-                        ((sharesRatio * ratioWeight) +
-                            (ratioInRange_ *
-                                uint24(tickNext - params.tickLower))) /
-                            (ratioWeight + uint24(tickNext - params.tickLower))
-                    );
-                }
-            }
-            update(
-                self,
-                tickBitmap,
-                UpdateParams({
-                    pnl: params.pnl,
-                    tick: params.tickLower,
-                    currentTick: params.tick,
-                    tickSpacing: params.tickSpacing,
-                    tickDelta: tickDelta,
-                    sharesDelta: params.mint
-                        ? int128(
-                            (int(
-                                int128(ratioInRange_) -
-                                    int128(previousRatioInRange)
-                            ) * int96(params.liquidity)) / int(RAY)
-                        )
-                        : int128(
-                            (int(
-                                int128(ratioInRange_) -
-                                    int128(previousRatioInRange)
-                            ) * -int96(params.liquidity)) / int(RAY)
-                        ),
-                    upper: false
-                })
-            );
-
-            params.tickLower = tickNext;
-            previousRatioInRange = ratioInRange_;
-        }
-
-        // update the last tick
-        update(
-            self,
-            tickBitmap,
-            UpdateParams({
-                pnl: params.pnl,
-                tick: params.tickLower,
-                currentTick: params.tick,
-                tickSpacing: params.tickSpacing,
-                tickDelta: tickDelta,
-                sharesDelta: int128(
-                    params.mint
-                        ? (int(int128(previousRatioInRange)) *
-                            int96(params.liquidity)) / int(RAY)
-                        : (int(-int128(previousRatioInRange)) *
-                            int96(params.liquidity)) / int(RAY)
-                ),
-                upper: true
-            })
-        );
-    }
-
-    /// @notice return the current shareRatio in range
-    /// always return the upper tick ratioInside because we are always in the active tick when we swap
+    /// @notice return the current shareRatio in the active tick
+    /// always return the current shareRatio in the active tick
     function ratioInRange(
         mapping(int24 => Tick.Info) storage self,
-        mapping(int16 => uint) storage tickBitmap,
-        int24 tick,
-        int24 tickSpacing
+        uint128 pnl,
+        int24 positionTick
     ) internal view returns (uint128) {
-        int24 tickNext = tickBitmap.nextInitializedTick(
-            tick,
-            tickSpacing,
-            false
-        );
-        return self[tickNext].ratioInside;
+        return
+            FixedPointMathLib
+                .mulDivDown(pnl, RAY, self[positionTick].ratioOutside)
+                .u128();
+    }
+
+    function liquiditiesAvailable(
+        mapping(int24 => Tick.Info) storage self,
+        uint128 tickRatio,
+        uint128 pnl,
+        int24 tick,
+        bool enter
+    ) internal view returns (uint96) {
+        Tick.Info storage info = self[tick];
+        uint128 sharesRatio = FixedPointMathLib
+            .mulDivDown(pnl, RAY, info.ratioOutside)
+            .u128();
+        uint96 liquidity = FixedPointMathLib
+            .mulDivDown(info.netShares, sharesRatio, RAY)
+            .u96();
+        uint96 amount0 = FixedPointMathLib
+            .mulDivDown(liquidity, tickRatio, RAY)
+            .u96();
+        if (enter) {
+            return liquidity - amount0;
+        } else {
+            return amount0;
+        }
+    }
+
+    function liquiditiesAvailable(
+        mapping(int24 => Tick.Info) storage self,
+        uint128 sharesRatio,
+        uint128 tickRatio,
+        int24 tick,
+        bool enter
+    ) internal view returns (uint96) {
+        Tick.Info storage info = self[tick];
+        uint96 liquidity = FixedPointMathLib
+            .mulDivDown(info.netShares, sharesRatio, RAY)
+            .u96();
+        uint96 amount0 = FixedPointMathLib
+            .mulDivDown(liquidity, tickRatio, RAY)
+            .u96();
+        if (enter) {
+            return liquidity - amount0;
+        } else {
+            return amount0;
+        }
+    }
+
+    function newTickRatio(
+        mapping(int24 => Tick.Info) storage self,
+        uint128 sharesRatio,
+        uint128 tickRatio,
+        uint96 liquidityMoved,
+        int24 tick,
+        bool enter
+    ) internal view returns (uint128) {
+        Tick.Info storage info = self[tick];
+        uint96 liquidity = FixedPointMathLib
+            .mulDivDown(info.netShares, sharesRatio, RAY)
+            .u96();
+        uint128 ratioDelta = FixedPointMathLib
+            .mulDivDown(liquidityMoved, RAY, liquidity)
+            .u128();
+        if (enter) {
+            return tickRatio.add(ratioDelta).u128();
+        } else {
+            return tickRatio.sub(ratioDelta).u128();
+        }
     }
 
     struct UpdateParams {
         uint128 pnl;
-        int24 tick;
+        int24 positionTick;
         int24 currentTick;
         int24 tickSpacing;
-        uint24 tickDelta;
-        int128 sharesDelta;
-        bool upper;
+        int24 rightMostInitializedTick;
+        uint96 liquidityDelta;
+        bool mint; // are we minting or burning liquidities
     }
 
     /// @notice Updates a tick and returns true if the tick was flipped from initialized to uninitialized, or vice versa
@@ -264,62 +173,60 @@ library Tick {
         mapping(int24 => Tick.Info) storage self,
         mapping(int16 => uint) storage tickBitmap,
         UpdateParams memory params
-    ) internal {
-        Tick.Info storage info = self[params.tick];
+    ) internal returns (uint128 sharesRatio) {
+        Tick.Info storage info = self[params.positionTick];
         // if that tick was never initialized, start accounting for the pnl
         if (!info.initialized) {
-            // checking pnl != 0 because no fees could have accumulated otherwise
-            if (params.pnl != 0) {
-                int24 nextTick = tickBitmap.nextInitializedTick(
-                    params.tick,
+            int24 nextTick = params.positionTick >
+                params.rightMostInitializedTick
+                ? TickMath.MAX_TICK
+                : tickBitmap.nextInitializedTick(
+                    params.positionTick,
                     params.tickSpacing,
                     false
                 );
-                if (params.tick > params.currentTick) {
-                    // if the tick is above the active tick, we take the ratioInside of the next tick
-                    info.ratioInside = self[nextTick].ratioInside == 0
-                        ? uint128(RAY)
-                        : self[nextTick].ratioInside;
-                    info.ratioOutside = uint128(RAY);
-                } else {
-                    if (nextTick > params.currentTick) {
-                        // if the tick is in the active range, do the accounting as if it was freshly swapped
-                        info.ratioOutside = self[nextTick].ratioInside == 0
-                            ? params.pnl
-                            : uint128(
-                                FixedPointMathLib.mulDivDown(
-                                    params.pnl,
-                                    RAY,
-                                    self[nextTick].ratioInside
-                                )
-                            );
-                    } else {
-                        // if below the active range, we take the feeGrowthOutside of the next tick
-                        info.ratioOutside = self[nextTick].ratioOutside == 0
-                            ? uint128(RAY)
-                            : self[nextTick].ratioOutside;
-                    }
-                    info.ratioInside = uint128(RAY);
-                }
+            if (params.positionTick > params.currentTick) {
+                // if the tick is above the active tick, we take the ratioInside of the next tick
+                // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+                info.ratioInside = self[nextTick].ratioInside == 0
+                    ? uint128(RAY)
+                    : self[nextTick].ratioInside;
+                sharesRatio = info.ratioInside;
             } else {
-                // if pnl of the pool is zero, just initialize the ticks with ratio to 1
-                info.ratioInside = uint128(RAY);
-                info.ratioOutside = uint128(RAY);
+                // if the tick is below the active tick, we take the ratioOutside of the next tick
+                // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+                info.ratioOutside = self[nextTick].ratioOutside == 0
+                    ? uint128(RAY)
+                    : self[nextTick].ratioOutside;
+                sharesRatio = FixedPointMathLib
+                    .mulDivDown(params.pnl, RAY, info.ratioOutside)
+                    .u128();
             }
             info.initialized = true;
+        } else {
+            if (params.positionTick > params.currentTick) {
+                // if the tick is above the active tick, we take the ratioInside of the next tick
+                // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+                sharesRatio = info.ratioInside;
+            } else {
+                // if the tick is below the active tick, we take the ratioOutside of the next tick
+                // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+                sharesRatio = FixedPointMathLib
+                    .mulDivDown(
+                        params.pnl,
+                        RAY,
+                        self[params.positionTick].ratioOutside
+                    )
+                    .u128();
+            }
         }
-
-        // info.liquidityGross = liquidityGrossAfter;
-        int netSharesPerTickX24 = LiquidityMath.liquidityPerTickX24FromTick(
-            params.sharesDelta,
-            params.tickDelta
-        );
-        console.log('shares delta');
-        console.logInt(params.sharesDelta);
-        // when the lower (upper) tick is crossed left to right (right to left), liquidity must be added (removed)
-        info.netSharesPerTickX24 = params.upper
-            ? int(info.netSharesPerTickX24).sub(netSharesPerTickX24).i128()
-            : int(info.netSharesPerTickX24).add(netSharesPerTickX24).i128();
+        uint128 netShares = FixedPointMathLib
+            .mulDivDown(uint128(params.liquidityDelta), RAY, sharesRatio)
+            .u128();
+        // when the tick is crossed left to right (right to left), liquidity must be added (removed)
+        info.netShares = params.mint
+            ? info.netShares.add(netShares).u128()
+            : info.netShares.sub(netShares).u128();
     }
 
     /// @notice Clears tick data
@@ -336,14 +243,13 @@ library Tick {
     /// @param self The mapping containing all tick information for initialized ticks
     /// @param tick The destination tick of the transition
     /// @param pnl The all-time liquidity/shares ratio, per unit of liquidity
-    /// @param exit The direction of the transition, if true we are going right to left
-    /// @return netSharesPerTickX24 The amount of shares added (subtracted) when tick is crossed from left to right (right to left)
+    /// @return netShares The amount of shares added (subtracted) when tick is crossed from left to right (right to left)
     function cross(
         mapping(int24 => Tick.Info) storage self,
         int24 tick,
         uint128 pnl,
-        bool exit
-    ) internal returns (int netSharesPerTickX24) {
+        bool uncovered
+    ) internal returns (uint128 netShares) {
         Tick.Info storage info = self[tick];
         if (exit) {
             info.ratioInside = uint128(
@@ -354,6 +260,6 @@ library Tick {
                 FixedPointMathLib.mulDivDown(pnl, RAY, info.ratioInside)
             );
         }
-        netSharesPerTickX24 = info.netSharesPerTickX24;
+        netShares = info.netShares;
     }
 }
