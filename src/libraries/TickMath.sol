@@ -16,6 +16,8 @@ library TickMath {
     uint internal constant FR_PRECISION = 1e18;
     int internal constant IFR_PRECISION = 1e18;
 
+    using LiquidityMath for int96;
+
     function sqrt(uint y) internal pure returns (uint z) {
         if (y > 3) {
             z = y;
@@ -71,8 +73,8 @@ library TickMath {
     /// @param tickUpper The upper tick of the range
     /// @param liquidityDelta The amount of liquidity to add or remove
     /// @param fr The current tick
-    /// @return amount0 The amount of token deposited below the current tick
-    /// @return amount1 The amount of token deposited above the current tick
+    /// @return amount0X24 The amount of token deposited below the current tick
+    /// @return amount1X24 The amount of token deposited above the current tick
     /// @return liquidityDeltaPerTickX24 The amount of liquidity to add or remove per tick
     function getAmounts(
         int24 tickLower,
@@ -82,7 +84,11 @@ library TickMath {
     )
         public
         pure
-        returns (int96 amount0, int96 amount1, int128 liquidityDeltaPerTickX24)
+        returns (
+            int amount0X24,
+            int amount1X24,
+            int128 liquidityDeltaPerTickX24
+        )
     {
         uint24 tickDelta = LiquidityMath.tickDelta(tickLower, tickUpper);
         // that division will have a rounding error, we need to take it into account when returning the amounts
@@ -95,19 +101,19 @@ library TickMath {
         int80 frUpper = iToFR(tickUpper);
 
         if (fr < frLower) {
-            amount1 = liquidityDelta;
+            amount1X24 = liquidityDelta.x24();
         } else if (fr < frUpper) {
-            amount0 = LiquidityMath.liquidityDeltaFromFR(
+            amount0X24 = LiquidityMath.liquidityDeltaFromFRX24(
                 LiquidityMath.frDelta(fr, frLower),
                 liquidityDeltaPerTickX24
             );
 
-            amount1 = LiquidityMath.liquidityDeltaFromFR(
+            amount1X24 = LiquidityMath.liquidityDeltaFromFRX24(
                 LiquidityMath.frDelta(frUpper, fr),
                 liquidityDeltaPerTickX24
             );
         } else {
-            amount0 = liquidityDelta;
+            amount0X24 = liquidityDelta.x24();
         }
     }
 }

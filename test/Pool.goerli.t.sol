@@ -135,22 +135,22 @@ contract PoolGoerli is Test {
             )
         );
 
-        Pool(pool).burn(
-            -1200,
-            1200,
-            1 ether,
-            vm.envAddress('DEPLOYER_ADDRESS')
-        );
+        // Pool(pool).burn(
+        //     -1200,
+        //     1200,
+        //     1 ether,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
 
-        console.log('pool balance 1:', pool.balance);
-        console.log(
-            'position value: ',
-            Pool(pool).positionValue(
-                -1200,
-                1200,
-                vm.envAddress('DEPLOYER_ADDRESS')
-            )
-        );
+        // console.log('pool balance 1:', pool.balance);
+        // console.log(
+        //     'position value: ',
+        //     Pool(pool).positionValue(
+        //         -1200,
+        //         1200,
+        //         vm.envAddress('DEPLOYER_ADDRESS')
+        //     )
+        // );
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 

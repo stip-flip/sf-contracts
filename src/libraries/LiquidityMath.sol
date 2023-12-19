@@ -228,6 +228,27 @@ library LiquidityMath {
         );
     }
 
+    function liquidityDeltaFromFRX24(
+        uint80 frRange,
+        int128 liquidityPerTickX24
+    ) internal pure returns (int liquidityDeltaX24) {
+        liquidityDeltaX24 = liquidityPerTickX24 > 0
+            ? int(
+                FixedPointMathLib.mulDivDown(
+                    frRange,
+                    uint128(liquidityPerTickX24),
+                    TickMath.FR_PRECISION
+                )
+            )
+            : -int(
+                FixedPointMathLib.mulDivDown(
+                    frRange,
+                    uint128(-liquidityPerTickX24),
+                    TickMath.FR_PRECISION
+                )
+            );
+    }
+
     function liquidityPerTickX24FromTick(
         int liquidityDelta,
         uint24 tickRange

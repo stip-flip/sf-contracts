@@ -177,8 +177,8 @@ library PositionLogic {
         external
         returns (
             Position.Info storage position,
-            int96 liquidityActive,
-            int96 liquidityInactive
+            int liquidityActiveX24,
+            int liquidityInactiveX24
         )
     {
         position = positions.get(
@@ -206,8 +206,8 @@ library PositionLogic {
         int128 liquidityDeltaPerTickX24;
 
         (
-            liquidityActive,
-            liquidityInactive,
+            liquidityActiveX24,
+            liquidityInactiveX24,
             liquidityDeltaPerTickX24
         ) = TickMath.getAmounts(
             params.tickLower,

@@ -304,7 +304,7 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int96 liquidityActive, ) = PositionLogic.burnPosition(
+        (, int liquidityActiveX24, ) = PositionLogic.burnPosition(
             slot0,
             slot1,
             positions,
@@ -319,11 +319,11 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        int96 amountToSwap = int96(poolDebt) - liquidityActive;
+        int amountToSwapX24 = int96(poolDebt) - liquidityActiveX24;
 
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (amountToSwap > 0) {
-            slot0.totalLiquidities -= uint96(amountToSwap);
+        if (amountToSwapX24 > 0) {
+            slot0.totalLiquidities -= uint96(amountToSwapX24.fromX24());
             // secure the removed liquidities, swapping left to right
             uint96 liquidityMoved = SwapLogic.swap(
                 slot0,
@@ -337,11 +337,11 @@ contract Pool is IPool, IERC20 {
                 })
             );
 
-            if (liquidityMoved != uint96(-liquidityActive)) {
-                poolDebt = uint96(-liquidityActive) - liquidityMoved;
-            }
+            // if (liquidityMoved != uint96(-liquidityActive)) {
+            //     poolDebt = uint96(-liquidityActive) - liquidityMoved;
+            // }
             // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
-        } else if (amountToSwap < 0) {
+        } else if (amountToSwapX24 < 0) {
             slot0.totalLiquidities -= uint96(amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
