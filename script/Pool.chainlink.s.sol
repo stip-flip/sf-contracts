@@ -17,8 +17,7 @@ contract PoolScript is Script {
     PriceConsumer mockOracle;
 
     function fillMarket(address pool) public {
-        // fill the market
-        Pool(pool).mint{value: 5 ether}(msg.sender, -1200, 1200);
+        Pool(pool).mint{value: 5 ether}(msg.sender, -1200);
     }
 
     function run() public {

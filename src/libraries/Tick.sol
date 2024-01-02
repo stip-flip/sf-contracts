@@ -60,7 +60,7 @@ library Tick {
         mapping(int24 => Tick.Info) storage self,
         SharesRatioInsideParams memory params
     ) external view returns (uint128 sharesRatio) {
-        if (params.positionTick <= params.currentTick) {
+        if (params.positionTick < params.currentTick) {
             // the position tick is below the active tick, formula will be PnL / positionTick.ratioOutside
             sharesRatio = FixedPointMathLib
                 .mulDivDown(
@@ -77,60 +77,35 @@ library Tick {
 
     /// @notice return the current shareRatio in the active tick
     /// always return the current shareRatio in the active tick
-    function ratioInRange(
-        mapping(int24 => Tick.Info) storage self,
-        uint128 pnl,
-        int24 positionTick
-    ) internal view returns (uint128) {
-        return
-            FixedPointMathLib
-                .mulDivDown(pnl, RAY, self[positionTick].ratioOutside)
-                .u128();
-    }
-
-    function liquiditiesAvailable(
-        mapping(int24 => Tick.Info) storage self,
-        uint128 tickRatio,
-        uint128 pnl,
-        int24 tick,
-        bool enter
-    ) internal view returns (uint96) {
-        Tick.Info storage info = self[tick];
-        uint128 sharesRatio = FixedPointMathLib
-            .mulDivDown(pnl, RAY, info.ratioOutside)
-            .u128();
-        uint96 liquidity = FixedPointMathLib
-            .mulDivDown(info.netShares, sharesRatio, RAY)
-            .u96();
-        uint96 amount0 = FixedPointMathLib
-            .mulDivDown(liquidity, tickRatio, RAY)
-            .u96();
-        if (enter) {
-            return liquidity - amount0;
-        } else {
-            return amount0;
-        }
-    }
+    // function ratioInRange(
+    //     mapping(int24 => Tick.Info) storage self,
+    //     uint128 pnl,
+    //     int24 positionTick
+    // ) internal view returns (uint128) {
+    //     return
+    //         FixedPointMathLib
+    //             .mulDivDown(pnl, RAY, self[positionTick].ratioOutside)
+    //             .u128();
+    // }
 
     function liquiditiesAvailable(
         mapping(int24 => Tick.Info) storage self,
         uint128 sharesRatio,
         uint128 tickRatio,
-        int24 tick,
-        bool enter
-    ) internal view returns (uint96) {
+        int24 tick
+    )
+        internal
+        view
+        returns (uint96 liquidity0, uint96 liquidity1, uint96 liquidity)
+    {
         Tick.Info storage info = self[tick];
-        uint96 liquidity = FixedPointMathLib
+        liquidity = FixedPointMathLib
             .mulDivDown(info.netShares, sharesRatio, RAY)
             .u96();
-        uint96 amount0 = FixedPointMathLib
-            .mulDivDown(liquidity, tickRatio, RAY)
+        liquidity0 = FixedPointMathLib
+            .mulDivUp(liquidity, tickRatio, RAY)
             .u96();
-        if (enter) {
-            return liquidity - amount0;
-        } else {
-            return amount0;
-        }
+        liquidity1 = liquidity - liquidity0;
     }
 
     function newTickRatio(
@@ -145,13 +120,19 @@ library Tick {
         uint96 liquidity = FixedPointMathLib
             .mulDivDown(info.netShares, sharesRatio, RAY)
             .u96();
-        uint128 ratioDelta = FixedPointMathLib
-            .mulDivDown(liquidityMoved, RAY, liquidity)
-            .u128();
+        uint96 liquidity0 = FixedPointMathLib
+            .mulDivUp(liquidity, tickRatio, RAY)
+            .u96();
         if (enter) {
-            return tickRatio.add(ratioDelta).u128();
+            return
+                FixedPointMathLib
+                    .mulDivDown(liquidity0 + liquidityMoved, RAY, liquidity)
+                    .u128();
         } else {
-            return tickRatio.sub(ratioDelta).u128();
+            return
+                FixedPointMathLib
+                    .mulDivDown(liquidity0 - liquidityMoved, RAY, liquidity)
+                    .u128();
         }
     }
 
@@ -177,7 +158,7 @@ library Tick {
         Tick.Info storage info = self[params.positionTick];
         // if that tick was never initialized, start accounting for the pnl
         if (!info.initialized) {
-            int24 nextTick = params.positionTick >
+            int24 nextTick = params.positionTick >=
                 params.rightMostInitializedTick
                 ? TickMath.MAX_TICK
                 : tickBitmap.nextInitializedTick(
@@ -185,7 +166,7 @@ library Tick {
                     params.tickSpacing,
                     false
                 );
-            if (params.positionTick > params.currentTick) {
+            if (params.positionTick >= params.currentTick) {
                 // if the tick is above the active tick, we take the ratioInside of the next tick
                 // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
                 info.ratioInside = self[nextTick].ratioInside == 0
@@ -204,7 +185,7 @@ library Tick {
             }
             info.initialized = true;
         } else {
-            if (params.positionTick > params.currentTick) {
+            if (params.positionTick >= params.currentTick) {
                 // if the tick is above the active tick, we take the ratioInside of the next tick
                 // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
                 sharesRatio = info.ratioInside;
@@ -237,29 +218,5 @@ library Tick {
         int24 tick
     ) internal {
         delete self[tick];
-    }
-
-    /// @notice Transitions to next tick as needed by price movement
-    /// @param self The mapping containing all tick information for initialized ticks
-    /// @param tick The destination tick of the transition
-    /// @param pnl The all-time liquidity/shares ratio, per unit of liquidity
-    /// @return netShares The amount of shares added (subtracted) when tick is crossed from left to right (right to left)
-    function cross(
-        mapping(int24 => Tick.Info) storage self,
-        int24 tick,
-        uint128 pnl,
-        bool uncovered
-    ) internal returns (uint128 netShares) {
-        Tick.Info storage info = self[tick];
-        if (exit) {
-            info.ratioInside = uint128(
-                FixedPointMathLib.mulDivDown(pnl, RAY, info.ratioOutside)
-            );
-        } else {
-            info.ratioOutside = uint128(
-                FixedPointMathLib.mulDivDown(pnl, RAY, info.ratioInside)
-            );
-        }
-        netShares = info.netShares;
     }
 }

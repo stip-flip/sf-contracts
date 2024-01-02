@@ -18,7 +18,7 @@ interface IPoolEvents {
         address sender,
         address indexed owner,
         int24 indexed positionTick,
-        int96 liquidityDelta
+        uint96 liquidityDelta
     );
 
     /// @notice Emitted when fees are collected by the owner of a position
@@ -42,7 +42,7 @@ interface IPoolEvents {
     event Burn(
         address indexed owner,
         int24 indexed positionTick,
-        int96 liquidityDelta
+        uint96 liquidityDelta
     );
 
     /// @notice Emitted by the pool for any swaps between token0 and token1

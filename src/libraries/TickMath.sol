@@ -12,6 +12,8 @@ import 'forge-std/console.sol';
 /// @title Math library for computing sqrt prices from ticks and vice versa
 library TickMath {
     using SafeCast for int96;
+    using SafeCast for uint;
+    using SafeCast for int;
 
     int24 internal constant MIN_TICK = -8386047;
     int24 internal constant MAX_TICK = -MIN_TICK;
@@ -88,9 +90,21 @@ library TickMath {
             liquidityActive = liquidityDelta;
         } else if (positionTick == currentTick) {
             // remove less of the liquidityActive (mulDivDown)
-            liquidityActive = FixedPointMathLib
-                .mulDivDown(liquidityDelta, currentTickRatio, RAY)
-                .i96();
+            liquidityActive = liquidityDelta > 0
+                ? int(
+                    FixedPointMathLib.mulDivDown(
+                        uint96(liquidityDelta),
+                        currentTickRatio,
+                        RAY
+                    )
+                ).i96()
+                : -int(
+                    FixedPointMathLib.mulDivDown(
+                        uint96(-liquidityDelta),
+                        currentTickRatio,
+                        RAY
+                    )
+                ).i96();
             liquidityInactive = liquidityDelta - liquidityActive;
         } else {
             liquidityInactive = liquidityDelta;

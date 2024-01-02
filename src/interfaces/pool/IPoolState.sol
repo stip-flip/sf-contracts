@@ -19,6 +19,8 @@ interface IPoolState {
         int24 tick;
         // the right most initialized tick
         int24 rightMostInitializedTick;
+        // the left most initialized tick
+        int24 leftMostInitializedTick;
     }
 
     struct Slot2 {
@@ -34,28 +36,26 @@ interface IPoolState {
 
     /// @notice The 0th storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
-    /// @return fr the current fr of the pool
-    /// pnl the pnl for all LPs, accumulated since pool creation, per unit of liquidity WAD
+    /// @return pnl the pnl for all LPs, accumulated since pool creation, per unit of liquidity WAD
     /// totalLiquidities The liquidities being secured by the traders in the pool.
     function slot0()
         external
         view
-        returns (int80 fr, uint128 pnl, uint96 totalLiquidities);
+        returns (uint128 pnl, uint96 totalLiquidities);
 
     /// @notice The 1st storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
-    /// @return liquidityPerTickX24 the amount of liquidity per tick, WAD * 2^24
+    /// @return tickRatio the amount of liquidity per tick, WAD * 2^24
     /// tick the current tick (do we really need to store it if we know the fr)
-    /// leftMostInitializedTick the left most initialized tick
     /// rightMostInitializedTick the right most initialized tick
     function slot1()
         external
         view
         returns (
-            uint128 liquidityPerTickX24,
+            uint128 tickRatio,
             int24 tick,
-            int24 leftMostInitializedTick,
-            int24 rightMostInitializedTick
+            int24 rightMostInitializedTick,
+            int24 leftMostInitializedTick
         );
 
     /// @notice The 2nd storage slot in the pool stores many values, and is exposed as a single method to save gas
@@ -76,7 +76,7 @@ interface IPoolState {
 
     /// @notice Look up information about a specific tick in the pool
     /// @param tick The tick to look up
-    /// @return netSharesPerTickX24 how much liquidity changes when the pool price crosses the tick,
+    /// @return netShares how much liquidity changes when the pool price crosses the tick,
     /// ratioInside the fee growth inside that tick
     /// ratioOutside the fee growth outside that tick
     /// initialized Set to true if the tick is initialized, i.e. liquidityGross is greater than 0, otherwise equal to false.
@@ -89,8 +89,7 @@ interface IPoolState {
         external
         view
         returns (
-            // uint liquidityGross,
-            int128 netSharesPerTickX24,
+            uint128 netShares,
             uint128 ratioInside,
             uint128 ratioOutside,
             bool initialized

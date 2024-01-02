@@ -21,12 +21,7 @@ contract PoolScript is Script {
     PriceConsumer mockOracle;
 
     function fillMarket(address pool) public {
-        if (MockERC20(mockERC20).balanceOf(msg.sender) < 1_000_000 ether) {
-            MockERC20(mockERC20).mintFor(1_000_000 ether);
-        }
-        MockERC20(mockERC20).approve(pool, type(uint).max);
-        // fill the market
-        Pool(pool).mint{value: 5 ether}(msg.sender, -1200, 1200);
+        Pool(pool).mint{value: 5 ether}(msg.sender, -1200);
     }
 
     function run() public {

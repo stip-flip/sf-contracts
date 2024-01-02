@@ -19,26 +19,24 @@ library PositionLogic {
     /// @notice Emitted when liquidity is minted for a given position
     /// @param sender The address that minted the liquidity
     /// @param owner The owner of the position and recipient of any minted liquidity
-    /// @param tickLower The lower tick of the position
-    /// @param tickUpper The upper tick of the position
+    /// @param positionTick The tick of the position
+    /// @param liquidityDelta The amount of liquidity minted
     event Mint(
         address sender,
         address indexed owner,
-        int24 indexed tickLower,
-        int24 indexed tickUpper,
-        int96 liquidityDelta
+        int24 indexed positionTick,
+        uint96 liquidityDelta
     );
 
     /// @notice Emitted when a position's liquidity is removed
     /// @dev Does not withdraw any fees earned by the liquidity position, which must be withdrawn via #collect
     /// @param owner The owner of the position for which liquidity is removed
-    /// @param tickLower The lower tick of the position
-    /// @param tickUpper The upper tick of the position
+    /// @param positionTick The lower tick of the position
+    /// @param liquidityDelta The amount of liquidity that was removed
     event Burn(
         address indexed owner,
-        int24 indexed tickLower,
-        int24 indexed tickUpper,
-        int96 liquidityDelta
+        int24 indexed positionTick,
+        uint96 liquidityDelta
     );
 
     /// @dev Common checks for valid tick inputs.
@@ -81,13 +79,18 @@ library PositionLogic {
         // check that the tick is inside the max FR bound range for a pool
         checkTick(params.positionTick);
 
+        // if the pool is empty, use that minted tick as the current tick
+        if (slot0.totalLiquidities == 0) {
+            slot1.tick = params.positionTick;
+        }
+
         position = positions.get(params.owner, params.positionTick);
 
         // flip the ticks if not initialized yet
         if (!ticks[params.positionTick].initialized)
             tickBitmap.flipTick(params.positionTick, params.tickSpacing);
 
-        // shares ratio inside the range per unit of liquidities and update each tick
+        // shares ratio inside
         uint128 ratioInside = ticks.update(
             tickBitmap,
             Tick.UpdateParams({
@@ -104,14 +107,12 @@ library PositionLogic {
         (liquidityActive, liquidityInactive) = TickMath.getAmounts(
             params.positionTick,
             slot1.tick,
-            params.liquidityDelta,
-            slot1.currentTickRatio
+            int96(params.liquidityDelta), // @todo check this casting out
+            slot1.tickRatio
         );
 
-        console.logInt(slot1.tick);
-
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
-        position.update(params.liquidityDelta, ratioInside);
+        position.update(int96(params.liquidityDelta), ratioInside);
 
         emit Mint(
             msg.sender,
@@ -128,7 +129,7 @@ library PositionLogic {
         int24 positionTick;
         int24 tickSpacing;
         /// @notice the amount of liquidity to add/remove, the pnl is already aggregated in the liquidityDelta
-        int96 liquidityDeltaAndPnL;
+        uint96 liquidityAndPnLDelta;
     }
 
     function burnPosition(
@@ -138,15 +139,11 @@ library PositionLogic {
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         BurnPositionParams memory params
-    )
-        external
-        returns (
-            Position.Info storage position,
-            int96 liquidityActive,
-            int96 liquidityInactive
-        )
-    {
-        position = positions.get(params.owner, params.positionTick);
+    ) external returns (int96 liquidityActive, int96 liquidityInactive) {
+        Position.Info storage position = positions.get(
+            params.owner,
+            params.positionTick
+        );
 
         // update all the ticks inside the position
         uint128 ratioInRange = ticks.update(
@@ -165,8 +162,8 @@ library PositionLogic {
         (liquidityActive, liquidityInactive) = TickMath.getAmounts(
             params.positionTick,
             slot1.tick,
-            params.liquidityAndPnLDelta,
-            slot1.currentTickRatio
+            -int96(params.liquidityAndPnLDelta),
+            slot1.tickRatio
         );
 
         // update the position with the new liquidityDelta
@@ -175,7 +172,7 @@ library PositionLogic {
                 position.liquidity,
                 -int(
                     FixedPointMathLib.mulDivDown(
-                        uint96(-params.liquidityAndPnLDelta),
+                        params.liquidityAndPnLDelta,
                         position.liquidity,
                         position.value(ratioInRange)
                     )

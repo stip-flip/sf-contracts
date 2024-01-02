@@ -23,7 +23,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10201624);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
         vm.selectFork(goerliFork);
         stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -33,8 +33,8 @@ contract PoolGoerli is Test {
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-        return IPoolState.Slot0(fr, pnl, totalLiquidities);
+        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        return IPoolState.Slot0(pnl, totalLiquidities);
     }
 
     function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
@@ -114,9 +114,10 @@ contract PoolGoerli is Test {
         // deposit some initial liquidities in the pool
         Pool(pool).mint{value: 2 ether}(
             vm.envAddress('DEPLOYER_ADDRESS'),
-            -1200,
-            1200
+            -1200
         );
+
+        console.log('ok');
 
         Pool(pool).enter{value: 1 ether}(
             1 ether,
@@ -128,40 +129,24 @@ contract PoolGoerli is Test {
 
         console.log(
             'position value: ',
-            Pool(pool).positionValue(
-                -1200,
-                1200,
-                vm.envAddress('DEPLOYER_ADDRESS')
-            )
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
         );
 
-        // Pool(pool).burn(
-        //     -1200,
-        //     1200,
-        //     1 ether,
-        //     vm.envAddress('DEPLOYER_ADDRESS')
-        // );
+        Pool(pool).burn(-1200, 1 ether, vm.envAddress('DEPLOYER_ADDRESS'));
 
-        // console.log('pool balance 1:', pool.balance);
-        // console.log(
-        //     'position value: ',
-        //     Pool(pool).positionValue(
-        //         -1200,
-        //         1200,
-        //         vm.envAddress('DEPLOYER_ADDRESS')
-        //     )
-        // );
-
-        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-
-        console.log('pool balance 2:', pool.balance);
+        console.log('pool balance 1:', pool.balance);
         console.log(
             'position value: ',
-            Pool(pool).positionValue(
-                -1200,
-                1200,
-                vm.envAddress('DEPLOYER_ADDRESS')
-            )
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).exit(0.5 ether, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log('pool balance 2:', pool.balance);
+        console.log('ttl', getSlot0(Pool(pool)).totalLiquidities);
+        console.log(
+            'position value: ',
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
         );
         // int pnl = Pool(pool).positionPnL(
         //     -1200,

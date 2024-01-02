@@ -26,7 +26,7 @@ contract PoolFactoryTest is Test {
         // MockERC20(mockERC20).approve(short_, type(uint).max);
         MockERC20(mockERC20).approve(long_, type(uint).max);
         // fill the market
-        Pool(long_).mint{value: minted}(address(this), -1200, 1200);
+        Pool(long_).mint{value: minted}(address(this), -1200);
     }
 
     function setUp() public {
@@ -49,8 +49,8 @@ contract PoolFactoryTest is Test {
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-        return IPoolState.Slot0(fr, pnl, totalLiquidities);
+        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        return IPoolState.Slot0(pnl, totalLiquidities);
     }
 
     function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
@@ -88,11 +88,10 @@ contract PoolFactoryTest is Test {
     function getPosition(
         Pool pool,
         address owner,
-        int24 tickLower,
-        int24 tickUpper
+        int24 positionTick
     ) public view returns (Position.Info memory) {
         (uint96 liquidity, uint128 sharesRatio) = pool.positions(
-            keccak256(abi.encodePacked(owner, tickLower, tickUpper))
+            keccak256(abi.encodePacked(owner, positionTick))
         );
 
         return Position.Info(liquidity, sharesRatio);
@@ -122,7 +121,7 @@ contract PoolFactoryTest is Test {
             (entered * (1e4 - 500)) / 1e4,
             'balance'
         );
-        assertLt(getSlot0(long).fr, 0, 'funding rate');
+        // assertLt(getSlot0(long).fr, 0, 'funding rate');
 
         // go forward in time to accumulate one day worth of funding rate
         vm.warp(block.timestamp + 1 days);
@@ -139,13 +138,13 @@ contract PoolFactoryTest is Test {
         vm.startPrank(vm.addr(2));
         // the current tick and fr should be at -1201
         assertEq(getSlot1(long).tick, -1201, 'tick');
-        assertEq(
-            getSlot0(long).fr,
-            -1200 * TickMath.IFR_PRECISION,
-            'funding rate'
-        );
+        // assertEq(
+        //     getSlot0(long).fr,
+        //     -1200 * TickMath.IFR_PRECISION,
+        //     'funding rate'
+        // );
         // make another deposit in the -500 / 500 tick range
-        long.mint{value: 20 ether}(vm.addr(2), -500, 500);
+        long.mint{value: 20 ether}(vm.addr(2), -500);
         vm.stopPrank();
 
         vm.startPrank(vm.addr(3));
@@ -191,7 +190,7 @@ contract PoolFactoryTest is Test {
         console.log('balance', mockERC20.balanceOf(address(long)));
         // swap fees should have accumulated in the long pool
         assertEq(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, vm.addr(1)),
             int96((exposed * 500) / 1e4),
             'pnl'
         );
@@ -201,7 +200,7 @@ contract PoolFactoryTest is Test {
         vm.stopPrank();
         // swap fees should have accumulated again
         assertEq(
-            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
+            uint(long.positionPnL(-1200, vm.addr(1))),
             ((exposed * 500) / 1e4) + ((traderBalanceBeforeExit * 500) / 1e4),
             'pnl2'
         );
@@ -211,7 +210,7 @@ contract PoolFactoryTest is Test {
         uint balanceBeforeCollect = mockERC20.balanceOf(vm.addr(1));
 
         // burn the position
-        long.burn(-1200, 1200, minted, vm.addr(1));
+        long.burn(-1200, minted, vm.addr(1));
 
         (uint liquidity, ) = long.positions(
             keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
@@ -223,11 +222,11 @@ contract PoolFactoryTest is Test {
         //     ((exposed * 500) / 1e4) +
         //     ((traderBalanceBeforeExit * 500) / 1e4);
         // console.log('expectedTokensOwed', expectedTokensOwed);
-        assertEq(
-            getSlot0(long).fr,
-            -1200 * TickMath.IFR_PRECISION,
-            'funding rate'
-        );
+        // assertEq(
+        //     getSlot0(long).fr,
+        //     -1200 * TickMath.IFR_PRECISION,
+        //     'funding rate'
+        // );
         assertEq(getSlot1(long).tick, -1201, 'tick');
         // assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         // long.collect(vm.addr(1), -1200, 1200, uint128(expectedTokensOwed));
@@ -253,7 +252,7 @@ contract PoolFactoryTest is Test {
         console.log('sv', long.sharesValue(long.balanceOf(vm.addr(2))));
         // swap fees should have accumulated in the long pool
         assertEq(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, vm.addr(1)),
             int96((exposed * 500) / 1e4),
             'position pnl'
         );
@@ -293,7 +292,7 @@ contract PoolFactoryTest is Test {
         vm.stopPrank();
         // swap fees and trader pnl should have accumulated
         assertEq(
-            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
+            uint(long.positionPnL(-1200, vm.addr(1))),
             positionPnlAfterExit, // 10% decrease in price
             'position pnl2'
         );
@@ -303,7 +302,7 @@ contract PoolFactoryTest is Test {
         uint balanceBeforeCollect = mockERC20.balanceOf(vm.addr(1));
 
         // burn the position
-        long.burn(-1200, 1200, minted, vm.addr(1));
+        long.burn(-1200, minted, vm.addr(1));
 
         (uint liquidity, ) = long.positions(
             keccak256(abi.encodePacked(vm.addr(1), int24(-1200), int24(1200)))
@@ -313,15 +312,15 @@ contract PoolFactoryTest is Test {
         assertEq(liquidity, 0, 'liquidity');
         uint expectedTokensOwed = minted + positionPnlAfterExit; // 10% decrease in price;
 
-        assertEq(
-            getSlot0(long).fr,
-            -1200 * TickMath.IFR_PRECISION,
-            'funding rate'
-        );
+        // assertEq(
+        //     getSlot0(long).fr,
+        //     -1200 * TickMath.IFR_PRECISION,
+        //     'funding rate'
+        // );
         assertEq(getSlot1(long).tick, -1201, 'tick');
         // assertEq(uint128(tokensOwed), expectedTokensOwed, 'tokensOwed');
         console.log(mockERC20.balanceOf(address(long)), expectedTokensOwed);
-        long.burn(-1200, 1200, uint96(expectedTokensOwed), vm.addr(1));
+        long.burn(-1200, uint96(expectedTokensOwed), vm.addr(1));
 
         assertEq(
             mockERC20.balanceOf(vm.addr(1)),
@@ -333,7 +332,7 @@ contract PoolFactoryTest is Test {
     function testFeeGrowth() public {
         // 1. open a position to the left of the current liquidity deposit
         vm.startPrank(vm.addr(3));
-        long.mint{value: 10 ether}(vm.addr(3), -2200, -1200);
+        long.mint{value: 10 ether}(vm.addr(3), -2200);
         assertEq(getSlot1(long).tick, -2201, 'tick');
         vm.stopPrank();
         vm.startPrank(vm.addr(2));
@@ -346,17 +345,13 @@ contract PoolFactoryTest is Test {
         );
         // swap fees should have accumulated accross that position
         assertGt(
-            long.positionPnL(-2200, -1200, vm.addr(3)),
+            long.positionPnL(-2200, vm.addr(3)),
             100 ether,
             'position pnl vm(3)'
         );
 
         // since we swapped through all liquidities of add 3, the fee growth should have extended to vm(1) position
-        assertGt(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
-            0,
-            'position pnl vm(1)'
-        );
+        assertGt(long.positionPnL(-1200, vm.addr(1)), 0, 'position pnl vm(1)');
         assertEq(
             getSlot0(long).totalLiquidities,
             getSlot2(long).traderLiquidities,
@@ -373,7 +368,7 @@ contract PoolFactoryTest is Test {
             'balance'
         );
         // make sure the FR is still negative
-        assertLt(getSlot0(long).fr, 0, 'funding rate');
+        // assertLt(getSlot0(long).fr, 0, 'funding rate');
 
         // go forward in time to accumulate one day worth of funding rate
         vm.warp(block.timestamp + 1 days);
@@ -390,35 +385,27 @@ contract PoolFactoryTest is Test {
 
         // burn and collect 10k from the 500k position, and verify the tokens awed afterwards is equal to 490k
 
-        int ppnl = long.positionPnL(-1200, 1200, vm.addr(1));
-        long.burn(-1200, 1200, 10_000 ether, vm.addr(1));
+        int ppnl = long.positionPnL(-1200, vm.addr(1));
+        long.burn(-1200, 10_000 ether, vm.addr(1));
         // assertEq(
         //     uint128(getPosition(long, vm.addr(1), -1200, 1200).tokensOwed),
         //     10_000 ether + uint(ppnl),
         //     'tokensOwed'
         // );
-        assertEq(
-            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
-            0,
-            'position pnl'
-        );
+        assertEq(uint(long.positionPnL(-1200, vm.addr(1))), 0, 'position pnl');
 
         // deposit another position
-        long.mint{value: 10 ether}(vm.addr(1), 0, 1200);
+        long.mint{value: 10 ether}(vm.addr(1), 0);
         console.log(
             'shares ratio at entry',
-            getPosition(long, vm.addr(1), 0, 1200).sharesRatio
+            getPosition(long, vm.addr(1), 0).sharesRatio
         );
         assertEq(
-            uint(long.positionPnL(0, 1200, vm.addr(1))),
+            uint(long.positionPnL(0, vm.addr(1))),
             0,
             'just minted position pnl'
         );
-        assertEq(
-            uint(long.positionPnL(-1200, 1200, vm.addr(1))),
-            0,
-            'position pnl'
-        );
+        assertEq(uint(long.positionPnL(-1200, vm.addr(1))), 0, 'position pnl');
         // long.collect(vm.addr(2), -1200, 1200, )
         vm.stopPrank();
     }
@@ -446,7 +433,7 @@ contract PoolFactoryTest is Test {
 
         console.log(
             'position pnl 1: ',
-            uint(long.positionPnL(-1200, 1200, vm.addr(1)))
+            uint(long.positionPnL(-1200, vm.addr(1)))
         );
 
         mockOracle.setPrice(0.99 ether);
@@ -466,7 +453,7 @@ contract PoolFactoryTest is Test {
         console.log('balance before enter 2:', balanceBeforeEnter2);
 
         assertEq(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, vm.addr(1)),
             int(balanceBeforeEnter1) - int(balanceBeforeEnter2),
             'pnl 1'
         );
@@ -496,7 +483,7 @@ contract PoolFactoryTest is Test {
         console.log('balance before enter 3:', balanceBeforeEnter3);
 
         assertEq(
-            long.positionPnL(-1200, 1200, vm.addr(1)),
+            long.positionPnL(-1200, vm.addr(1)),
             int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
             'pnl 2'
         );

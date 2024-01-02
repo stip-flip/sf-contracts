@@ -235,12 +235,14 @@ contract Pool is IPool, IERC20 {
                 owner: recipient,
                 positionTick: positionTick,
                 tickSpacing: tickSpacing,
-                liquidityDelta: int96(int(msg.value))
+                liquidityDelta: uint96(msg.value)
             })
         );
-
         if (positionTick > slot1.rightMostInitializedTick) {
             slot1.rightMostInitializedTick = positionTick;
+        }
+        if (positionTick < slot1.leftMostInitializedTick) {
+            slot1.leftMostInitializedTick = positionTick;
         }
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
@@ -282,22 +284,19 @@ contract Pool is IPool, IERC20 {
                 })
             );
         }
-        console.log(slot0.totalLiquidities);
-        console.log(slot1.sharesPerTickX24);
-        console.logInt(slot1.tick);
     }
 
     /// @inheritdoc IPoolActions
     /// @dev noDelegateCall is applied indirectly via _modifyPosition
     function burn(
         int24 positionTick,
-        uint96 liquidityDeltaAndPnL,
+        uint96 liquidityAndPnLDelta,
         address recipient
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        (, int96 liquidityActive) = PositionLogic.burnPosition(
+        (int96 liquidityActive, ) = PositionLogic.burnPosition(
             slot0,
             slot1,
             positions,
@@ -307,7 +306,7 @@ contract Pool is IPool, IERC20 {
                 owner: msg.sender,
                 positionTick: positionTick,
                 tickSpacing: tickSpacing,
-                liquidityDelta: -int96(liquidityDeltaAndPnL)
+                liquidityAndPnLDelta: liquidityAndPnLDelta
             })
         );
 
@@ -315,7 +314,7 @@ contract Pool is IPool, IERC20 {
 
         // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
         if (amountToSwap > 0) {
-            slot0.totalLiquidities -= amountToSwap;
+            slot0.totalLiquidities -= uint96(amountToSwap);
             // secure the removed liquidities, swapping left to right
             SwapLogic.swap(
                 slot0,
@@ -332,9 +331,10 @@ contract Pool is IPool, IERC20 {
             // if (liquidityMoved != uint96(-liquidityActive)) {
             //     poolDebt = uint96(-liquidityActive) - liquidityMoved;
             // }
-            // there is the case where burning is used to compound the fees, in that case liquidityActive might increase
+            // there is the case where burning is used to compound the fees,
+            // in that case liquidityActive might increase
         } else if (amountToSwap < 0) {
-            slot0.totalLiquidities -= uint96(amountToSwap);
+            slot0.totalLiquidities += uint96(-amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -349,29 +349,20 @@ contract Pool is IPool, IERC20 {
             );
         }
 
-        TransferHelper.safeTransferETH(recipient, liquidityDeltaAndPnL);
+        TransferHelper.safeTransferETH(recipient, liquidityAndPnLDelta);
     }
 
     function positionPnL(
-        int24 tickLower,
-        int24 tickUpper,
+        int24 positionTick,
         address owner
     ) external view returns (int) {
-        Position.Info storage position = positions.get(
-            owner,
-            tickLower,
-            tickUpper
-        );
+        Position.Info storage position = positions.get(owner, positionTick);
 
         uint128 newRatio = ticks.getSharesRatioInside(
-            tickBitmap,
             Tick.SharesRatioInsideParams({
                 pnl: slot0.pnl,
-                tick: slot1.tick,
-                tickSpacing: tickSpacing,
-                tickLower: tickLower,
-                tickUpper: tickUpper,
-                liquidity: position.liquidity
+                currentTick: slot1.tick,
+                positionTick: positionTick
             })
         );
 
@@ -379,25 +370,16 @@ contract Pool is IPool, IERC20 {
     }
 
     function positionValue(
-        int24 tickLower,
-        int24 tickUpper,
+        int24 positionTick,
         address owner
     ) external view returns (uint) {
-        Position.Info storage position = positions.get(
-            owner,
-            tickLower,
-            tickUpper
-        );
+        Position.Info storage position = positions.get(owner, positionTick);
 
         uint128 newRatio = ticks.getSharesRatioInside(
-            tickBitmap,
             Tick.SharesRatioInsideParams({
                 pnl: slot0.pnl,
-                tick: slot1.tick,
-                tickSpacing: tickSpacing,
-                tickLower: tickLower,
-                tickUpper: tickUpper,
-                liquidity: position.liquidity
+                currentTick: slot1.tick,
+                positionTick: positionTick
             })
         );
 
@@ -445,13 +427,10 @@ contract Pool is IPool, IERC20 {
             );
         }
 
-        // compute the fr after such a swap
-
         SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemainingX24: 0, // setted up in the preview function
-            fr: slot0.fr,
+            amountSpecifiedRemaining: 0, // setted up in the preview function
             tick: slot1.tick,
-            sharesPerTickX24: slot1.sharesPerTickX24
+            tickRatio: slot1.tickRatio
         });
 
         int96 liquidityToMove = LiquidityMath.rebalance(
@@ -467,6 +446,7 @@ contract Pool is IPool, IERC20 {
             tickBitmap,
             state,
             SwapLogic.PreviewSwapParams({
+                pnl: slot0.pnl,
                 amountToSwap: int96(liquidities) -
                     int96(feeAmount) +
                     liquidityToMove +
@@ -476,7 +456,7 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        frAfter = state.fr;
+        frAfter = state.tick.iToFR();
     }
 
     function enter(
@@ -488,7 +468,6 @@ contract Pool is IPool, IERC20 {
         payable
         returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees)
     {
-        console.log('enter');
         require(amount >= msg.value, 'AM');
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
@@ -507,8 +486,6 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        console.log(liquidityMoved, amount, feeAmount);
-
         // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
         require(liquidityMoved == amount, 'LIM');
 
@@ -525,8 +502,6 @@ contract Pool is IPool, IERC20 {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
-
-        console.logInt(slot1.tick);
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -569,10 +544,9 @@ contract Pool is IPool, IERC20 {
 
         // compute the fr after such a swap
         SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemainingX24: 0, // setted up in the preview function
-            fr: slot0.fr,
+            amountSpecifiedRemaining: 0, // setted up in the preview function
             tick: slot1.tick,
-            sharesPerTickX24: slot1.sharesPerTickX24
+            tickRatio: slot1.tickRatio
         });
 
         int96 liquidityToMove = LiquidityMath.rebalance(
@@ -588,13 +562,14 @@ contract Pool is IPool, IERC20 {
             tickBitmap,
             state,
             SwapLogic.PreviewSwapParams({
+                pnl: slot0.pnl,
                 amountToSwap: liquidityToMove + accFR - liquidities.i96(),
                 frLimit: type(int80).min,
                 tickSpacing: tickSpacing
             })
         );
 
-        frAfter = state.fr;
+        frAfter = state.tick.iToFR();
     }
 
     /// @notice exit the pool, burning the shares and receiving the collateral
@@ -690,9 +665,6 @@ contract Pool is IPool, IERC20 {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
-
-        console.logInt(slot1.tick);
-        console.log(slot0.totalLiquidities);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
@@ -755,17 +727,19 @@ contract Pool is IPool, IERC20 {
     }
 
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
-        frAccumulated = slot0.fr > 0
+        // compute the fr from the tick
+        int80 fr = slot1.tick.iToFR();
+        frAccumulated = fr > 0
             ? int(
                 FixedPointMathLib.mulDivUp(
-                    uint80(slot0.fr) * (block.timestamp - slot2.lastUpdate),
+                    uint80(fr) * (block.timestamp - slot2.lastUpdate),
                     slot0.totalLiquidities,
                     FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
                 )
             ).i96()
             : -int(
                 FixedPointMathLib.mulDivUp(
-                    uint80(-slot0.fr) * (block.timestamp - slot2.lastUpdate),
+                    uint80(-fr) * (block.timestamp - slot2.lastUpdate),
                     slot0.totalLiquidities,
                     FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
                 )

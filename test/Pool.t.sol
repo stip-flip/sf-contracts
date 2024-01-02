@@ -48,8 +48,8 @@ contract PoolTest is Test {
     }
 
     function logPoolState() public {
-        console.log('fr');
-        console.logInt(getSlot0().fr);
+        // console.log('fr');
+        // console.logInt(getSlot0().fr);
         console.log('tick');
         console.logInt(getSlot1().tick);
 
@@ -57,12 +57,12 @@ contract PoolTest is Test {
         console.log(getSlot0().pnl);
         // console.log('pnlSnapshot', uint(pool.pnlSnapshot()));
         // console.log('pnlSnapshot', uint(-pool.pnlSnapshot()));
-        console.log('liquidity per tick', getSlot1().sharesPerTickX24);
+        // console.log('liquidity per tick', getSlot1().sharesPerTickX24);
     }
 
     function getSlot0() public view returns (IPoolState.Slot0 memory) {
-        (int80 fr, uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-        return IPoolState.Slot0(fr, pnl, totalLiquidities);
+        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        return IPoolState.Slot0(pnl, totalLiquidities);
     }
 
     function getSlot1() public view returns (IPoolState.Slot1 memory) {
@@ -137,15 +137,15 @@ contract PoolTest is Test {
     function testSubsequentMint() public {
         vm.startPrank(vm.addr(1));
         // mint 50_000 eth accross tick -1200 to 1200
-        pool.mint{value: 50 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 50 ether}(vm.addr(1), -1200);
         assertEq(getSlot1().tick, -1201, 'ct=-1201');
-        assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
-        console.log('fr: ', uint80(-getSlot0().fr));
+        // assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
+        // console.log('fr: ', uint80(-getSlot0().fr));
         // now mint 10_000 eth accross tick -500 to 500
-        pool.mint{value: 10 ether}(vm.addr(1), -500, 500);
+        pool.mint{value: 10 ether}(vm.addr(1), -500);
         // the tick should still be at -1201
         assertEq(getSlot1().tick, -1201, 'ct=-1201');
-        assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
+        // assertEq(getSlot0().fr, -1200 * TickMath.IFR_PRECISION, 'fr=-1200');
         vm.stopPrank();
     }
 
@@ -156,7 +156,7 @@ contract PoolTest is Test {
         pool.enter{value: 1 ether}(1e18, type(int80).max, vm.addr(2));
         vm.stopPrank();
         vm.startPrank(vm.addr(1));
-        pool.mint{value: 1 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 1 ether}(vm.addr(1), -1200);
         vm.stopPrank();
 
         vm.startPrank(vm.addr(2));
@@ -169,7 +169,7 @@ contract PoolTest is Test {
 
     function testExitOnly() public {
         vm.startPrank(vm.addr(1));
-        pool.mint{value: 1 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 1 ether}(vm.addr(1), -1200);
         vm.stopPrank();
 
         vm.startPrank(vm.addr(2));
@@ -198,7 +198,7 @@ contract PoolTest is Test {
         assertEq(block.timestamp, 1 days + 1, 'block.timestamp=1 days');
 
         vm.startPrank(vm.addr(1));
-        pool.mint{value: 1 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 1 ether}(vm.addr(1), -1200);
         vm.stopPrank();
         // pool pnl should still be 0
         assertEq(getSlot0().pnl, 0, 'pnl=0');
@@ -224,7 +224,7 @@ contract PoolTest is Test {
             lm - totalFees,
             'ttl==lm-feeAmount'
         );
-        assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
+        // assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
         assertEq(getSlot1().tick, 1080, 'tick=1080');
         // the swap fees should have been accounted for
         assertEq(
@@ -239,7 +239,7 @@ contract PoolTest is Test {
         // in effect diminish the price to avoid running out of liquidity, which is a scenario that will be covered later
         mockOracle.setPrice(0.9 ether);
         // test that the positionPnL view function do not need an actual rebalance to reflect the most up to date pnl
-        int previewPositionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
+        int previewPositionPnL = pool.positionPnL(-1200, vm.addr(1));
 
         // trigger a rebalance to move the tick and accumulate some more FR
         pool.rebalance();
@@ -251,7 +251,7 @@ contract PoolTest is Test {
         );
 
         // get the feeGrowth since the pool inception
-        int positionPnL = pool.positionPnL(-1200, 1200, vm.addr(1));
+        int positionPnL = pool.positionPnL(-1200, vm.addr(1));
         // the trader did not realise his loss yet, so the positionPnL should be equal to the swap fees
         assertEq(positionPnL, int(0.05 ether), 'positionPnL');
         assertEq(previewPositionPnL, positionPnL, 'previewPositionPnL');
@@ -261,7 +261,7 @@ contract PoolTest is Test {
 
     function testMintAndFeeAccrualsWithEnterExit() public {
         vm.startPrank(vm.addr(1));
-        pool.mint{value: 1 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 1 ether}(vm.addr(1), -1200);
         vm.stopPrank();
 
         // have a trader entering the pool to activate some liquidities
@@ -279,7 +279,7 @@ contract PoolTest is Test {
             lm - totalFees,
             'ttl==lm-feeAmount'
         );
-        assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
+        // assertEq(getSlot0().fr, 1080 * TickMath.IFR_PRECISION, 'fr=1080');
         assertEq(getSlot1().tick, 1080, 'tick=1080');
         // the swap fees should have been accounted for
         assertEq(
@@ -318,7 +318,7 @@ contract PoolTest is Test {
         );
 
         // get the feeGrowth since the pool inception
-        int positionPnLBeforeExit = pool.positionPnL(-1200, 1200, vm.addr(1));
+        int positionPnLBeforeExit = pool.positionPnL(-1200, vm.addr(1));
         uint pnlBeforeExit = getSlot0().pnl;
         // only the swap fees on enter should accumulate on the position, ie 50 ether
         assertEq(positionPnLBeforeExit, 0.05 ether, 'positionPnL');
@@ -331,7 +331,7 @@ contract PoolTest is Test {
         pool.exit(pool.balanceOf(vm.addr(2)), vm.addr(2));
         vm.stopPrank();
 
-        int positionPnLAfterExit = pool.positionPnL(-1200, 1200, vm.addr(1));
+        int positionPnLAfterExit = pool.positionPnL(-1200, vm.addr(1));
         uint pnlAfterExit = getSlot0().pnl;
         // now the position pnl should have increased by the swap fees from the exit and the trader pnl, which is the accFR
         assertEq(
@@ -353,7 +353,7 @@ contract PoolTest is Test {
 
     function testMintSubsequentPositions() public {
         vm.startPrank(vm.addr(1));
-        pool.mint{value: 1 ether}(vm.addr(1), -1200, 1200);
+        pool.mint{value: 1 ether}(vm.addr(1), -1200);
         vm.stopPrank();
 
         vm.startPrank(vm.addr(2));

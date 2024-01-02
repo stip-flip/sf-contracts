@@ -20,43 +20,30 @@ library Enter {
 
     /// @notice Emitted by the pool for any swaps between token0 and token1
     /// @param liquidityMoved The delta of the token0 balance of the pool
-    /// @param frAfter The fr of the pool after the swap
-    /// @param liquidityPerTickX24 The liquidityPerTickX24 of the pool after the swap
     /// @param tick The log base 1.0001 of price of the pool after the swap
-    event Swap(
-        uint96 liquidityMoved,
-        int80 frAfter,
-        uint128 liquidityPerTickX24,
-        int24 tick
-    );
+    event Swap(uint96 liquidityMoved, int24 tick);
 
     // the top level state of the swap, the results of which are recorded in storage at the end
     struct SwapState {
         // the amount remaining to be swapped in/out of the input/output asset
-        uint amountSpecifiedRemainingX24;
-        // current funding rate
-        int80 fr;
+        uint96 amountSpecifiedRemaining;
         // the tick associated with the current FR
         int24 tick;
         // the current total liquidities actives
-        uint totalLiquiditiesX24;
+        uint96 totalLiquidities;
         // the liquidity per shares ratio, it does change on each step, because swap fees accumulate
         uint128 pnl;
-        // the current sharesPerTickX24 in range
-        uint128 sharesPerTickX24;
+        // the current tick ratio of active/inactive liquidity, all liquidity active is RAY 1e27
+        uint128 tickRatio;
     }
 
     struct StepComputations {
-        // the price at the beginning of the step
-        int80 frStart;
-        // the next tick to swap to from the current tick in the swap direction
-        int24 tickNext;
         // how much is being swapped in in this step
-        uint liquidityMovedX24;
-        // how much liquidity are available in that step
-        // uint96 liquidityAvailable;
+        uint96 liquidityMoved;
+        // how much liquidity is available in this step
+        uint96 liquidityAvailable;
         // how much fee is being paid in this step
-        uint feeAmountX24;
+        uint96 feeAmount;
     }
 
     struct SwapParams {
@@ -67,7 +54,8 @@ library Enter {
         uint24 oracleFee;
     }
 
-    /// @notice To enter a trade means locking some liquidity in the pool, if done by a trader swap fees will apply, and will be removed from the trader liquidities
+    /// @notice To enter a trade means locking some liquidity in the pool,
+    /// swap fees will apply
     function swap(
         IPool.Slot0 storage slot0,
         IPool.Slot1 storage slot1,
@@ -79,20 +67,21 @@ library Enter {
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
         SwapState memory state = SwapState({
-            amountSpecifiedRemainingX24: params.amountToSwap.x24(),
-            fr: slot0.fr,
+            amountSpecifiedRemaining: params.amountToSwap,
             tick: slot1.tick,
-            totalLiquiditiesX24: slot0.totalLiquidities.x24(),
-            pnl: slot0.pnl,
-            sharesPerTickX24: slot1.sharesPerTickX24
+            totalLiquidities: slot0.totalLiquidities,
+            tickRatio: slot1.tickRatio,
+            pnl: slot0.pnl
         });
+
+        StepComputations memory step;
 
         // cache the amount of fees for this swap
         swapFees = FixedPointMathLib
             .mulDivUp(params.amountToSwap, params.fee, 1e4)
             .u96();
 
-        state.amountSpecifiedRemainingX24 -= swapFees.x24();
+        state.amountSpecifiedRemaining -= swapFees;
 
         // some of the swap fees needs to be reserved for the oracle
         oracleFees = FixedPointMathLib
@@ -103,194 +92,91 @@ library Enter {
 
         // continue swapping as long as we haven't used the entire input/output and haven't reached the price limit
         while (
-            state.amountSpecifiedRemainingX24 != 0 && state.fr != params.frLimit
+            state.amountSpecifiedRemaining != 0 &&
+            state.tick.iToFR() <= params.frLimit
         ) {
-            console.log('step');
-            StepComputations memory step;
+            uint128 sharesRatio = ticks[state.tick].ratioInside;
 
-            step.frStart = state.fr;
-
-            (step.tickNext) = tickBitmap.nextInitializedTick(
-                state.tick,
-                params.tickSpacing,
-                false
+            (, step.liquidityAvailable, ) = ticks.liquiditiesAvailable(
+                sharesRatio,
+                state.tickRatio,
+                state.tick
             );
 
-            console.logInt(step.tickNext);
+            step.liquidityMoved = step.liquidityAvailable >
+                state.amountSpecifiedRemaining
+                ? state.amountSpecifiedRemaining
+                : step.liquidityAvailable;
 
-            if (step.tickNext > TickMath.MAX_TICK) {
-                step.tickNext = TickMath.MAX_TICK;
+            step.feeAmount = FixedPointMathLib
+                .mulDivUp(
+                    step.liquidityMoved,
+                    swapFees,
+                    params.amountToSwap - swapFees - oracleFees
+                )
+                .u96();
+
+            state.pnl = Shares.computeRatio(
+                state.pnl,
+                step.feeAmount,
+                state.totalLiquidities + step.liquidityMoved
+            );
+
+            ticks[state.tick].ratioInside = Shares.computeRatio(
+                ticks[state.tick].ratioInside,
+                step.feeAmount,
+                state.totalLiquidities + step.liquidityAvailable
+            );
+
+            if (
+                state.amountSpecifiedRemaining >
+                step.liquidityAvailable + step.feeAmount
+            ) {
+                state.amountSpecifiedRemaining -= (step.liquidityAvailable +
+                    step.feeAmount);
+
+                int24 tickNext = tickBitmap.nextInitializedTick(
+                    state.tick,
+                    params.tickSpacing,
+                    false
+                );
+
+                state.tickRatio = 0;
+                // update the ratio outside of the tick we are "covering" with active liquidities
+                ticks[tickNext].ratioOutside = FixedPointMathLib
+                    .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioInside)
+                    .u128();
+            } else {
+                state.amountSpecifiedRemaining = 0;
+
+                // recompute the tickRatio
+                // we remove the feeAmount from the liquidityMoved
+                state.tickRatio = ticks.newTickRatio(
+                    ticks[state.tick].ratioInside,
+                    state.tickRatio,
+                    step.liquidityMoved,
+                    state.tick,
+                    true
+                );
             }
 
-            int80 frNext = step.tickNext.iToFR();
-
-            uint128 liquidityPerTickX24 = uint128(
-                FixedPointMathLib.mulDivDown(
-                    state.sharesPerTickX24,
-                    ticks[step.tickNext].ratioInside,
-                    RAY
-                )
-            );
-
-            (state.pnl, ticks[step.tickNext].ratioInside) = computeStep(
-                state,
-                step,
-                params,
-                frNext,
-                liquidityPerTickX24,
-                ticks[step.tickNext].ratioInside,
-                swapFees
-            );
-
-            state.totalLiquiditiesX24 += step.liquidityMovedX24;
-
-            computeCrossTickSwap(ticks, state, step);
+            state.totalLiquidities += step.liquidityMoved;
         }
 
         // update slot0 and slot1 storage variables
         if (state.tick != slot1.tick) {
-            (slot0.fr, slot1.tick) = (state.fr, state.tick);
-        } else {
-            // otherwise just update the price
-            slot0.fr = state.fr;
+            slot1.tick = state.tick;
         }
 
-        if (slot1.sharesPerTickX24 != state.sharesPerTickX24) {
-            slot1.sharesPerTickX24 = state.sharesPerTickX24;
+        if (slot1.tickRatio != state.tickRatio) {
+            slot1.tickRatio = state.tickRatio;
         }
 
-        liquidityMoved = (params.amountToSwap.x24() -
-            state.amountSpecifiedRemainingX24).fromX24().u96();
+        liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
 
-        slot0.totalLiquidities = state.totalLiquiditiesX24.fromX24().u96();
+        slot0.totalLiquidities = state.totalLiquidities;
         slot0.pnl = state.pnl;
 
-        emit Swap(liquidityMoved, state.fr, state.sharesPerTickX24, state.tick);
-    }
-
-    /// @notice Compute the loop step, update the state
-    /// @param state The current swap state
-    /// @param step The current step computations
-    /// @param params The swap parameters
-    /// @param frNext The fr of the next tick
-    function computeStep(
-        SwapState memory state,
-        StepComputations memory step,
-        SwapParams memory params,
-        int80 frNext,
-        uint128 liquidityPerTickX24,
-        uint128 previousRatioInside,
-        uint96 swapFees
-    ) internal view returns (uint128 pnl, uint128 ratioInside) {
-        step.liquidityMovedX24 = LiquidityMath.liquidityDeltaFromFRX24(
-            TickMath.deltaFR(
-                state.fr,
-                params.frLimit < frNext ? params.frLimit : frNext
-            ),
-            liquidityPerTickX24
-        );
-
-        step.liquidityMovedX24 = step.liquidityMovedX24 >
-            state.amountSpecifiedRemainingX24
-            ? state.amountSpecifiedRemainingX24
-            : step.liquidityMovedX24;
-
-        // console.log(
-        //     'sl: ',
-        //     step.liquidityMoved,
-        //     TickMath.deltaFR(
-        //         state.fr,
-        //         params.frLimit < frNext ? params.frLimit : frNext
-        //     )
-        // );
-
-        // step.liquidityMoved += step.feeAmount;
-
-        uint liquidityAvailableX24 = LiquidityMath.liquidityDeltaFromFRX24(
-            TickMath.deltaFR(state.fr, frNext),
-            liquidityPerTickX24
-        );
-
-        step.feeAmountX24 = FixedPointMathLib.mulDivUp(
-            step.liquidityMovedX24,
-            swapFees.x24(),
-            params.amountToSwap.x24() - swapFees.x24()
-        );
-
-        pnl = Shares.computeRatio(
-            state.pnl,
-            step.feeAmountX24,
-            state.totalLiquiditiesX24 + step.liquidityMovedX24
-        );
-
-        ratioInside = Shares.computeRatio(
-            previousRatioInside,
-            step.feeAmountX24,
-            state.totalLiquiditiesX24 + liquidityAvailableX24
-        );
-
-        if (
-            state.amountSpecifiedRemainingX24 >
-            (step.liquidityMovedX24 + step.feeAmountX24)
-        ) {
-            console.log(
-                'enter hey',
-                step.liquidityMovedX24.fromX24(),
-                step.feeAmountX24.fromX24()
-            );
-            console.logInt(state.fr);
-            // we move all the way to the next active tick or the fr limit
-            state.fr = params.frLimit < frNext ? params.frLimit : frNext;
-            // amountSpecifiedRemaining decrease by the amount of liquidity moved
-            state.amountSpecifiedRemainingX24 -= (step.liquidityMovedX24 +
-                step.feeAmountX24);
-        } else {
-            console.log(
-                'enter hoy',
-                step.liquidityMovedX24.fromX24(),
-                step.feeAmountX24.fromX24()
-            );
-            console.logInt(state.fr);
-            state.fr = LiquidityMath.addFRDelta(
-                state.fr,
-                LiquidityMath.deltaFRFromX24(
-                    step.liquidityMovedX24,
-                    uint128(
-                        FixedPointMathLib.mulDivDown(
-                            state.sharesPerTickX24,
-                            ratioInside,
-                            RAY
-                        )
-                    )
-                )
-            );
-            state.amountSpecifiedRemainingX24 -= step.liquidityMovedX24;
-            // step.liquidityMoved -= step.feeAmount;
-            console.logInt(state.fr);
-        }
-    }
-
-    function computeCrossTickSwap(
-        mapping(int24 => Tick.Info) storage ticks,
-        SwapState memory state,
-        StepComputations memory step
-    ) internal {
-        // shift tick if we reached the next fr
-        if (state.fr == step.tickNext.iToFR()) {
-            state.tick = step.tickNext;
-
-            int netSharesPerTickX24 = ticks.cross(
-                step.tickNext,
-                state.pnl,
-                false
-            );
-
-            state.sharesPerTickX24 = LiquidityMath
-                .addDelta(state.sharesPerTickX24, netSharesPerTickX24)
-                .u128();
-        } else if (state.fr != step.frStart) {
-            // recompute unless we're on a lower tick boundary (i.e. already transitioned ticks), and haven't moved
-            state.tick = TickMath.getTickAtFR(state.fr);
-        }
+        emit Swap(liquidityMoved, state.tick);
     }
 }
