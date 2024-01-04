@@ -79,8 +79,10 @@ library PositionLogic {
         // check that the tick is inside the max FR bound range for a pool
         checkTick(params.positionTick);
 
-        // if the pool is empty, use that minted tick as the current tick
-        if (slot0.totalLiquidities == 0) {
+        if (
+            slot0.totalLiquidities == 0 &&
+            slot1.leftMostInitializedTick > params.positionTick
+        ) {
             slot1.tick = params.positionTick;
         }
 
@@ -110,7 +112,7 @@ library PositionLogic {
             int96(params.liquidityDelta), // @todo check this casting out
             slot1.tickRatio
         );
-
+        console.log(ratioInside);
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(int96(params.liquidityDelta), ratioInside);
 

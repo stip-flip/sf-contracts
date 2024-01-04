@@ -45,6 +45,8 @@ library Position {
         if (self.sharesRatio == sharesRatio) {
             return 0;
         }
+        console.log('sharesRatio', sharesRatio);
+        console.log('self.sharesRatio', self.sharesRatio);
         return
             int128(sharesRatio) - int128(self.sharesRatio) > 0
                 ? int(
@@ -87,16 +89,18 @@ library Position {
         uint128 sharesRatio
     ) internal {
         Info memory _self = self;
-
+        console.log('s.sr', self.sharesRatio);
+        console.log('sr', sharesRatio);
         // recompute the average sharesRatio of the positions liquidity given the new influx of liquidity
         if (liquidityDelta > 0) {
             self.sharesRatio = uint128(
-                uint(_self.liquidity) *
-                    uint(_self.sharesRatio) +
-                    (uint(uint96(liquidityDelta)) * uint(sharesRatio)) /
-                    (_self.liquidity + uint96(liquidityDelta))
+                ((uint(_self.liquidity) * uint(_self.sharesRatio)) +
+                    (uint(uint96(liquidityDelta)) * uint(sharesRatio))) /
+                    (uint(_self.liquidity) + uint(uint96(liquidityDelta)))
             );
         }
+
+        console.log('self.sharesRatio', self.sharesRatio);
 
         self.liquidity = LiquidityMath
             .addDelta(_self.liquidity, liquidityDelta)

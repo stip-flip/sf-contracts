@@ -183,9 +183,12 @@ library SwapLogic {
             ? uint96(params.amountToSwap)
             : uint96(-params.amountToSwap);
         while (
-            state.amountSpecifiedRemaining != 0 && enter
-                ? state.tick.iToFR() < params.frLimit
-                : state.tick.iToFR() > params.frLimit
+            state.amountSpecifiedRemaining != 0 &&
+            (
+                enter
+                    ? state.tick.iToFR() < params.frLimit
+                    : state.tick.iToFR() > params.frLimit
+            )
         ) {
             StepComputations memory step;
 

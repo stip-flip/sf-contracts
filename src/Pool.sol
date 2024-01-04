@@ -119,6 +119,7 @@ contract Pool is IPool, IERC20 {
         slot0.pnl = uint128(RAY);
 
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
+        slot1.leftMostInitializedTick = TickMath.MAX_TICK - 1;
 
         fee = fee_;
         oracle = IOracle(oracle_);
@@ -365,6 +366,7 @@ contract Pool is IPool, IERC20 {
                 positionTick: positionTick
             })
         );
+        console.log('positionPnL');
 
         return position.pnl(newRatio);
     }
@@ -512,6 +514,7 @@ contract Pool is IPool, IERC20 {
     function previewExit(
         int swapIn
     ) external view returns (int swapOut, uint feeAmount, int80 frAfter) {
+        if (swapIn == 0) swapIn = int(balanceOf(msg.sender));
         // substract the swap fees from the swap amount and convert to an unsigned integer
         bool derivative = swapIn > 0;
 
@@ -557,13 +560,19 @@ contract Pool is IPool, IERC20 {
 
         int96 accFR = _accumulatedFR();
 
+        // console.logInt(liquidityToMove - accFR - liquidities.i96());
+        // console.logInt(liquidities);
+        // console.logInt(liquidityToMove);
+        // console.logInt(accFR);
+        // console.log(slot0.totalLiquidities);
+
         state = SwapLogic.previewSwap(
             ticks,
             tickBitmap,
             state,
             SwapLogic.PreviewSwapParams({
                 pnl: slot0.pnl,
-                amountToSwap: liquidityToMove + accFR - liquidities.i96(),
+                amountToSwap: -liquidityToMove - accFR - liquidities.i96(),
                 frLimit: type(int80).min,
                 tickSpacing: tickSpacing
             })
@@ -596,10 +605,13 @@ contract Pool is IPool, IERC20 {
 
         require(shares_ <= sharesBalance, 'NES');
 
+        console.log('ttl', slot0.totalLiquidities);
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
         uint sv = sharesValue(shares_);
+
+        console.log('sharesValue', sv);
 
         int traderPnl = int(sv) -
             int(
