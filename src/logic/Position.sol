@@ -112,7 +112,7 @@ library PositionLogic {
             int96(params.liquidityDelta), // @todo check this casting out
             slot1.tickRatio
         );
-        console.log(ratioInside);
+
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(int96(params.liquidityDelta), ratioInside);
 

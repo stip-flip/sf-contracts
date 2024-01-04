@@ -10,8 +10,8 @@ import '../src/test/MockERC20.sol';
 
 import 'forge-std/Test.sol';
 
-address constant STIP_BTC = 0x87344D12ABdc9b6f2eE5cdB724EfFa25774621eF;
-address constant STIP_ETH = 0xA30a0CDBC47788AAe24CB3B810Acd23e49f1C7BD;
+address constant STIP_BTC = 0x357169d2cC9E30fe1C89b9A36c00935e49B30a67;
+address constant STIP_ETH = 0x870b33f44C69E765EEf7a810eC5BC088140DfB4e;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -23,7 +23,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10311181);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10321355);
         vm.selectFork(goerliFork);
         stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -87,11 +87,30 @@ contract PoolGoerli is Test {
         //     keccak256(abi.encodePacked(vm.envAddress('DEPLOYER_ADDRESS'), tick))
         // );
 
-        (int swapOut, uint96 feeAmount, int80 frAfter) = stipETH.previewEnter(
-            3 ether
+        // (int swapOut, uint96 feeAmount, int80 frAfter) = stipETH.previewEnter(
+        //     3 ether
+        // );
+
+        // stipETH.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        // console.log(getSlot0(stipETH).totalLiquidities);
+
+        (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees) = stipETH
+            .enter(
+                2 ether,
+                604462000000000000000000,
+                vm.envAddress('DEPLOYER_ADDRESS')
+            );
+
+        (liquidityMoved, feeAmount, oracleSwapFees) = stipBTC.enter(
+            2 ether,
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
         );
 
         // stipETH.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        // console.log('liquidityMoved', liquidityMoved);
 
         vm.stopPrank();
     }

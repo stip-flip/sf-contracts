@@ -366,7 +366,6 @@ contract Pool is IPool, IERC20 {
                 positionTick: positionTick
             })
         );
-        console.log('positionPnL');
 
         return position.pnl(newRatio);
     }
@@ -560,12 +559,6 @@ contract Pool is IPool, IERC20 {
 
         int96 accFR = _accumulatedFR();
 
-        // console.logInt(liquidityToMove - accFR - liquidities.i96());
-        // console.logInt(liquidities);
-        // console.logInt(liquidityToMove);
-        // console.logInt(accFR);
-        // console.log(slot0.totalLiquidities);
-
         state = SwapLogic.previewSwap(
             ticks,
             tickBitmap,
@@ -605,13 +598,10 @@ contract Pool is IPool, IERC20 {
 
         require(shares_ <= sharesBalance, 'NES');
 
-        console.log('ttl', slot0.totalLiquidities);
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
         uint sv = sharesValue(shares_);
-
-        console.log('sharesValue', sv);
 
         int traderPnl = int(sv) -
             int(

@@ -66,7 +66,9 @@ library Tick {
                 .mulDivDown(
                     params.pnl,
                     RAY,
-                    self[params.positionTick].ratioOutside
+                    self[params.positionTick].ratioOutside > 0
+                        ? self[params.positionTick].ratioOutside
+                        : RAY
                 )
                 .u128();
         } else {

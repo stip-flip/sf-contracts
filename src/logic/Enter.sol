@@ -102,7 +102,6 @@ library Enter {
                 state.tickRatio,
                 state.tick
             );
-
             step.liquidityMoved = step.liquidityAvailable >
                 state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
@@ -128,12 +127,8 @@ library Enter {
                 state.totalLiquidities + step.liquidityAvailable
             );
 
-            if (
-                state.amountSpecifiedRemaining >
-                step.liquidityAvailable + step.feeAmount
-            ) {
-                state.amountSpecifiedRemaining -= (step.liquidityAvailable +
-                    step.feeAmount);
+            if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
+                state.amountSpecifiedRemaining -= step.liquidityAvailable;
 
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
@@ -146,6 +141,9 @@ library Enter {
                 ticks[tickNext].ratioOutside = FixedPointMathLib
                     .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioInside)
                     .u128();
+
+                // move on to the next tick
+                state.tick = tickNext;
             } else {
                 state.amountSpecifiedRemaining = 0;
 
@@ -159,7 +157,6 @@ library Enter {
                     true
                 );
             }
-
             state.totalLiquidities += step.liquidityMoved;
         }
 

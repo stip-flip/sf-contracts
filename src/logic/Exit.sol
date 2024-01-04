@@ -90,6 +90,7 @@ library Exit {
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
+            revert('ok');
             uint128 sharesRatio = ticks[state.tick].ratioInside;
             uint96 upperLiquidity;
             (step.liquidityAvailable, upperLiquidity, ) = ticks
