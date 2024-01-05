@@ -60,18 +60,19 @@ library Tick {
         mapping(int24 => Tick.Info) storage self,
         SharesRatioInsideParams memory params
     ) external view returns (uint128 sharesRatio) {
-        if (params.positionTick < params.currentTick) {
+        if (params.positionTick <= params.currentTick) {
+            console.log('hi', self[params.positionTick].ratioOutside);
+            console.logInt(params.positionTick);
             // the position tick is below the active tick, formula will be PnL / positionTick.ratioOutside
             sharesRatio = FixedPointMathLib
                 .mulDivDown(
                     params.pnl,
                     RAY,
-                    self[params.positionTick].ratioOutside > 0
-                        ? self[params.positionTick].ratioOutside
-                        : RAY
+                    self[params.positionTick].ratioOutside
                 )
                 .u128();
         } else {
+            console.log('hu');
             // the tick delta is above or wrapping the current tick, we just take the ratioInside of the next tick
             sharesRatio = self[params.positionTick].ratioInside;
         }
@@ -131,6 +132,7 @@ library Tick {
                     .mulDivDown(liquidity0 + liquidityMoved, RAY, liquidity)
                     .u128();
         } else {
+            console.log('exit tick ratio', liquidity0, liquidityMoved);
             return
                 FixedPointMathLib
                     .mulDivDown(liquidity0 - liquidityMoved, RAY, liquidity)
@@ -168,13 +170,14 @@ library Tick {
                     params.tickSpacing,
                     false
                 );
-            if (params.positionTick >= params.currentTick) {
+            if (params.positionTick > params.currentTick) {
                 // if the tick is above the active tick, we take the ratioInside of the next tick
                 // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
                 info.ratioInside = self[nextTick].ratioInside == 0
                     ? uint128(RAY)
                     : self[nextTick].ratioInside;
                 sharesRatio = info.ratioInside;
+                info.ratioOutside = RAY.u128();
             } else {
                 // if the tick is below the active tick, we take the ratioOutside of the next tick
                 // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
@@ -184,10 +187,11 @@ library Tick {
                 sharesRatio = FixedPointMathLib
                     .mulDivDown(params.pnl, RAY, info.ratioOutside)
                     .u128();
+                info.ratioInside = RAY.u128();
             }
             info.initialized = true;
         } else {
-            if (params.positionTick >= params.currentTick) {
+            if (params.positionTick > params.currentTick) {
                 // if the tick is above the active tick, we take the ratioInside of the next tick
                 // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
                 sharesRatio = info.ratioInside;

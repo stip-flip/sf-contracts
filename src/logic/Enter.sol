@@ -95,13 +95,18 @@ library Enter {
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() <= params.frLimit
         ) {
-            uint128 sharesRatio = ticks[state.tick].ratioInside;
+            uint128 sharesRatio = FixedPointMathLib
+                .mulDivDown(state.pnl, RAY, ticks[state.tick].ratioOutside)
+                .u128();
+
+            console.log('sr', sharesRatio, ticks[state.tick].ratioOutside);
 
             (, step.liquidityAvailable, ) = ticks.liquiditiesAvailable(
                 sharesRatio,
                 state.tickRatio,
                 state.tick
             );
+
             step.liquidityMoved = step.liquidityAvailable >
                 state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
@@ -121,11 +126,17 @@ library Enter {
                 state.totalLiquidities + step.liquidityMoved
             );
 
-            ticks[state.tick].ratioInside = Shares.computeRatio(
-                ticks[state.tick].ratioInside,
-                step.feeAmount,
-                state.totalLiquidities + step.liquidityAvailable
-            );
+            ticks[state.tick].ratioOutside = FixedPointMathLib
+                .mulDivDown(
+                    state.pnl,
+                    RAY,
+                    Shares.computeRatio(
+                        sharesRatio,
+                        step.feeAmount,
+                        state.totalLiquidities + step.liquidityAvailable
+                    )
+                )
+                .u128();
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
@@ -135,6 +146,8 @@ library Enter {
                     params.tickSpacing,
                     false
                 );
+                console.log('hi enter', ticks[tickNext].ratioInside);
+                console.logInt(tickNext);
 
                 state.tickRatio = 0;
                 // update the ratio outside of the tick we are "covering" with active liquidities
@@ -145,19 +158,19 @@ library Enter {
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
+                console.log('ho enter');
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio
-                // we remove the feeAmount from the liquidityMoved
                 state.tickRatio = ticks.newTickRatio(
-                    ticks[state.tick].ratioInside,
+                    sharesRatio,
                     state.tickRatio,
                     step.liquidityMoved,
                     state.tick,
                     true
                 );
             }
-            state.totalLiquidities += step.liquidityMoved;
+            state.totalLiquidities += step.liquidityMoved + step.feeAmount;
         }
 
         // update slot0 and slot1 storage variables
@@ -171,7 +184,7 @@ library Enter {
 
         liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
 
-        slot0.totalLiquidities = state.totalLiquidities;
+        slot0.totalLiquidities += liquidityMoved;
         slot0.pnl = state.pnl;
 
         emit Swap(liquidityMoved, state.tick);

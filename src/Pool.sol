@@ -584,9 +584,9 @@ contract Pool is IPool, IERC20 {
         external
         returns (uint96 liquidityMoved, uint swapFees, uint oracleSwapFees)
     {
+        console.log('exit');
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
-
         // translate the amount of derivatives to shares
         uint shares_ = FixedPointMathLib.mulDivDown(
             amount,
@@ -597,9 +597,11 @@ contract Pool is IPool, IERC20 {
         uint sharesBalance = shares[msg.sender];
 
         require(shares_ <= sharesBalance, 'NES');
-
+        console.log('tr', slot1.tickRatio);
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
+
+        console.log('tr', slot1.tickRatio);
 
         uint sv = sharesValue(shares_);
 
@@ -611,6 +613,7 @@ contract Pool is IPool, IERC20 {
                     WAD
                 )
             );
+        console.log('ttl before exit', slot0.totalLiquidities);
 
         (liquidityMoved, swapFees, oracleSwapFees) = Exit.swap(
             slot0,
@@ -635,6 +638,9 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities + liquidityMoved
             )
         );
+        console.log(liquidityMoved);
+        console.log('ttl after exit', slot0.totalLiquidities);
+        console.log('tick ratio', slot1.tickRatio);
 
         uint totalEarned;
 

@@ -90,7 +90,8 @@ library Exit {
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
-            revert('ok');
+            console.log('step');
+            console.logInt(state.tick);
             uint128 sharesRatio = ticks[state.tick].ratioInside;
             uint96 upperLiquidity;
             (step.liquidityAvailable, upperLiquidity, ) = ticks
@@ -100,6 +101,8 @@ library Exit {
                 state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
                 : step.liquidityAvailable;
+
+            console.log('liquidity moved', step.liquidityMoved);
 
             if (params.pnlSnapshot != 0) {
                 state.pnl = Shares.computeRatioWithPnL(
@@ -134,6 +137,7 @@ library Exit {
             );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
+                console.log('hey', step.liquidityAvailable);
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
@@ -141,11 +145,23 @@ library Exit {
                     params.tickSpacing,
                     true
                 );
+                console.logInt(tickNext);
 
                 state.tickRatio = RAY.u128();
                 // move on to the next tick
                 state.tick = tickNext;
+                // update the ratio inside of the tick we are uncovering
+                // ticks[tickNext].ratioInside = FixedPointMathLib
+                //     .mulDivDown(
+                //         slot0.pnl,
+                //         RAY,
+                //         ticks[tickNext].ratioOutside > 0
+                //             ? ticks[tickNext].ratioOutside
+                //             : RAY
+                //     )
+                //     .u128();
             } else {
+                console.log('hoy', step.liquidityAvailable);
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio

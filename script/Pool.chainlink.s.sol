@@ -64,8 +64,8 @@ contract PoolScript is Script {
     }
 }
 
-address constant STIP_BTC = 0x357169d2cC9E30fe1C89b9A36c00935e49B30a67;
-address constant STIP_ETH = 0x870b33f44C69E765EEf7a810eC5BC088140DfB4e;
+address constant STIP_BTC = 0x876423AED96C2139573F0E0160deC04E2c449B68;
+address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
 
 contract UpgradeScript is Script {
     function run() public {
