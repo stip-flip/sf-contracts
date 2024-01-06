@@ -40,8 +40,12 @@ library Enter {
     struct StepComputations {
         // how much is being swapped in in this step
         uint96 liquidityMoved;
+        // how much liquidity is present in the other side of the tick ratio
+        uint96 previousLiquidity;
         // how much liquidity is available in this step
         uint96 liquidityAvailable;
+        // how much liquidity are present in this tick
+        // uint96 liquidityInRange;
         // how much fee is being paid in this step
         uint96 feeAmount;
     }
@@ -80,7 +84,7 @@ library Enter {
         swapFees = FixedPointMathLib
             .mulDivUp(params.amountToSwap, params.fee, 1e4)
             .u96();
-
+        // we swap the amount of liquidities minus the swap fees that will compound back into the liquidity swapped
         state.amountSpecifiedRemaining -= swapFees;
 
         // some of the swap fees needs to be reserved for the oracle
@@ -97,11 +101,8 @@ library Enter {
         ) {
             uint128 sharesRatio = ticks[state.tick].ratioInside;
 
-            (, step.liquidityAvailable, ) = ticks.liquiditiesAvailable(
-                sharesRatio,
-                state.tickRatio,
-                state.tick
-            );
+            (step.previousLiquidity, step.liquidityAvailable, ) = ticks
+                .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
             step.liquidityMoved = step.liquidityAvailable >
                 state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
@@ -114,6 +115,14 @@ library Enter {
                     params.amountToSwap - swapFees - oracleFees
                 )
                 .u96();
+            // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
+            uint96 inactiveFee = FixedPointMathLib
+                .mulDivUp(
+                    step.feeAmount,
+                    step.previousLiquidity + step.liquidityMoved,
+                    state.totalLiquidities + step.liquidityMoved
+                )
+                .u96();
 
             state.pnl = Shares.computeRatio(
                 state.pnl,
@@ -123,12 +132,13 @@ library Enter {
 
             ticks[state.tick].ratioInside = Shares.computeRatio(
                 ticks[state.tick].ratioInside,
-                step.feeAmount,
-                state.totalLiquidities + step.liquidityAvailable
+                inactiveFee,
+                step.previousLiquidity + step.liquidityAvailable
             );
 
-            if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
-                state.amountSpecifiedRemaining -= step.liquidityAvailable;
+            if (state.amountSpecifiedRemaining > (step.liquidityAvailable)) {
+                console.log('hey');
+                state.amountSpecifiedRemaining -= (step.liquidityAvailable);
 
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
@@ -145,10 +155,10 @@ library Enter {
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
+                console.log('ho');
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio
-                // we remove the feeAmount from the liquidityMoved
                 state.tickRatio = ticks.newTickRatio(
                     ticks[state.tick].ratioInside,
                     state.tickRatio,
@@ -157,7 +167,8 @@ library Enter {
                     true
                 );
             }
-            state.totalLiquidities += step.liquidityMoved;
+            // the step fees have accumulated in the total liquidities
+            state.totalLiquidities += step.liquidityMoved + step.feeAmount;
         }
 
         // update slot0 and slot1 storage variables
@@ -171,7 +182,7 @@ library Enter {
 
         liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
 
-        slot0.totalLiquidities = state.totalLiquidities;
+        slot0.totalLiquidities += liquidityMoved - swapFees;
         slot0.pnl = state.pnl;
 
         emit Swap(liquidityMoved, state.tick);

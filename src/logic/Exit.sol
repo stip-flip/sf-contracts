@@ -38,6 +38,7 @@ library Exit {
     struct StepComputations {
         // how much is being swapped in in this step
         uint96 liquidityMoved;
+        uint96 upperLiquidity;
         // how much liquidity is available in this step
         uint96 liquidityAvailable;
         // how much fee is being paid in this step
@@ -90,10 +91,8 @@ library Exit {
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
-            revert('ok');
             uint128 sharesRatio = ticks[state.tick].ratioInside;
-            uint96 upperLiquidity;
-            (step.liquidityAvailable, upperLiquidity, ) = ticks
+            (step.liquidityAvailable, step.upperLiquidity, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
 
             step.liquidityMoved = step.liquidityAvailable >
@@ -111,7 +110,7 @@ library Exit {
                 ticks[state.tick].ratioInside = Shares.computeRatioWithPnL(
                     ticks[state.tick].ratioInside,
                     -params.pnlSnapshot,
-                    state.totalLiquidities + upperLiquidity
+                    state.totalLiquidities + step.upperLiquidity
                 );
 
                 params.pnlSnapshot = 0;
@@ -119,6 +118,15 @@ library Exit {
 
             step.feeAmount = FixedPointMathLib
                 .mulDivUp(step.liquidityMoved, swapFees, params.amountToSwap)
+                .u96();
+
+            // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
+            uint96 inactiveFee = FixedPointMathLib
+                .mulDivUp(
+                    step.feeAmount,
+                    step.liquidityAvailable,
+                    state.totalLiquidities + step.liquidityAvailable
+                )
                 .u96();
 
             state.pnl = Shares.computeRatio(
@@ -129,8 +137,8 @@ library Exit {
 
             ticks[state.tick].ratioInside = Shares.computeRatio(
                 ticks[state.tick].ratioInside,
-                step.feeAmount,
-                state.totalLiquidities + upperLiquidity
+                inactiveFee,
+                step.upperLiquidity + step.liquidityAvailable
             );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {

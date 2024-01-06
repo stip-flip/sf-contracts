@@ -494,6 +494,8 @@ contract Pool is IPool, IERC20 {
 
         debt[recipient] += (liquidityMoved - msg.value);
 
+        console.log(slot0.totalLiquidities, liquidityMoved);
+
         _mintShares(
             recipient,
             liquidityToShares(liquidityMoved - feeAmount - oracleSwapFees)
@@ -635,6 +637,9 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities + liquidityMoved
             )
         );
+
+        console.log(slot0.totalLiquidities);
+        console.log(slot1.tickRatio);
 
         uint totalEarned;
 
