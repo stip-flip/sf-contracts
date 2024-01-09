@@ -248,9 +248,6 @@ contract Pool is IPool, IERC20 {
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
-        console.log('ri', ticks[positionTick].ratioInside);
-        console.log('ro', ticks[positionTick].ratioOutside);
-
         if (amountToSwap > 0) {
             // secure the missing liquidities, swapping left to right
             uint96 liquidityMoved = SwapLogic.swap(
@@ -288,8 +285,6 @@ contract Pool is IPool, IERC20 {
                 })
             );
         }
-        console.log('ri', ticks[positionTick].ratioInside);
-        console.log('ro', ticks[positionTick].ratioOutside);
     }
 
     /// @inheritdoc IPoolActions

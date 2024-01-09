@@ -43,7 +43,7 @@ library Exit {
         uint96 liquidityAvailable;
         // how much fee is being paid in this step
         uint96 feeAmount;
-        uint96 actualTTL;
+        uint96 previousFee;
     }
 
     struct SwapParams {
@@ -75,8 +75,6 @@ library Exit {
         });
 
         StepComputations memory step;
-
-        step.actualTTL = slot0.totalLiquidities;
 
         // cache the amount of fees for this swap
         swapFees = FixedPointMathLib
@@ -145,8 +143,6 @@ library Exit {
                 .mulDivUp(step.liquidityMoved, swapFees, params.amountToSwap)
                 .u96();
 
-            step.actualTTL += step.feeAmount;
-
             console.log('fa', step.feeAmount);
             console.logInt(state.tick);
             // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
@@ -158,10 +154,12 @@ library Exit {
                 )
                 .u96();
 
+            console.log('ok');
+
             state.pnl = Shares.computeRatio(
                 state.pnl,
                 step.feeAmount,
-                step.actualTTL
+                (state.totalLiquidities + swapFees - step.previousFee)
             );
 
             ticks[state.tick].ratioInside = Shares.computeRatio(
@@ -205,7 +203,7 @@ library Exit {
             }
 
             state.totalLiquidities -= step.liquidityMoved;
-            step.actualTTL -= step.liquidityMoved;
+            step.previousFee = step.feeAmount;
         }
         // update slot0 and slot1 storage variables
         if (state.tick != slot1.tick) {

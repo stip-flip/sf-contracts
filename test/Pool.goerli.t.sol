@@ -158,7 +158,7 @@ contract PoolGoerli is Test {
         vm.stopPrank();
     }
 
-    function testMultipleMint() public {
+    function testTwoMint() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         factory = new PoolFactory();
 
@@ -205,6 +205,74 @@ contract PoolGoerli is Test {
             // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
             Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
                 Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        vm.stopPrank();
+    }
+
+    function testThreeMint() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        factory = new PoolFactory();
+
+        // have a price consumer of BTC/USD
+        // https://docs.chain.link/data-feeds/price-feeds/addresses
+        // BTC/USD price feed
+        PriceConsumer btcConsumer = new PriceConsumer(
+            0xA39434A63A52E749F02807ae27335515BA4b07F7,
+            100, // 1%
+            8
+        );
+
+        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        // deposit some initial liquidities in the pool
+        Pool(pool).mint{value: 0.5 ether}(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -1200
+        );
+
+        Pool(pool).mint{value: 0.5 ether}(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            -600
+        );
+
+        Pool(pool).mint{value: 3 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+
+        Pool(pool).enter{value: 2 ether}(
+            2 ether,
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value',
+            // Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(
+                    -600,
+                    vm.envAddress('DEPLOYER_ADDRESS')
+                ) +
+                Pool(pool).positionValue(
+                    -1200,
+                    vm.envAddress('DEPLOYER_ADDRESS')
+                )
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value',
+            // Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(
+                    -600,
+                    vm.envAddress('DEPLOYER_ADDRESS')
+                ) +
+                Pool(pool).positionValue(
+                    -1200,
+                    vm.envAddress('DEPLOYER_ADDRESS')
+                )
         );
 
         vm.stopPrank();
