@@ -383,7 +383,6 @@ contract Pool is IPool, IERC20 {
                 positionTick: positionTick
             })
         );
-        console.log(position.value(newRatio));
         return position.value(newRatio);
     }
 
@@ -494,8 +493,6 @@ contract Pool is IPool, IERC20 {
 
         // debt[recipient] += (liquidityMoved - msg.value);
 
-        console.log(slot0.totalLiquidities, liquidityMoved, feeAmount);
-
         _mintShares(recipient, liquidityToShares(liquidityMoved));
 
         if (oracleSwapFees > 0) {
@@ -583,7 +580,6 @@ contract Pool is IPool, IERC20 {
         external
         returns (uint96 liquidityMoved, uint swapFees, uint oracleSwapFees)
     {
-        console.log('exit');
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
 
@@ -602,8 +598,6 @@ contract Pool is IPool, IERC20 {
         rebalance();
 
         uint sv = sharesValue(shares_);
-
-        console.log(sv);
 
         int traderPnl = int(sv) -
             int(
@@ -639,9 +633,6 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities + liquidityMoved
             )
         );
-
-        console.log(slot0.totalLiquidities);
-        console.log(slot1.tickRatio);
 
         uint totalEarned;
 

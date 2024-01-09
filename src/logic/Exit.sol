@@ -95,7 +95,6 @@ library Exit {
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
-            console.log('step', state.tickRatio);
             // use a sharesRatio intact from the fees accumulating during the exit
             uint128 sharesRatio = state.tickRatio == RAY
                 ? FixedPointMathLib
@@ -106,10 +105,8 @@ library Exit {
 
             (step.liquidityAvailable, step.upperLiquidity, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
-            console.log('la', step.liquidityAvailable, step.upperLiquidity);
 
             if (params.pnlSnapshot != 0) {
-                console.log('pnlSnapshot');
                 // PnL needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
                 int96 inactivePnL = FixedPointMathLib
                     .iMulDivUp(
@@ -143,8 +140,6 @@ library Exit {
                 .mulDivUp(step.liquidityMoved, swapFees, params.amountToSwap)
                 .u96();
 
-            console.log('fa', step.feeAmount);
-            console.logInt(state.tick);
             // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
             uint96 inactiveFee = FixedPointMathLib
                 .mulDivUp(
@@ -153,8 +148,6 @@ library Exit {
                     state.totalLiquidities
                 )
                 .u96();
-
-            console.log('ok');
 
             state.pnl = Shares.computeRatio(
                 state.pnl,
@@ -169,7 +162,6 @@ library Exit {
             );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
-                console.log('hey');
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
@@ -179,8 +171,6 @@ library Exit {
                 );
 
                 state.tickRatio = RAY.u128();
-                console.logInt(tickNext);
-                console.log(ticks[tickNext].ratioOutside);
                 // update the ratio inside of the tick we are "uncovering"
                 ticks[tickNext].ratioInside = FixedPointMathLib
                     .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioOutside)
@@ -189,7 +179,6 @@ library Exit {
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
-                console.log('ho');
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio

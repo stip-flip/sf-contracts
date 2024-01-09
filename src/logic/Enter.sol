@@ -115,7 +115,6 @@ library Enter {
                 )
                 .u96();
 
-            console.log('fa', step.feeAmount);
             // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
             uint96 inactiveFee = FixedPointMathLib
                 .mulDivUp(
@@ -138,7 +137,6 @@ library Enter {
             );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
-                console.log('hey');
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
 
                 int24 tickNext = tickBitmap.nextInitializedTick(
@@ -156,7 +154,6 @@ library Enter {
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
-                console.log('ho');
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio
@@ -180,7 +177,6 @@ library Enter {
         if (slot1.tickRatio != state.tickRatio) {
             slot1.tickRatio = state.tickRatio;
         }
-        console.log('s.ttl', state.totalLiquidities);
         liquidityMoved = state.totalLiquidities - slot0.totalLiquidities;
 
         slot0.totalLiquidities = state.totalLiquidities;
