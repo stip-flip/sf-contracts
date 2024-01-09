@@ -60,18 +60,21 @@ library Tick {
         mapping(int24 => Tick.Info) storage self,
         SharesRatioInsideParams memory params
     ) external view returns (uint128 sharesRatio) {
+        console.log('getSharesRatioInside');
+        console.logInt(params.positionTick);
+        console.logInt(params.currentTick);
         if (params.positionTick < params.currentTick) {
+            console.log('hoy');
             // the position tick is below the active tick, formula will be PnL / positionTick.ratioOutside
             sharesRatio = FixedPointMathLib
                 .mulDivDown(
                     params.pnl,
                     RAY,
-                    self[params.positionTick].ratioOutside > 0
-                        ? self[params.positionTick].ratioOutside
-                        : RAY
+                    self[params.positionTick].ratioOutside
                 )
                 .u128();
         } else {
+            console.log('huy');
             // the tick delta is above or wrapping the current tick, we just take the ratioInside of the next tick
             sharesRatio = self[params.positionTick].ratioInside;
         }
@@ -174,6 +177,9 @@ library Tick {
                 info.ratioInside = self[nextTick].ratioInside == 0
                     ? uint128(RAY)
                     : self[nextTick].ratioInside;
+
+                info.ratioOutside = RAY.u128();
+
                 sharesRatio = info.ratioInside;
             } else {
                 // if the tick is below the active tick, we take the ratioOutside of the next tick
@@ -181,6 +187,9 @@ library Tick {
                 info.ratioOutside = self[nextTick].ratioOutside == 0
                     ? uint128(RAY)
                     : self[nextTick].ratioOutside;
+
+                info.ratioInside = RAY.u128();
+
                 sharesRatio = FixedPointMathLib
                     .mulDivDown(params.pnl, RAY, info.ratioOutside)
                     .u128();

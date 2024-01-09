@@ -1,7 +1,7 @@
 pragma solidity >=0.8.6;
 
 import './Constants.sol';
-import '@solmate/utils/FixedPointMathLib.sol';
+import './FixedPointMathLib.sol';
 
 library Shares {
     /// @notice for each unit of liquidity in the pool and given the pnl snapshot, compute the new shares ratio

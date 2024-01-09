@@ -1,6 +1,5 @@
 pragma solidity ^0.8.0;
 
-// import '@solmate/utils/FixedPointMathLib.sol';
 import '../libraries/SafeCast.sol';
 import '../libraries/Tick.sol';
 import '../libraries/Shares.sol';
@@ -85,7 +84,7 @@ library Enter {
             .mulDivUp(params.amountToSwap, params.fee, 1e4)
             .u96();
         // we swap the amount of liquidities minus the swap fees that will compound back into the liquidity swapped
-        state.amountSpecifiedRemaining -= swapFees;
+        state.amountSpecifiedRemaining -= swapFees * 2;
 
         // some of the swap fees needs to be reserved for the oracle
         oracleFees = FixedPointMathLib
@@ -112,9 +111,11 @@ library Enter {
                 .mulDivUp(
                     step.liquidityMoved,
                     swapFees,
-                    params.amountToSwap - swapFees - oracleFees
+                    params.amountToSwap - (swapFees * 2) - oracleFees
                 )
                 .u96();
+
+            console.log('fa', step.feeAmount);
             // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
             uint96 inactiveFee = FixedPointMathLib
                 .mulDivUp(
@@ -136,9 +137,9 @@ library Enter {
                 step.previousLiquidity + step.liquidityAvailable
             );
 
-            if (state.amountSpecifiedRemaining > (step.liquidityAvailable)) {
+            if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
                 console.log('hey');
-                state.amountSpecifiedRemaining -= (step.liquidityAvailable);
+                state.amountSpecifiedRemaining -= step.liquidityAvailable;
 
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
@@ -162,7 +163,7 @@ library Enter {
                 state.tickRatio = ticks.newTickRatio(
                     ticks[state.tick].ratioInside,
                     state.tickRatio,
-                    step.liquidityMoved,
+                    step.liquidityMoved + inactiveFee,
                     state.tick,
                     true
                 );
@@ -179,10 +180,10 @@ library Enter {
         if (slot1.tickRatio != state.tickRatio) {
             slot1.tickRatio = state.tickRatio;
         }
+        console.log('s.ttl', state.totalLiquidities);
+        liquidityMoved = state.totalLiquidities - slot0.totalLiquidities;
 
-        liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
-
-        slot0.totalLiquidities += liquidityMoved - swapFees;
+        slot0.totalLiquidities = state.totalLiquidities;
         slot0.pnl = state.pnl;
 
         emit Swap(liquidityMoved, state.tick);

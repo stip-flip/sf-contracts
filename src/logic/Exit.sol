@@ -43,6 +43,7 @@ library Exit {
         uint96 liquidityAvailable;
         // how much fee is being paid in this step
         uint96 feeAmount;
+        uint96 actualTTL;
     }
 
     struct SwapParams {
@@ -75,6 +76,8 @@ library Exit {
 
         StepComputations memory step;
 
+        step.actualTTL = slot0.totalLiquidities;
+
         // cache the amount of fees for this swap
         swapFees = FixedPointMathLib
             .mulDivUp(params.amountToSwap, params.fee, 1e4)
@@ -86,21 +89,38 @@ library Exit {
 
         swapFees -= oracleFees;
 
+        // // fees will be accumulated BEFORE we swap, so amountSpecifiedRemaining needs to be increased by the swapfees
+        // state.amountSpecifiedRemaining += swapFees;
+
         // continue swapping as long as we haven't used the entire input and haven't reached the price limit
         while (
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
-            uint128 sharesRatio = ticks[state.tick].ratioInside;
+            console.log('step', state.tickRatio);
+            // use a sharesRatio intact from the fees accumulating during the exit
+            uint128 sharesRatio = state.tickRatio == RAY
+                ? FixedPointMathLib
+                    .mulDivDown(slot0.pnl, RAY, ticks[state.tick].ratioOutside)
+                    .u128()
+                : ticks[state.tick].ratioInside;
+            // uint128 sharesRatio = ticks[state.tick].ratioInside;
+
             (step.liquidityAvailable, step.upperLiquidity, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
-
-            step.liquidityMoved = step.liquidityAvailable >
-                state.amountSpecifiedRemaining
-                ? state.amountSpecifiedRemaining
-                : step.liquidityAvailable;
+            console.log('la', step.liquidityAvailable, step.upperLiquidity);
 
             if (params.pnlSnapshot != 0) {
+                console.log('pnlSnapshot');
+                // PnL needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
+                int96 inactivePnL = FixedPointMathLib
+                    .iMulDivUp(
+                        params.pnlSnapshot,
+                        step.liquidityAvailable,
+                        state.totalLiquidities
+                    )
+                    .i96();
+
                 state.pnl = Shares.computeRatioWithPnL(
                     state.pnl,
                     -params.pnlSnapshot,
@@ -109,39 +129,49 @@ library Exit {
 
                 ticks[state.tick].ratioInside = Shares.computeRatioWithPnL(
                     ticks[state.tick].ratioInside,
-                    -params.pnlSnapshot,
-                    state.totalLiquidities + step.upperLiquidity
+                    -inactivePnL,
+                    step.upperLiquidity + step.liquidityAvailable
                 );
 
                 params.pnlSnapshot = 0;
             }
 
+            step.liquidityMoved = step.liquidityAvailable >
+                state.amountSpecifiedRemaining
+                ? state.amountSpecifiedRemaining
+                : step.liquidityAvailable;
+
             step.feeAmount = FixedPointMathLib
                 .mulDivUp(step.liquidityMoved, swapFees, params.amountToSwap)
                 .u96();
 
+            step.actualTTL += step.feeAmount;
+
+            console.log('fa', step.feeAmount);
+            console.logInt(state.tick);
             // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
             uint96 inactiveFee = FixedPointMathLib
                 .mulDivUp(
                     step.feeAmount,
-                    step.liquidityAvailable,
-                    state.totalLiquidities + step.liquidityAvailable
+                    step.liquidityMoved,
+                    state.totalLiquidities
                 )
                 .u96();
 
             state.pnl = Shares.computeRatio(
                 state.pnl,
                 step.feeAmount,
-                state.totalLiquidities
+                step.actualTTL
             );
 
             ticks[state.tick].ratioInside = Shares.computeRatio(
                 ticks[state.tick].ratioInside,
                 inactiveFee,
-                step.upperLiquidity + step.liquidityAvailable
+                step.liquidityAvailable + step.upperLiquidity
             );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
+                console.log('hey');
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
@@ -151,9 +181,17 @@ library Exit {
                 );
 
                 state.tickRatio = RAY.u128();
+                console.logInt(tickNext);
+                console.log(ticks[tickNext].ratioOutside);
+                // update the ratio inside of the tick we are "uncovering"
+                ticks[tickNext].ratioInside = FixedPointMathLib
+                    .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioOutside)
+                    .u128();
+
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
+                console.log('ho');
                 state.amountSpecifiedRemaining = 0;
 
                 // recompute the tickRatio
@@ -165,7 +203,9 @@ library Exit {
                     false
                 );
             }
+
             state.totalLiquidities -= step.liquidityMoved;
+            step.actualTTL -= step.liquidityMoved;
         }
         // update slot0 and slot1 storage variables
         if (state.tick != slot1.tick) {

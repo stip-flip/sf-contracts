@@ -1,9 +1,9 @@
 pragma solidity >=0.8.6;
 
-import '@solmate/utils/FixedPointMathLib.sol';
-
-import './libraries/Constants.sol';
 import './interfaces/IOracleView.sol';
+
+import './libraries/FixedPointMathLib.sol';
+import './libraries/Constants.sol';
 import './libraries/TransferHelper.sol';
 
 /// @notice a block is a blob of transactions to be submitted at the next price to the pool

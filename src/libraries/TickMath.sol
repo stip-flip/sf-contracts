@@ -5,7 +5,7 @@ import './LiquidityMath.sol';
 import './SafeCast.sol';
 import './Constants.sol';
 
-import '@solmate/utils/FixedPointMathLib.sol';
+import './FixedPointMathLib.sol';
 
 import 'forge-std/console.sol';
 

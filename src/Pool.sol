@@ -248,6 +248,9 @@ contract Pool is IPool, IERC20 {
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
+        console.log('ri', ticks[positionTick].ratioInside);
+        console.log('ro', ticks[positionTick].ratioOutside);
+
         if (amountToSwap > 0) {
             // secure the missing liquidities, swapping left to right
             uint96 liquidityMoved = SwapLogic.swap(
@@ -285,6 +288,8 @@ contract Pool is IPool, IERC20 {
                 })
             );
         }
+        console.log('ri', ticks[positionTick].ratioInside);
+        console.log('ro', ticks[positionTick].ratioOutside);
     }
 
     /// @inheritdoc IPoolActions
@@ -383,7 +388,7 @@ contract Pool is IPool, IERC20 {
                 positionTick: positionTick
             })
         );
-
+        console.log(position.value(newRatio));
         return position.value(newRatio);
     }
 
@@ -488,18 +493,15 @@ contract Pool is IPool, IERC20 {
         );
 
         // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
-        require(liquidityMoved == amount, 'LIM');
+        require((liquidityMoved + feeAmount + oracleSwapFees) >= amount, 'LIM');
 
         slot2.traderLiquidities += liquidityMoved;
 
-        debt[recipient] += (liquidityMoved - msg.value);
+        // debt[recipient] += (liquidityMoved - msg.value);
 
-        console.log(slot0.totalLiquidities, liquidityMoved);
+        console.log(slot0.totalLiquidities, liquidityMoved, feeAmount);
 
-        _mintShares(
-            recipient,
-            liquidityToShares(liquidityMoved - feeAmount - oracleSwapFees)
-        );
+        _mintShares(recipient, liquidityToShares(liquidityMoved));
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle
@@ -586,6 +588,7 @@ contract Pool is IPool, IERC20 {
         external
         returns (uint96 liquidityMoved, uint swapFees, uint oracleSwapFees)
     {
+        console.log('exit');
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
 
@@ -605,6 +608,8 @@ contract Pool is IPool, IERC20 {
 
         uint sv = sharesValue(shares_);
 
+        console.log(sv);
+
         int traderPnl = int(sv) -
             int(
                 FixedPointMathLib.mulDivUp(
@@ -613,6 +618,8 @@ contract Pool is IPool, IERC20 {
                     WAD
                 )
             );
+
+        console.logInt(traderPnl);
 
         (liquidityMoved, swapFees, oracleSwapFees) = Exit.swap(
             slot0,

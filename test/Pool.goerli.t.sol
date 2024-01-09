@@ -150,6 +150,11 @@ contract PoolGoerli is Test {
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
+        console.log(
+            'position value',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
         vm.stopPrank();
     }
 
@@ -183,13 +188,24 @@ contract PoolGoerli is Test {
 
         console.log(
             'position value',
-            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
-            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
-            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
-                Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+            // Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(
+                    -1200,
+                    vm.envAddress('DEPLOYER_ADDRESS')
+                )
         );
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value',
+            // Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
 
         vm.stopPrank();
     }
