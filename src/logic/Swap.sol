@@ -25,8 +25,6 @@ library SwapLogic {
         uint96 amountSpecifiedRemaining;
         // the current tick we are on
         int24 tick;
-        // the current total liquidities actives
-        uint96 totalLiquidities;
         // the current pnl of the pool
         uint128 pnl;
         // the current tick ratio of active/inactive liquidity, all liquidity active is RAY 1e27
@@ -58,7 +56,6 @@ library SwapLogic {
                 ? uint96(params.amountToSwap)
                 : uint96(-params.amountToSwap),
             tick: slot1.tick,
-            totalLiquidities: slot0.totalLiquidities,
             tickRatio: slot1.tickRatio,
             pnl: slot0.pnl
         });
@@ -101,11 +98,11 @@ library SwapLogic {
                         .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioInside)
                         .u128();
                 } else {
-                    ticks[state.tick].ratioInside = FixedPointMathLib
+                    ticks[tickNext].ratioInside = FixedPointMathLib
                         .mulDivDown(
                             state.pnl,
                             RAY,
-                            ticks[state.tick].ratioOutside
+                            ticks[tickNext].ratioOutside
                         )
                         .u128();
                 }
@@ -126,12 +123,6 @@ library SwapLogic {
                     enter
                 );
             }
-
-            if (enter) {
-                state.totalLiquidities += step.liquidityMoved;
-            } else {
-                state.totalLiquidities -= step.liquidityMoved;
-            }
         }
 
         // update slot0 and slot1 storage variables
@@ -151,7 +142,7 @@ library SwapLogic {
             ) -
             state.amountSpecifiedRemaining;
 
-        slot0.totalLiquidities = state.totalLiquidities;
+        // slot0.totalLiquidities = state.totalLiquidities;
 
         emit Swap(liquidityMoved, state.tick);
     }

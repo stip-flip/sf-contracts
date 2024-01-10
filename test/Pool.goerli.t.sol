@@ -8,6 +8,8 @@ import '../src/chainlink/PriceConsumer.sol';
 
 import '../src/test/MockERC20.sol';
 
+import '../src/test/MockOracle.sol';
+
 import 'forge-std/Test.sol';
 
 address constant STIP_BTC = 0x876423AED96C2139573F0E0160deC04E2c449B68;
@@ -16,20 +18,22 @@ address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
 contract PoolGoerli is Test {
     PoolFactory public factory;
     address mockERC20;
-    PriceConsumer mockOracle;
+    MockOracle mockOracle = new MockOracle();
 
     Pool stipETH;
     Pool stipBTC;
 
     function setUp() public {
         // vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10321632);
-        vm.selectFork(goerliFork);
+        // uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10321632);
+        // vm.selectFork(goerliFork);
         // stipETH = Pool(STIP_ETH);
         // stipBTC = Pool(STIP_BTC);
         // ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
         // ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         // vm.stopPrank();
+        mockOracle.setPrice(1 ether);
+        deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
     }
 
     function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
@@ -122,13 +126,13 @@ contract PoolGoerli is Test {
         // have a price consumer of BTC/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
-        PriceConsumer btcConsumer = new PriceConsumer(
-            0xA39434A63A52E749F02807ae27335515BA4b07F7,
-            100, // 1%
-            8
-        );
+        // PriceConsumer btcConsumer = new PriceConsumer(
+        //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
+        //     100, // 1%
+        //     8
+        // );
 
-        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
         // deposit some initial liquidities in the pool
         // Pool(pool).mint{value: 1 ether}(
         //     vm.envAddress('DEPLOYER_ADDRESS'),
@@ -138,7 +142,6 @@ contract PoolGoerli is Test {
         Pool(pool).mint{value: 4 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
 
         Pool(pool).enter{value: 2 ether}(
-            2 ether,
             604462000000000000000000,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
@@ -147,6 +150,8 @@ contract PoolGoerli is Test {
             'position value',
             Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
         );
+        // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
@@ -165,13 +170,13 @@ contract PoolGoerli is Test {
         // have a price consumer of BTC/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
-        PriceConsumer btcConsumer = new PriceConsumer(
-            0xA39434A63A52E749F02807ae27335515BA4b07F7,
-            100, // 1%
-            8
-        );
+        // PriceConsumer btcConsumer = new PriceConsumer(
+        //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
+        //     100, // 1%
+        //     8
+        // );
 
-        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
         // deposit some initial liquidities in the pool
         Pool(pool).mint{value: 1 ether}(
             vm.envAddress('DEPLOYER_ADDRESS'),
@@ -181,7 +186,6 @@ contract PoolGoerli is Test {
         Pool(pool).mint{value: 3 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
 
         Pool(pool).enter{value: 2 ether}(
-            2 ether,
             604462000000000000000000,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
@@ -197,6 +201,9 @@ contract PoolGoerli is Test {
                 )
         );
 
+        // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 ether);
+
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
         console.log(
@@ -210,7 +217,7 @@ contract PoolGoerli is Test {
         vm.stopPrank();
     }
 
-    function testThreeMint() public {
+    function testZThreeMint() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         factory = new PoolFactory();
 
@@ -222,8 +229,9 @@ contract PoolGoerli is Test {
             100, // 1%
             8
         );
+        // MockOracle mockOracle = new MockOracle();
 
-        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
         // deposit some initial liquidities in the pool
         Pool(pool).mint{value: 0.5 ether}(
             vm.envAddress('DEPLOYER_ADDRESS'),
@@ -238,7 +246,6 @@ contract PoolGoerli is Test {
         Pool(pool).mint{value: 3 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
 
         Pool(pool).enter{value: 2 ether}(
-            2 ether,
             604462000000000000000000,
             vm.envAddress('DEPLOYER_ADDRESS')
         );
@@ -257,6 +264,9 @@ contract PoolGoerli is Test {
                     vm.envAddress('DEPLOYER_ADDRESS')
                 )
         );
+
+        // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 

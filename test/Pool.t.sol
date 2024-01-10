@@ -153,7 +153,7 @@ contract PoolTest is Test {
         vm.startPrank(vm.addr(2));
         // we expect it to revert because the pool is empty
         vm.expectRevert();
-        pool.enter{value: 1 ether}(1e18, type(int80).max, vm.addr(2));
+        pool.enter{value: 1 ether}(type(int80).max, vm.addr(2));
         vm.stopPrank();
         vm.startPrank(vm.addr(1));
         pool.mint{value: 1 ether}(vm.addr(1), -1200);
@@ -161,9 +161,9 @@ contract PoolTest is Test {
 
         vm.startPrank(vm.addr(2));
         // enter without leverage
-        pool.enter{value: 0.5 ether}(1 ether, type(int80).max, vm.addr(2));
-        console.log('t.debt', pool.debt(vm.addr(2)));
-        assertGt(pool.debt(vm.addr(2)), 0, 't.debt>0');
+        pool.enter{value: 1 ether}(type(int80).max, vm.addr(2));
+        // console.log('t.debt', pool.debt(vm.addr(2)));
+        // assertGt(pool.debt(vm.addr(2)), 0, 't.debt>0');
         vm.stopPrank();
     }
 
@@ -173,7 +173,7 @@ contract PoolTest is Test {
         vm.stopPrank();
 
         vm.startPrank(vm.addr(2));
-        pool.enter{value: 1 ether}(1 ether, type(int80).max, vm.addr(2));
+        pool.enter{value: 1 ether}(type(int80).max, vm.addr(2));
 
         console.log('balanceOf: ', pool.balanceOf(vm.addr(2)));
         console.log('totalLiquidities: ', getSlot0().totalLiquidities);
@@ -211,7 +211,6 @@ contract PoolTest is Test {
         // have a trader entering the pool to activate some liquidities
         vm.startPrank(vm.addr(2));
         (uint lm, uint feeAmount, uint oracleFee) = pool.enter{value: 1 ether}(
-            1 ether,
             type(int80).max,
             vm.addr(2)
         );
@@ -267,7 +266,6 @@ contract PoolTest is Test {
         // have a trader entering the pool to activate some liquidities
         vm.startPrank(vm.addr(2));
         (uint lm, uint feeAmount, uint oracleFee) = pool.enter{value: 1 ether}(
-            1 ether,
             type(int80).max,
             vm.addr(2)
         );
@@ -358,7 +356,6 @@ contract PoolTest is Test {
 
         vm.startPrank(vm.addr(2));
         (uint lm, uint feeAmount, uint oracleFees) = pool.enter{value: 1 ether}(
-            1 ether,
             type(int80).max,
             vm.addr(2)
         );

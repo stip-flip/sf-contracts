@@ -116,7 +116,7 @@ library FixedPointMathLib {
         return
             x > 0
                 ? int(mulDivUp(uint256(x), y, denominator))
-                : int(mulDivUp(uint256(-x), y, denominator));
+                : -int(mulDivUp(uint256(-x), y, denominator));
     }
 
     // function mulDivUp(

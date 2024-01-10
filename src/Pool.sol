@@ -73,9 +73,6 @@ contract Pool is IPool, IERC20 {
     // this let us compute their PnL easily.
     mapping(address => uint) internal averageSharesValue;
 
-    // the debt for each user
-    mapping(address => uint) public debt;
-
     mapping(address => uint) public nonces;
 
     /// @inheritdoc IPoolState
@@ -225,7 +222,7 @@ contract Pool is IPool, IERC20 {
     ) external payable override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
-
+        // if depositing in the active range, liquidityActive will be positive
         (, int96 liquidityActive, ) = PositionLogic.mintPosition(
             slot0,
             slot1,
@@ -249,7 +246,8 @@ contract Pool is IPool, IERC20 {
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
         if (amountToSwap > 0) {
-            // secure the missing liquidities, swapping left to right
+            // secure the missing liquidities (the debt still being higher than the liquidity deposited),
+            // swapping left to right
             uint96 liquidityMoved = SwapLogic.swap(
                 slot0,
                 slot1,
@@ -261,17 +259,11 @@ contract Pool is IPool, IERC20 {
                     tickSpacing: tickSpacing
                 })
             );
-            // decrease totalLiquidities as it has been increase in the previous swap
-            // @todo check the overflow
-            slot0.totalLiquidities -= uint96(amountToSwap);
 
             if (liquidityMoved != uint96(amountToSwap)) {
                 poolDebt = uint96(amountToSwap) - liquidityMoved;
             }
-            // there is the case where minting is used to compound the fees, in that case liquidityActive might increase
         } else if (amountToSwap < 0) {
-            // increase totalLiquidities as it will be decreased in the following swap
-            slot0.totalLiquidities += uint96(-amountToSwap);
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -296,7 +288,7 @@ contract Pool is IPool, IERC20 {
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
-
+        // if removing some liquidity active, liquidityActive will be negative
         (int96 liquidityActive, ) = PositionLogic.burnPosition(
             slot0,
             slot1,
@@ -313,41 +305,21 @@ contract Pool is IPool, IERC20 {
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
-        // if we are removing "active liquidities", ie liquidities below the current FR, swap them out
-        if (amountToSwap > 0) {
-            slot0.totalLiquidities -= uint96(amountToSwap);
-            // secure the removed liquidities, swapping left to right
-            SwapLogic.swap(
-                slot0,
-                slot1,
-                ticks,
-                tickBitmap,
-                SwapLogic.SwapParams({
-                    amountToSwap: amountToSwap,
-                    frLimit: slot1.rightMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing
-                })
-            );
+        // secure the removed liquidities, swapping left to right
+        uint96 liquidityMoved = SwapLogic.swap(
+            slot0,
+            slot1,
+            ticks,
+            tickBitmap,
+            SwapLogic.SwapParams({
+                amountToSwap: amountToSwap,
+                frLimit: slot1.rightMostInitializedTick.iToFR(),
+                tickSpacing: tickSpacing
+            })
+        );
 
-            // if (liquidityMoved != uint96(-liquidityActive)) {
-            //     poolDebt = uint96(-liquidityActive) - liquidityMoved;
-            // }
-            // there is the case where burning is used to compound the fees,
-            // in that case liquidityActive might increase
-        } else if (amountToSwap < 0) {
-            slot0.totalLiquidities += uint96(-amountToSwap);
-            // release the added liquidities, swapping right to left
-            SwapLogic.swap(
-                slot0,
-                slot1,
-                ticks,
-                tickBitmap,
-                SwapLogic.SwapParams({
-                    amountToSwap: amountToSwap,
-                    frLimit: slot1.leftMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing
-                })
-            );
+        if (liquidityMoved != uint96(amountToSwap)) {
+            poolDebt = uint96(amountToSwap) - liquidityMoved;
         }
 
         TransferHelper.safeTransferETH(recipient, liquidityAndPnLDelta);
@@ -460,7 +432,6 @@ contract Pool is IPool, IERC20 {
     }
 
     function enter(
-        uint96 amount,
         int80 frLimit,
         address recipient
     )
@@ -468,7 +439,6 @@ contract Pool is IPool, IERC20 {
         payable
         returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees)
     {
-        require(amount >= msg.value, 'AM');
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
@@ -478,7 +448,7 @@ contract Pool is IPool, IERC20 {
             ticks,
             tickBitmap,
             Enter.SwapParams({
-                amountToSwap: amount,
+                amountToSwap: uint96(msg.value),
                 frLimit: frLimit,
                 tickSpacing: tickSpacing,
                 fee: fee,
@@ -487,11 +457,12 @@ contract Pool is IPool, IERC20 {
         );
 
         // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
-        require((liquidityMoved + feeAmount + oracleSwapFees) >= amount, 'LIM');
+        require(
+            (liquidityMoved + feeAmount + oracleSwapFees) >= msg.value,
+            'LIM'
+        );
 
         slot2.traderLiquidities += liquidityMoved;
-
-        // debt[recipient] += (liquidityMoved - msg.value);
 
         _mintShares(recipient, liquidityToShares(liquidityMoved));
 
@@ -608,8 +579,6 @@ contract Pool is IPool, IERC20 {
                 )
             );
 
-        console.logInt(traderPnl);
-
         (liquidityMoved, swapFees, oracleSwapFees) = Exit.swap(
             slot0,
             slot1,
@@ -634,27 +603,7 @@ contract Pool is IPool, IERC20 {
             )
         );
 
-        uint totalEarned;
-
-        // reduce the debt pro rata to the amount of shares burned
-        if (debt[msg.sender] > 0) {
-            uint debtBurnt = FixedPointMathLib.mulDivDown(
-                debt[msg.sender],
-                shares_,
-                sharesBalance
-            );
-
-            totalEarned =
-                liquidityMoved -
-                debtBurnt -
-                swapFees -
-                oracleSwapFees;
-
-            debt[msg.sender] -= debtBurnt;
-            // reduce the debt pro rata to the shares burned
-        } else {
-            totalEarned = liquidityMoved - swapFees - oracleSwapFees;
-        }
+        uint totalEarned = liquidityMoved - swapFees - oracleSwapFees;
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
 
@@ -720,9 +669,11 @@ contract Pool is IPool, IERC20 {
         );
         if (liquidityToMove > 0) {
             poolDebt = uint96(liquidityToMove) - liquidityMoved;
+            slot0.totalLiquidities += liquidityMoved;
         } else {
             // if liquidityToMove is negative, the debt was repaid already
             poolDebt = 0;
+            slot0.totalLiquidities -= liquidityMoved;
         }
     }
 
@@ -768,30 +719,6 @@ contract Pool is IPool, IERC20 {
     //         );
     // }
 
-    /// @notice return the current user leverage in the pool
-    /// @param user the address of the user
-    function leverage(address user) public view returns (uint) {
-        if (debt[user] == 0) return 0;
-        return
-            FixedPointMathLib.mulDivDown(
-                sharesValueWithRebalance(shares[user]),
-                1e18,
-                sharesValueWithRebalance(shares[user]) - debt[user]
-            );
-    }
-
-    /// @notice return the current user liquidation price
-    /// @param user the address of the user
-    function liquidationPrice(address user) public view returns (uint) {
-        if (debt[user] == 0) return 0;
-        return
-            FixedPointMathLib.mulDivDown(
-                FixedPointMathLib.mulDivDown(debt[user], COLLATERAL_RATIO, 1e4),
-                1e18,
-                sharesValueWithRebalance(shares[user])
-            );
-    }
-
     /// @notice return the current user PnL
     /// @param user the address of the user
     function traderPnL(address user) public view returns (int) {
@@ -806,17 +733,10 @@ contract Pool is IPool, IERC20 {
             );
     }
 
-    function isLiquidatable(address owner) public view returns (bool) {
-        if (debt[owner] == 0) return false;
-        return
-            sharesValueWithRebalance(shares[owner]) <
-            FixedPointMathLib.mulDivDown(debt[owner], COLLATERAL_RATIO, 1e4);
-    }
-
     function balanceOf(address owner) public view override returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
-                sharesValueWithRebalance(shares[owner]) - debt[owner],
+                sharesValueWithRebalance(shares[owner]),
                 1e6,
                 getPrice()
             );
@@ -908,8 +828,8 @@ contract Pool is IPool, IERC20 {
     }
 
     function _transferShares(address to, uint amount) public returns (bool) {
+        // just let it underflow if amount is too high
         shares[msg.sender] -= amount;
-        require(!isLiquidatable(msg.sender), 'UW');
 
         averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
@@ -948,9 +868,9 @@ contract Pool is IPool, IERC20 {
         if (allowed != type(uint).max)
             allowance[from][msg.sender] = allowed - amount;
 
+        // just let it underflow if amount is higher than balance
         shares[from] -= amount;
 
-        require(!isLiquidatable(msg.sender), 'UW');
         averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.

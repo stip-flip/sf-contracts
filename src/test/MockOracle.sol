@@ -3,6 +3,8 @@ import '../interfaces/IOracle.sol';
 
 import '../libraries/SafeCast.sol';
 
+import 'forge-std/console.sol';
+
 contract MockOracle is IOracle {
     using SafeCast for uint;
     uint128 internal price;
