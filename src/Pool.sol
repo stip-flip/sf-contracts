@@ -682,8 +682,6 @@ contract Pool is IPool, IERC20 {
         }
         int96 accFR = _accumulatedFR();
 
-        console.logInt(accFR);
-
         slot2.lastUpdate = uint64(block.timestamp);
 
         // pnl += (accFR * PRECISION) / int(totalLiquidities);

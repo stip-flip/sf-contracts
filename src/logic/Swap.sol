@@ -50,8 +50,6 @@ library SwapLogic {
         SwapParams memory params
     ) internal returns (uint96 liquidityMoved) {
         bool enter = params.amountToSwap > 0;
-        console.logInt(params.amountToSwap);
-        console.logInt(slot1.tick);
 
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap > 0
