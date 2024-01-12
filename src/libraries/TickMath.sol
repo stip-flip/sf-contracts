@@ -15,7 +15,7 @@ library TickMath {
     using SafeCast for uint;
     using SafeCast for int;
 
-    int24 internal constant MIN_TICK = -8386047;
+    int24 internal constant MIN_TICK = -604_460;
     int24 internal constant MAX_TICK = -MIN_TICK;
 
     uint internal constant FR_PRECISION = 1e18;

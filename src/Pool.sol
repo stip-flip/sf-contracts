@@ -261,9 +261,16 @@ contract Pool is IPool, IERC20 {
             );
 
             if (liquidityMoved != uint96(amountToSwap)) {
-                poolDebt = uint96(amountToSwap) - liquidityMoved;
+                uint96 newPoolDebt = uint96(amountToSwap) - liquidityMoved;
+                // on a mint, the debt can only decrease
+                slot0.totalLiquidities += poolDebt - newPoolDebt;
+                poolDebt = newPoolDebt;
             }
         } else if (amountToSwap < 0) {
+            //if the mint result in a release of active liquidities, the debt has been resolved
+            if (poolDebt != 0) {
+                poolDebt = 0;
+            }
             // release the added liquidities, swapping right to left
             SwapLogic.swap(
                 slot0,
@@ -319,7 +326,10 @@ contract Pool is IPool, IERC20 {
         );
 
         if (liquidityMoved != uint96(amountToSwap)) {
-            poolDebt = uint96(amountToSwap) - liquidityMoved;
+            uint96 newPoolDebt = uint96(amountToSwap) - liquidityMoved;
+            // on a burn, the debt can only increase, totalLiquidities decreases on a burn as well
+            slot0.totalLiquidities -= (newPoolDebt - poolDebt);
+            poolDebt = newPoolDebt;
         }
 
         TransferHelper.safeTransferETH(recipient, liquidityAndPnLDelta);
@@ -585,12 +595,24 @@ contract Pool is IPool, IERC20 {
             ticks,
             tickBitmap,
             Exit.SwapParams({
-                amountToSwap: sv.u96(),
+                amountToSwap: FixedPointMathLib
+                    .mulDivDown(
+                        sv,
+                        slot0.totalLiquidities,
+                        slot0.totalLiquidities + poolDebt
+                    )
+                    .u96(),
                 frLimit: type(int80).min,
                 tickSpacing: tickSpacing,
                 fee: fee,
                 oracleFee: oracleFee,
-                pnlSnapshot: traderPnl.i96()
+                pnlSnapshot: FixedPointMathLib
+                    .iMulDivDown(
+                        traderPnl,
+                        slot0.totalLiquidities,
+                        slot0.totalLiquidities + poolDebt
+                    )
+                    .i96()
             })
         );
         // update the trader liquidities pro rata to the totalLiquidities moved,
@@ -603,10 +625,28 @@ contract Pool is IPool, IERC20 {
             )
         );
 
-        uint totalEarned = liquidityMoved - swapFees - oracleSwapFees;
+        uint totalEarned = sv - swapFees - oracleSwapFees;
+
+        if (poolDebt != 0) {
+            int pnlMissing = FixedPointMathLib.iMulDivDown(
+                traderPnl,
+                poolDebt,
+                slot0.totalLiquidities + liquidityMoved + poolDebt
+            );
+            totalEarned = pnlMissing > 0
+                ? totalEarned - uint(pnlMissing)
+                : totalEarned + uint(-pnlMissing);
+            // adjust the poolDebt as the trader took "the loss"
+            poolDebt = uint96(
+                FixedPointMathLib.mulDivDown(
+                    poolDebt,
+                    slot0.totalLiquidities,
+                    slot0.totalLiquidities + liquidityMoved
+                )
+            );
+        }
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
-
         // transfer the amount earned
         TransferHelper.safeTransferETH(recipient, totalEarned);
 
@@ -622,7 +662,7 @@ contract Pool is IPool, IERC20 {
     function rebalance() public {
         uint64 price = getPrice();
         int96 liquidityToMove = LiquidityMath.rebalance(
-            slot0.totalLiquidities,
+            slot0.totalLiquidities + poolDebt,
             slot2.lastPrice,
             price
         );
@@ -642,6 +682,8 @@ contract Pool is IPool, IERC20 {
         }
         int96 accFR = _accumulatedFR();
 
+        console.logInt(accFR);
+
         slot2.lastUpdate = uint64(block.timestamp);
 
         // pnl += (accFR * PRECISION) / int(totalLiquidities);
@@ -652,7 +694,6 @@ contract Pool is IPool, IERC20 {
             // try to secure the pool debt if any
             liquidityToMove += int96(poolDebt);
         }
-
         // we do have to swap on each update to avoid inconsistencies with the value of the shares
         uint96 liquidityMoved = SwapLogic.swap(
             slot0,
@@ -662,8 +703,8 @@ contract Pool is IPool, IERC20 {
             SwapLogic.SwapParams({
                 amountToSwap: liquidityToMove,
                 frLimit: liquidityToMove > 0
-                    ? type(int80).max
-                    : type(int80).min,
+                    ? TickMath.MAX_TICK.iToFR()
+                    : TickMath.MIN_TICK.iToFR(),
                 tickSpacing: tickSpacing
             })
         );
@@ -769,7 +810,7 @@ contract Pool is IPool, IERC20 {
         return
             FixedPointMathLib.mulDivDown(
                 shares_,
-                slot0.totalLiquidities,
+                slot0.totalLiquidities + poolDebt,
                 slot2.traderLiquidities
             );
     }

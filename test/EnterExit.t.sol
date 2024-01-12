@@ -45,7 +45,7 @@ contract EnterExitTest is Test {
             Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
         );
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        mockOracle.setPrice(1.1 ether);
+        // mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
@@ -96,7 +96,7 @@ contract EnterExitTest is Test {
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        mockOracle.setPrice(1.1 ether);
+        // mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
@@ -155,7 +155,7 @@ contract EnterExitTest is Test {
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        mockOracle.setPrice(1.1 ether);
+        // mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 

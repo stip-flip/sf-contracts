@@ -95,12 +95,11 @@ library Exit {
             state.tick.iToFR() >= params.frLimit
         ) {
             // use a sharesRatio intact from the fees accumulating during the exit
-            uint128 sharesRatio = state.tickRatio == RAY
+            uint128 sharesRatio = state.tick != slot1.tick
                 ? FixedPointMathLib
                     .mulDivDown(slot0.pnl, RAY, ticks[state.tick].ratioOutside)
                     .u128()
                 : ticks[state.tick].ratioInside;
-            // uint128 sharesRatio = ticks[state.tick].ratioInside;
 
             (step.liquidityAvailable, step.upperLiquidity, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);

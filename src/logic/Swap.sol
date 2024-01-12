@@ -50,6 +50,8 @@ library SwapLogic {
         SwapParams memory params
     ) internal returns (uint96 liquidityMoved) {
         bool enter = params.amountToSwap > 0;
+        console.logInt(params.amountToSwap);
+        console.logInt(slot1.tick);
 
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap > 0
@@ -61,7 +63,14 @@ library SwapLogic {
         });
 
         // continue swapping as long as we haven't used the entire input and haven't reached the fr limit
-        while (state.amountSpecifiedRemaining != 0) {
+        while (
+            state.amountSpecifiedRemaining != 0 &&
+            (
+                enter
+                    ? state.tick.iToFR() <= params.frLimit
+                    : state.tick.iToFR() >= params.frLimit
+            )
+        ) {
             StepComputations memory step;
 
             uint128 sharesRatio = ticks[state.tick].ratioInside;
@@ -90,22 +99,37 @@ library SwapLogic {
                     params.tickSpacing,
                     !enter
                 );
+                if (enter) {
+                    if (tickNext.iToFR() < params.frLimit) {
+                        ticks[tickNext].ratioOutside = FixedPointMathLib
+                            .mulDivDown(
+                                state.pnl,
+                                RAY,
+                                ticks[tickNext].ratioInside
+                            )
+                            .u128();
+                    } else {
+                        // stay on the same tick and mark the tickRatio as full (RAY)
+                        state.tickRatio = RAY.u128();
+                        break;
+                    }
+                } else {
+                    if (tickNext.iToFR() > params.frLimit) {
+                        ticks[tickNext].ratioInside = FixedPointMathLib
+                            .mulDivDown(
+                                state.pnl,
+                                RAY,
+                                ticks[tickNext].ratioOutside
+                            )
+                            .u128();
+                    } else {
+                        // stay on the same tick and mark the tickRatio as empty (RAY)
+                        state.tickRatio = 0;
+                        break;
+                    }
+                }
 
                 state.tickRatio = (enter ? 0 : RAY).u128();
-
-                if (enter) {
-                    ticks[tickNext].ratioOutside = FixedPointMathLib
-                        .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioInside)
-                        .u128();
-                } else {
-                    ticks[tickNext].ratioInside = FixedPointMathLib
-                        .mulDivDown(
-                            state.pnl,
-                            RAY,
-                            ticks[tickNext].ratioOutside
-                        )
-                        .u128();
-                }
                 // move on to the next tick
                 state.tick = tickNext;
             }
