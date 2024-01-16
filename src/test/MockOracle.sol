@@ -10,8 +10,7 @@ contract MockOracle is IOracle {
     uint128 internal price;
     uint128 internal timestamp;
 
-    // NOTE" By default let's use ethers decimals
-    uint8 public decimals = 18;
+    uint8[8] private _decimals = [18, 0, 0, 0, 0, 0, 0, 0];
     uint24 public override maxMedianDeviation = 5_00; // 5%
     uint24 public override frequency = 1;
     uint24 public override roundDuration = 1;
@@ -19,18 +18,18 @@ contract MockOracle is IOracle {
     uint public override minStake = 0;
     string public description = 'MockOracle';
 
-    function setDecimals(uint8 _decimals) external {
-        decimals = _decimals;
+    function setDecimals(uint8[8] memory decimals_) external {
+        _decimals = decimals_;
     }
 
-    function getDecimals() external view returns (uint8) {
-        return decimals;
+    function getDecimals(uint8 slot) external view override returns (uint8) {
+        return _decimals[0];
     }
 
     function _toConstantDecimals(
         uint256 price_
     ) internal view returns (uint64) {
-        return ((price_ * 10 ** 6) / (10 ** decimals)).u64();
+        return ((price_ * 10 ** 6) / (10 ** _decimals[0])).u64();
     }
 
     function setPrices(uint256 prices, uint64 block_) external override {}

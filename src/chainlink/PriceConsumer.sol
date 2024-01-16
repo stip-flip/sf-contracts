@@ -17,20 +17,24 @@ contract PriceConsumer is IOracle {
 
     uint64 public override initialized;
 
-    uint8 public decimals;
+    uint8[8] private _decimals;
 
     uint256 public override minStake;
 
     string public description;
 
-    constructor(address aggregator, uint24 deviation_, uint8 decimals_) {
+    constructor(
+        address aggregator,
+        uint24 deviation_,
+        uint8[8] memory decimals_
+    ) {
         priceFeed = AggregatorV3Interface(aggregator);
         maxMedianDeviation = deviation_; // the max deviation for this oracle in bps
-        decimals = decimals_;
+        _decimals = decimals_;
     }
 
     function _toConstantDecimals(uint256 price) internal view returns (uint64) {
-        return ((price * 10 ** 6) / (10 ** decimals)).u64();
+        return ((price * 10 ** 6) / (10 ** _decimals[0])).u64();
     }
 
     function getName() external view returns (string memory) {
@@ -39,6 +43,10 @@ contract PriceConsumer is IOracle {
 
     function setPrices(uint256 prices, uint64 block_) external override {
         // do nothing
+    }
+
+    function getDecimals(uint8 slot) external view override returns (uint8) {
+        return _decimals[slot];
     }
 
     /**

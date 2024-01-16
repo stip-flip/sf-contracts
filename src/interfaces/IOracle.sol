@@ -10,7 +10,7 @@ interface IOracle {
     /// initialisation timestamp
     function initialized() external view returns (uint64);
 
-    // function decimals() external view returns (uint8[8] memory);
+    function getDecimals(uint8 slot) external view returns (uint8);
 
     function minStake() external view returns (uint256);
 

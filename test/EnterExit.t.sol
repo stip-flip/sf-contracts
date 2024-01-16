@@ -13,6 +13,43 @@ contract EnterExitTest is Test {
         deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
     }
 
+    function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
+        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        return IPoolState.Slot0(pnl, totalLiquidities);
+    }
+
+    function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
+        (
+            uint128 tickRatio,
+            int24 tick,
+            int24 rightMostInitializedTick,
+            int24 leftMostInitializedTick
+        ) = pool.slot1();
+        return
+            IPoolState.Slot1(
+                tickRatio,
+                tick,
+                rightMostInitializedTick,
+                leftMostInitializedTick
+            );
+    }
+
+    function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
+        (
+            uint96 traderLiquidities,
+            uint64 lastUpdate,
+            uint64 lastPrice,
+            bool unlocked
+        ) = pool.slot2();
+        return
+            IPoolState.Slot2(
+                traderLiquidities,
+                lastUpdate,
+                lastPrice,
+                unlocked
+            );
+    }
+
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         factory = new PoolFactory();
@@ -45,7 +82,7 @@ contract EnterExitTest is Test {
             Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
         );
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        // mockOracle.setPrice(1.1 ether);
+        mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
@@ -57,7 +94,7 @@ contract EnterExitTest is Test {
         vm.stopPrank();
     }
 
-    function testTwoMint() public {
+    function testiTwoMint() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         factory = new PoolFactory();
 
@@ -96,14 +133,24 @@ contract EnterExitTest is Test {
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        // mockOracle.setPrice(1.1 ether);
+        mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
         console.log(
             'position value',
-            // Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
-            // Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).swap(2 ether);
+
+        console.log(
+            'position value',
+            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
             Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
                 Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
         );
@@ -155,7 +202,7 @@ contract EnterExitTest is Test {
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
-        // mockOracle.setPrice(1.1 ether);
+        mockOracle.setPrice(1.1 ether);
 
         Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
@@ -174,6 +221,134 @@ contract EnterExitTest is Test {
                 )
         );
 
+        vm.stopPrank();
+    }
+
+    function testTwoEnterExit() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        factory = new PoolFactory();
+
+        // have a price consumer of BTC/USD
+        // https://docs.chain.link/data-feeds/price-feeds/addresses
+        // BTC/USD price feed
+        // PriceConsumer btcConsumer = new PriceConsumer(
+        //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
+        //     100, // 1%
+        //     8
+        // );
+
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
+        // deposit some initial liquidities in the pool
+        // Pool(pool).mint{value: 1 ether}(
+        //     vm.envAddress('DEPLOYER_ADDRESS'),
+        //     -1200
+        // );
+
+        Pool(pool).mint{value: 4 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value 0',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 ether);
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value 1',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value 2',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value 3',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        console.log(getSlot1(Pool(pool)).tickRatio);
+        vm.stopPrank();
+    }
+
+    function testTwoMintAndEnterExit() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        factory = new PoolFactory();
+
+        // have a price consumer of BTC/USD
+        // https://docs.chain.link/data-feeds/price-feeds/addresses
+        // BTC/USD price feed
+        // PriceConsumer btcConsumer = new PriceConsumer(
+        //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
+        //     100, // 1%
+        //     8
+        // );
+
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
+        // deposit some initial liquidities in the pool
+        // Pool(pool).mint{value: 1 ether}(
+        //     vm.envAddress('DEPLOYER_ADDRESS'),
+        //     -1200
+        // );
+
+        Pool(pool).mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+        Pool(pool).mint{value: 3 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 200);
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value 0',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 ether);
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value 1',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        console.log(getSlot1(Pool(pool)).tickRatio);
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value 2',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value 3',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        console.log(getSlot1(Pool(pool)).tickRatio);
         vm.stopPrank();
     }
 }

@@ -62,6 +62,8 @@ contract Pool is IPool, IERC20 {
 
     uint8 public decimals;
 
+    bool public long;
+
     // total supply in shares
     uint private totalSupply_;
 
@@ -90,8 +92,6 @@ contract Pool is IPool, IERC20 {
 
     // bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
-    uint24 public constant COLLATERAL_RATIO = 110_00; // in bps (1e4)
-
     uint public constant FR_TIME_BASIS = 365 days; // a year
 
     /// @dev Mutually exclusive reentrancy protection into the pool to/from a method. This method also prevents entrance
@@ -119,6 +119,7 @@ contract Pool is IPool, IERC20 {
         slot1.leftMostInitializedTick = TickMath.MAX_TICK - 1;
 
         fee = fee_;
+        long = long_;
         oracle = IOracle(oracle_);
         oracleSlot = oracleSlot_;
 
@@ -136,6 +137,7 @@ contract Pool is IPool, IERC20 {
             : string(abi.encodePacked('f-', name_));
 
         decimals = 18;
+
         // use index 0 of the block array as the block implementation
         // blocks.push(new Block());
 
@@ -213,6 +215,12 @@ contract Pool is IPool, IERC20 {
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
     function getPrice() public view returns (uint64 price) {
         (price, ) = oracle.lastPrice(oracleSlot);
+        if (!long) {
+            uint8 decimals_ = oracle.getDecimals(oracleSlot);
+            price = FixedPointMathLib
+                .mulDivDown(10 ** decimals_, 10 ** decimals_, price)
+                .u64();
+        }
     }
 
     /// @inheritdoc IPoolActions
@@ -350,6 +358,30 @@ contract Pool is IPool, IERC20 {
         );
 
         return position.pnl(newRatio);
+    }
+
+    // test function only
+    function swap(int96 liquidityToMove) public {
+        uint96 liquidityMoved = SwapLogic.swap(
+            slot0,
+            slot1,
+            ticks,
+            tickBitmap,
+            SwapLogic.SwapParams({
+                amountToSwap: liquidityToMove,
+                frLimit: liquidityToMove > 0
+                    ? TickMath.MAX_TICK.iToFR()
+                    : TickMath.MIN_TICK.iToFR(),
+                tickSpacing: tickSpacing
+            })
+        );
+
+        if (liquidityToMove > 0) {
+            slot0.totalLiquidities += liquidityMoved;
+        } else {
+            // if liquidityToMove is negative, the debt was repaid already
+            slot0.totalLiquidities -= liquidityMoved;
+        }
     }
 
     function positionValue(

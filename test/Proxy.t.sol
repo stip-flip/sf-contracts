@@ -40,7 +40,7 @@ contract ProxyTest is Test {
         PriceConsumer btcConsumer = new PriceConsumer(
             0xA39434A63A52E749F02807ae27335515BA4b07F7,
             100, // 1%
-            8
+            [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
         address long = factory.createPool(btcConsumer, 1, 'BTC', 50, true);

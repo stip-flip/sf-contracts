@@ -41,9 +41,10 @@ library Exit {
         uint96 upperLiquidity;
         // how much liquidity is available in this step
         uint96 liquidityAvailable;
-        // how much fee is being paid in this step
-        uint96 feeAmount;
-        uint96 previousFeeAmount;
+        // how much fee is being paid in this step, per amount of liquidity in the pool
+        int96 feeAmount;
+        // how much fee is being paid in this step, per amount of liquidity in the pool
+        int previousFeeAmountPerLiquidity;
     }
 
     struct SwapParams {
@@ -66,6 +67,7 @@ library Exit {
         internal
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
+        // console.log('exit', slot0.totalLiquidities, params.amountToSwap);
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap,
             tick: slot1.tick,
@@ -87,8 +89,6 @@ library Exit {
 
         swapFees -= oracleFees;
 
-        // state.totalLiquiditiesAndFees += swapFees;
-
         // continue swapping as long as we haven't used the entire input and haven't reached the price limit
         while (
             state.amountSpecifiedRemaining != 0 &&
@@ -109,59 +109,55 @@ library Exit {
                 ? state.amountSpecifiedRemaining
                 : step.liquidityAvailable;
 
-            step.feeAmount = FixedPointMathLib
-                .mulDivUp(step.liquidityMoved, swapFees, params.amountToSwap)
-                .u96();
+            step.feeAmount = int96(
+                FixedPointMathLib
+                    .mulDivDown(
+                        step.liquidityMoved,
+                        swapFees,
+                        params.amountToSwap
+                    )
+                    .u96()
+            );
+            if (params.pnlSnapshot > 0) {
+                step.feeAmount -= params.pnlSnapshot;
+                params.pnlSnapshot = 0;
+            }
 
-            // feeAmount needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
-            uint96 inactiveFee = FixedPointMathLib
-                .mulDivUp(
-                    uint96(step.feeAmount),
-                    step.liquidityMoved,
-                    state.totalLiquidities
+            state.pnl = Shares.computeRatioWithPnL(
+                state.pnl,
+                step.feeAmount,
+                uint96(
+                    int96(state.totalLiquidities) +
+                        FixedPointMathLib
+                            .iMulDivDown(
+                                step.previousFeeAmountPerLiquidity,
+                                state.totalLiquidities,
+                                RAY
+                            )
+                            .i96()
                 )
-                .u96();
+            );
 
-            if (params.pnlSnapshot != 0) {
-                // PnL needs to be divided, one part goes to all active liquidities, and the other to the partially active liquidity
-                int96 inactivePnL = FixedPointMathLib
-                    .iMulDivUp(
-                        params.pnlSnapshot,
+            ticks[state.tick].ratioInside = Shares.computeRatioWithPnL(
+                ticks[state.tick].ratioInside,
+                FixedPointMathLib
+                    .iMulDivDown(
+                        step.feeAmount,
                         step.liquidityAvailable,
                         state.totalLiquidities
                     )
-                    .i96();
-
-                state.pnl = Shares.computeRatioWithPnL(
-                    state.pnl,
-                    int96(step.feeAmount) - params.pnlSnapshot,
-                    state.totalLiquidities + swapFees
-                );
-
-                ticks[state.tick].ratioInside = Shares.computeRatioWithPnL(
-                    ticks[state.tick].ratioInside,
-                    int96(inactiveFee) - inactivePnL,
-                    step.liquidityAvailable + step.upperLiquidity
-                );
-
-                step.previousFeeAmount = step.feeAmount;
-
-                params.pnlSnapshot = 0;
-            } else {
-                state.pnl = Shares.computeRatio(
-                    state.pnl,
-                    step.feeAmount,
-                    state.totalLiquidities + swapFees - step.previousFeeAmount
-                );
-
-                ticks[state.tick].ratioInside = Shares.computeRatio(
-                    ticks[state.tick].ratioInside,
-                    inactiveFee,
-                    step.liquidityAvailable + step.upperLiquidity
-                );
-
-                step.previousFeeAmount = step.feeAmount;
-            }
+                    .i96(),
+                uint96(
+                    int96(step.liquidityAvailable + step.upperLiquidity) +
+                        FixedPointMathLib
+                            .iMulDivDown(
+                                step.previousFeeAmountPerLiquidity,
+                                step.liquidityAvailable + step.upperLiquidity,
+                                RAY
+                            )
+                            .i96()
+                )
+            );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
@@ -183,7 +179,6 @@ library Exit {
                 state.tick = tickNext;
             } else {
                 state.amountSpecifiedRemaining = 0;
-
                 // recompute the tickRatio
                 state.tickRatio = ticks.newTickRatio(
                     sharesRatio,
@@ -193,6 +188,12 @@ library Exit {
                     false
                 );
             }
+
+            step.previousFeeAmountPerLiquidity += FixedPointMathLib.iMulDivDown(
+                step.feeAmount,
+                RAY,
+                state.totalLiquidities
+            );
 
             state.totalLiquidities -= step.liquidityMoved;
         }
@@ -207,7 +208,7 @@ library Exit {
 
         liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
 
-        slot0.totalLiquidities = state.totalLiquidities;
+        slot0.totalLiquidities -= liquidityMoved;
         slot0.pnl = state.pnl;
 
         emit Swap(liquidityMoved, state.tick);

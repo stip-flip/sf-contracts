@@ -20,7 +20,7 @@ contract Oracle is IOracle {
     uint internal constant SLOT_6_MASK = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
     uint internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
-    uint8[8] public decimals;
+    uint8[8] internal _decimals;
     uint24 public immutable override maxMedianDeviation;
     uint24 public immutable override frequency; // the frequency of the oracle in seconds, could be 24 hours for example
     uint24 public immutable override roundDuration; // how long does a round last, in seconds
@@ -55,7 +55,7 @@ contract Oracle is IOracle {
         uint minStake_,
         string memory description_
     ) {
-        decimals = decimals_;
+        _decimals = decimals_;
         maxMedianDeviation = maxMedianDeviation_;
         frequency = frequency_;
         roundDuration = roundDuration_;
@@ -70,6 +70,10 @@ contract Oracle is IOracle {
         return
             (uint64(block.timestamp) - (initialized + roundDuration)) /
             frequency;
+    }
+
+    function getDecimals(uint8 slot) public view override returns (uint8) {
+        return _decimals[slot];
     }
 
     /// @notice used for price submission, returns the current round expected for a price update
@@ -173,7 +177,7 @@ contract Oracle is IOracle {
                 FixedPointMathLib.mulDivDown(
                     uint32(getSlots(allPrices)[slot]),
                     1e6,
-                    decimals[slot]
+                    _decimals[slot]
                 )
             ),
             i

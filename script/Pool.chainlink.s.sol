@@ -34,15 +34,20 @@ contract PoolScript is Script {
         PriceConsumer btcConsumer = new PriceConsumer(
             0xA39434A63A52E749F02807ae27335515BA4b07F7,
             100, // 1%
-            8
+            [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
-        address pool = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        address long = factory.createPool(btcConsumer, 0, 'BTC', 50, true);
+        address short = factory.createPool(btcConsumer, 0, 'BTC', 50, false);
         // deposit some initial liquidities in the pool
-        fillMarket(pool);
+        fillMarket(long);
+        fillMarket(short);
 
-        vm.writeLine(path, 'BTC_POOL: ');
-        vm.writeLine(path, addressToString(address(pool)));
+        vm.writeLine(path, 'STIP_BTC: ');
+        vm.writeLine(path, addressToString(address(long)));
+
+        vm.writeLine(path, 'FLIP_BTC: ');
+        vm.writeLine(path, addressToString(address(short)));
 
         // have a price consumer of ETH/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
@@ -50,15 +55,20 @@ contract PoolScript is Script {
         PriceConsumer ethConsumer = new PriceConsumer(
             0xD4a33860578De61DBAbDc8BFdb98FD742fA7028e,
             100, // 1%
-            8
+            [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
-        pool = factory.createPool(ethConsumer, 1, 'ETH', 50, true);
+        long = factory.createPool(ethConsumer, 0, 'ETH', 50, true);
+        short = factory.createPool(ethConsumer, 0, 'ETH', 50, false);
         // deposit some initial liquidities in the pool
-        fillMarket(pool);
+        fillMarket(long);
+        fillMarket(short);
 
-        vm.writeLine(path, 'ETH_POOL: ');
-        vm.writeLine(path, addressToString(address(pool)));
+        vm.writeLine(path, 'STIP_ETH: ');
+        vm.writeLine(path, addressToString(address(long)));
+
+        vm.writeLine(path, 'FLIP_ETH: ');
+        vm.writeLine(path, addressToString(address(short)));
 
         vm.stopBroadcast();
     }
@@ -74,6 +84,7 @@ contract UpgradeScript is Script {
         Pool pool = new Pool();
 
         ERC1967(payable(STIP_ETH)).upgradeTo(address(pool));
+        console.log(STIP_ETH);
         ERC1967(payable(STIP_BTC)).upgradeTo(address(pool));
 
         vm.stopBroadcast();
