@@ -100,7 +100,7 @@ library Tick {
     {
         Tick.Info storage info = self[tick];
         liquidity = FixedPointMathLib
-            .mulDivDown(info.netShares, sharesRatio, RAY)
+            .mulDivUp(info.netShares, sharesRatio, RAY)
             .u96();
         liquidity0 = FixedPointMathLib
             .mulDivUp(liquidity, tickRatio, RAY)

@@ -351,4 +351,65 @@ contract EnterExitTest is Test {
         console.log(getSlot1(Pool(pool)).tickRatio);
         vm.stopPrank();
     }
+
+    function testEnterExitMintEnterExit() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+
+        factory = new PoolFactory();
+        address pool = factory.createPool(mockOracle, 1, 'BTC', 50, true);
+
+        Pool(pool).mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+        Pool(pool).mint{value: 3 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 200);
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        Pool(pool).burn(200, 2 ether, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        Pool(pool).exit(
+            (Pool(pool).balanceOf(vm.envAddress('DEPLOYER_ADDRESS')) / 2),
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(getSlot1(Pool(pool)).tickRatio);
+
+        // Pool(pool).mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+
+        Pool(pool).enter{value: 2 ether}(
+            604462000000000000000000,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        console.log(
+            'position value 1',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        Pool(pool).exit(
+            (Pool(pool).balanceOf(vm.envAddress('DEPLOYER_ADDRESS')) / 2),
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+
+        Pool(pool).exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log(
+            'position value 2',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+        console.log(getSlot1(Pool(pool)).tickRatio);
+
+        vm.stopPrank();
+    }
 }

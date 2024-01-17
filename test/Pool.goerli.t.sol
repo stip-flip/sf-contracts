@@ -15,6 +15,7 @@ import 'forge-std/Test.sol';
 address constant STIP_BTC = 0x6A64736b2c455b54B02De4717551Dc7EdEd9154A;
 address constant FLIP_BTC = 0xdBa674ad29a683B42522B653E6DC4F77a7b8669B;
 address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
+address constant FLIP_ETH = 0x1562d6783cdc3Cf87aB7c4200030BbdD3A3BdFF3;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -24,17 +25,20 @@ contract PoolGoerli is Test {
     Pool stipETH;
     Pool stipBTC;
     Pool flipBTC;
+    Pool flipETH;
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10373603);
         vm.selectFork(goerliFork);
         // stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
         flipBTC = Pool(FLIP_BTC);
+        flipETH = Pool(FLIP_ETH);
         // ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
         ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
+        ERC1967(payable(FLIP_ETH)).upgradeTo(address(new Pool()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -48,14 +52,14 @@ contract PoolGoerli is Test {
 
     function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
         (
-            uint128 liquidityPerTickX24,
+            uint128 tickRatio,
             int24 tick,
             int24 leftMostInitializedTick,
             int24 rightMostInitializedTick
         ) = pool.slot1();
         return
             IPoolState.Slot1(
-                liquidityPerTickX24,
+                tickRatio,
                 tick,
                 leftMostInitializedTick,
                 rightMostInitializedTick
@@ -80,7 +84,8 @@ contract PoolGoerli is Test {
 
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log(getSlot1(flipETH).tickRatio);
         vm.stopPrank();
     }
 }

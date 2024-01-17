@@ -69,7 +69,6 @@ library Enter {
         internal
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
-        console.log('enter');
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap,
             tick: slot1.tick,
@@ -157,7 +156,6 @@ library Enter {
                 state.tick = tickNext;
             } else {
                 state.amountSpecifiedRemaining = 0;
-                console.log('ratioInside', ticks[state.tick].ratioInside);
                 // recompute the tickRatio
                 state.tickRatio = ticks.newTickRatio(
                     ticks[state.tick].ratioInside,

@@ -612,6 +612,8 @@ contract Pool is IPool, IERC20 {
 
         uint sv = sharesValue(shares_);
 
+        console.log('sv', sv);
+
         int traderPnl = int(sv) -
             int(
                 FixedPointMathLib.mulDivUp(
