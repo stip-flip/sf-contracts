@@ -612,7 +612,7 @@ contract Pool is IPool, IERC20 {
 
         uint sv = sharesValue(shares_);
 
-        int traderPnl = int(sv) -
+        int traderPnL_ = int(sv) -
             int(
                 FixedPointMathLib.mulDivUp(
                     shares_,
@@ -638,9 +638,9 @@ contract Pool is IPool, IERC20 {
                 tickSpacing: tickSpacing,
                 fee: fee,
                 oracleFee: oracleFee,
-                pnlSnapshot: FixedPointMathLib
+                traderPnL: FixedPointMathLib
                     .iMulDivDown(
-                        traderPnl,
+                        traderPnL_,
                         slot0.totalLiquidities,
                         slot0.totalLiquidities + poolDebt
                     )
@@ -661,7 +661,7 @@ contract Pool is IPool, IERC20 {
 
         if (poolDebt != 0) {
             int pnlMissing = FixedPointMathLib.iMulDivDown(
-                traderPnl,
+                traderPnL_,
                 poolDebt,
                 slot0.totalLiquidities + liquidityMoved + poolDebt
             );

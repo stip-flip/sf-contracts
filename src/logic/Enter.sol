@@ -69,7 +69,6 @@ library Enter {
         internal
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
-        console.log('enter');
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: params.amountToSwap,
             tick: slot1.tick,
@@ -79,7 +78,6 @@ library Enter {
         });
 
         StepComputations memory step;
-
         // cache the amount of fees for this swap
         swapFees = FixedPointMathLib
             .mulDivUp(params.amountToSwap, params.fee, 1e4)
@@ -149,15 +147,15 @@ library Enter {
 
                 state.tickRatio = 0;
                 // update the ratio outside of the tick we are "covering" with active liquidities
-                ticks[tickNext].ratioOutside = FixedPointMathLib
-                    .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioInside)
+                ticks[state.tick].ratioOutside = FixedPointMathLib
+                    .mulDivDown(state.pnl, RAY, ticks[state.tick].ratioInside)
                     .u128();
 
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
                 state.amountSpecifiedRemaining = 0;
-                console.log('ratioInside', ticks[state.tick].ratioInside);
+
                 // recompute the tickRatio
                 state.tickRatio = ticks.newTickRatio(
                     ticks[state.tick].ratioInside,

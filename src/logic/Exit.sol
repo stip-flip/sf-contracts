@@ -29,8 +29,6 @@ library Exit {
         int24 tick;
         // the current total liquidities actives
         uint96 totalLiquidities;
-        // the liquidity per shares ratio, it does change on each step, because swap fees accumulate
-        uint128 pnl;
         // the current tickRatio in range
         uint128 tickRatio;
     }
@@ -43,8 +41,6 @@ library Exit {
         uint96 liquidityAvailable;
         // how much fee is being paid in this step, per amount of liquidity in the pool
         int96 feeAmount;
-        // how much fee is being paid in this step, per amount of liquidity in the pool
-        int previousFeeAmountPerLiquidity;
     }
 
     struct SwapParams {
@@ -54,7 +50,7 @@ library Exit {
         int24 tickSpacing;
         uint24 fee;
         uint24 oracleFee;
-        int96 pnlSnapshot; // in this case the trader pnl
+        int96 traderPnL;
     }
 
     function swap(
@@ -67,20 +63,11 @@ library Exit {
         internal
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleFees)
     {
-        // console.log('exit', slot0.totalLiquidities, params.amountToSwap);
-        SwapState memory state = SwapState({
-            amountSpecifiedRemaining: params.amountToSwap,
-            tick: slot1.tick,
-            totalLiquidities: slot0.totalLiquidities,
-            tickRatio: slot1.tickRatio,
-            pnl: slot0.pnl
-        });
-
         StepComputations memory step;
 
         // cache the amount of fees for this swap
         swapFees = FixedPointMathLib
-            .mulDivUp(params.amountToSwap, params.fee, 1e4)
+            .mulDivDown(params.amountToSwap, params.fee, 1e4)
             .u96();
         // some of the swap fees needs to be reserved for the oracle
         oracleFees = FixedPointMathLib
@@ -89,75 +76,33 @@ library Exit {
 
         swapFees -= oracleFees;
 
+        int96 liquidityProviderPnL = int96(swapFees) - params.traderPnL;
+
+        accumulateFees(slot0, slot1, ticks, liquidityProviderPnL);
+
+        SwapState memory state = SwapState({
+            amountSpecifiedRemaining: uint96(
+                int96(params.amountToSwap) + int96(swapFees) - params.traderPnL
+            ),
+            tick: slot1.tick,
+            totalLiquidities: uint96(
+                int96(slot0.totalLiquidities) + liquidityProviderPnL
+            ),
+            tickRatio: slot1.tickRatio
+        });
+
+        state.totalLiquidities -= state.amountSpecifiedRemaining;
+
         // continue swapping as long as we haven't used the entire input and haven't reached the price limit
         while (
             state.amountSpecifiedRemaining != 0 &&
             state.tick.iToFR() >= params.frLimit
         ) {
             // use a sharesRatio intact from the fees accumulating during the exit
-            uint128 sharesRatio = state.tick != slot1.tick
-                ? FixedPointMathLib
-                    .mulDivDown(slot0.pnl, RAY, ticks[state.tick].ratioOutside)
-                    .u128()
-                : ticks[state.tick].ratioInside;
+            uint128 sharesRatio = ticks[state.tick].ratioInside;
 
             (step.liquidityAvailable, step.upperLiquidity, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
-
-            step.liquidityMoved = step.liquidityAvailable >
-                state.amountSpecifiedRemaining
-                ? state.amountSpecifiedRemaining
-                : step.liquidityAvailable;
-
-            step.feeAmount = int96(
-                FixedPointMathLib
-                    .mulDivDown(
-                        step.liquidityMoved,
-                        swapFees,
-                        params.amountToSwap
-                    )
-                    .u96()
-            );
-            if (params.pnlSnapshot > 0) {
-                step.feeAmount -= params.pnlSnapshot;
-                params.pnlSnapshot = 0;
-            }
-
-            state.pnl = Shares.computeRatioWithPnL(
-                state.pnl,
-                step.feeAmount,
-                uint96(
-                    int96(state.totalLiquidities) +
-                        FixedPointMathLib
-                            .iMulDivDown(
-                                step.previousFeeAmountPerLiquidity,
-                                state.totalLiquidities,
-                                RAY
-                            )
-                            .i96()
-                )
-            );
-
-            ticks[state.tick].ratioInside = Shares.computeRatioWithPnL(
-                ticks[state.tick].ratioInside,
-                FixedPointMathLib
-                    .iMulDivDown(
-                        step.feeAmount,
-                        step.liquidityAvailable,
-                        state.totalLiquidities
-                    )
-                    .i96(),
-                uint96(
-                    int96(step.liquidityAvailable + step.upperLiquidity) +
-                        FixedPointMathLib
-                            .iMulDivDown(
-                                step.previousFeeAmountPerLiquidity,
-                                step.liquidityAvailable + step.upperLiquidity,
-                                RAY
-                            )
-                            .i96()
-                )
-            );
 
             if (state.amountSpecifiedRemaining > step.liquidityAvailable) {
                 state.amountSpecifiedRemaining -= step.liquidityAvailable;
@@ -172,30 +117,22 @@ library Exit {
                 state.tickRatio = RAY.u128();
                 // update the ratio inside of the tick we are "uncovering"
                 ticks[tickNext].ratioInside = FixedPointMathLib
-                    .mulDivDown(state.pnl, RAY, ticks[tickNext].ratioOutside)
+                    .mulDivDown(slot0.pnl, RAY, ticks[tickNext].ratioOutside)
                     .u128();
 
                 // move on to the next tick
                 state.tick = tickNext;
             } else {
-                state.amountSpecifiedRemaining = 0;
                 // recompute the tickRatio
                 state.tickRatio = ticks.newTickRatio(
                     sharesRatio,
                     state.tickRatio,
-                    step.liquidityMoved,
+                    state.amountSpecifiedRemaining,
                     state.tick,
                     false
                 );
+                state.amountSpecifiedRemaining = 0;
             }
-
-            step.previousFeeAmountPerLiquidity += FixedPointMathLib.iMulDivDown(
-                step.feeAmount,
-                RAY,
-                state.totalLiquidities
-            );
-
-            state.totalLiquidities -= step.liquidityMoved;
         }
         // update slot0 and slot1 storage variables
         if (state.tick != slot1.tick) {
@@ -205,12 +142,86 @@ library Exit {
         if (slot1.tickRatio != state.tickRatio) {
             slot1.tickRatio = state.tickRatio;
         }
+        state.totalLiquidities += state.amountSpecifiedRemaining;
 
-        liquidityMoved = params.amountToSwap - state.amountSpecifiedRemaining;
+        liquidityMoved = slot0.totalLiquidities - state.totalLiquidities;
 
-        slot0.totalLiquidities -= liquidityMoved;
-        slot0.pnl = state.pnl;
+        slot0.totalLiquidities = state.totalLiquidities;
 
         emit Swap(liquidityMoved, state.tick);
+    }
+
+    /// @notice accumulate fees in the pool once and for all
+    function accumulateFees(
+        IPool.Slot0 storage slot0,
+        IPool.Slot1 storage slot1,
+        mapping(int24 => Tick.Info) storage ticks,
+        int96 liquidityProviderPnL
+    ) internal {
+        (uint96 liquidityAvailable, uint96 upperLiquidity, ) = ticks
+            .liquiditiesAvailable(
+                ticks[slot1.tick].ratioInside,
+                slot1.tickRatio,
+                slot1.tick
+            );
+
+        slot0.pnl = Shares.computeRatioWithPnL(
+            slot0.pnl,
+            liquidityProviderPnL,
+            slot0.totalLiquidities
+        );
+
+        ticks[slot1.tick].ratioInside = Shares.computeRatioWithPnL(
+            ticks[slot1.tick].ratioInside,
+            FixedPointMathLib
+                .iMulDivDown(
+                    liquidityProviderPnL,
+                    liquidityAvailable,
+                    slot0.totalLiquidities
+                )
+                .i96(),
+            liquidityAvailable + upperLiquidity
+        );
+
+        // we also need to update the tickRatio,
+        // to have the fee accumulate on the liquidityAvailable side
+        // and not on the upper liquidity side
+
+        // how much fees accumulated in the current tick
+        int96 tickFees = FixedPointMathLib
+            .iMulDivDown(
+                liquidityProviderPnL,
+                liquidityAvailable,
+                slot0.totalLiquidities
+            )
+            .i96();
+
+        // how much fees accumulated in the upper tick
+        int96 upperTickFees = FixedPointMathLib
+            .iMulDivUp(
+                tickFees,
+                upperLiquidity,
+                liquidityAvailable + upperLiquidity
+            )
+            .i96();
+
+        // move the tick ratio
+        if (upperTickFees > 0) {
+            slot1.tickRatio = ticks.newTickRatio(
+                ticks[slot1.tick].ratioInside,
+                slot1.tickRatio,
+                uint96(upperTickFees),
+                slot1.tick,
+                true
+            );
+        } else {
+            slot1.tickRatio = ticks.newTickRatio(
+                ticks[slot1.tick].ratioInside,
+                slot1.tickRatio,
+                uint96(-upperTickFees),
+                slot1.tick,
+                false
+            );
+        }
     }
 }

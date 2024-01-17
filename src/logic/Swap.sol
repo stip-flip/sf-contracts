@@ -99,11 +99,11 @@ library SwapLogic {
                 );
                 if (enter) {
                     if (tickNext.iToFR() < params.frLimit) {
-                        ticks[tickNext].ratioOutside = FixedPointMathLib
+                        ticks[state.tick].ratioOutside = FixedPointMathLib
                             .mulDivDown(
                                 state.pnl,
                                 RAY,
-                                ticks[tickNext].ratioInside
+                                ticks[state.tick].ratioInside
                             )
                             .u128();
                     } else {
