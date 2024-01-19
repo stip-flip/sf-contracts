@@ -348,7 +348,6 @@ contract Pool is IPool, IERC20 {
         address owner
     ) external view returns (int) {
         Position.Info storage position = positions.get(owner, positionTick);
-
         uint128 newRatio = ticks.getSharesRatioInside(
             Tick.SharesRatioInsideParams({
                 pnl: slot0.pnl,

@@ -13,7 +13,7 @@ import '../src/test/MockOracle.sol';
 import 'forge-std/Test.sol';
 
 address constant STIP_BTC = 0x6A64736b2c455b54B02De4717551Dc7EdEd9154A;
-address constant FLIP_BTC = 0xdBa674ad29a683B42522B653E6DC4F77a7b8669B;
+address constant FLIP_BTC = 0x5E70A1145005D10CaA603E3f033BEE9dfF13f8Be;
 address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
 
 contract PoolGoerli is Test {
@@ -27,7 +27,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10394515);
         vm.selectFork(goerliFork);
         // stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -80,7 +80,9 @@ contract PoolGoerli is Test {
 
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        int pnl = flipBTC.positionPnL(-1200, vm.envAddress('DEPLOYER_ADDRESS'));
+
         vm.stopPrank();
     }
 }
