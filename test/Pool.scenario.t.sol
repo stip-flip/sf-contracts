@@ -20,11 +20,6 @@ contract PoolFactoryTest is Test {
     uint96 public constant exposed = 80 ether;
 
     function fillMarket(address long_) public {
-        if (MockERC20(mockERC20).balanceOf(vm.addr(1)) < 2_000_000 ether) {
-            MockERC20(mockERC20).mintFor(2_000_000 ether);
-        }
-        // MockERC20(mockERC20).approve(short_, type(uint).max);
-        MockERC20(mockERC20).approve(long_, type(uint).max);
         // fill the market
         Pool(long_).mint{value: minted}(address(this), -1200);
     }
@@ -38,13 +33,6 @@ contract PoolFactoryTest is Test {
 
         long = Pool(long_);
 
-        for (uint i = 1; i < 10; i++) {
-            vm.startPrank(vm.addr(i));
-            // mockERC20.approve(address(short), type(uint).max);
-            mockERC20.approve(address(long), type(uint).max);
-            mockERC20.mintFor(1_000_000 ether);
-            vm.stopPrank();
-        }
         fillMarket(address(long));
     }
 
@@ -95,6 +83,19 @@ contract PoolFactoryTest is Test {
         );
 
         return Position.Info(liquidity, sharesRatio);
+    }
+
+    function testEntryPriceDecreaseOtherEntry() public {
+        vm.startPrank(vm.addr(2));
+
+        long.enter{value: exposed}(type(int80).max, vm.addr(2));
+
+        assertEq(
+            getSlot0(long).totalLiquidities,
+            (exposed * (1e4 - 500)) / 1e4,
+            'total liquidities'
+        );
+        vm.stopPrank();
     }
 
     function testNegativeFundingRate() public {
