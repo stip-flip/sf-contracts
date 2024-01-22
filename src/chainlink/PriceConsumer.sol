@@ -46,10 +46,42 @@ contract PriceConsumer is IOracle {
         return _decimals[slot];
     }
 
+    function getLastRound() external view override returns (uint64) {
+        return 1;
+    }
+
     /**
      * Returns the latest price
      */
     function lastPrice(uint8 slot) external view override returns (uint64) {
+        (
+            uint80 roundID,
+            int price,
+            uint startedAt,
+            uint timeStamp,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+        return _toConstantDecimals(uint(price));
+    }
+
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64) {
+        (
+            uint80 roundID,
+            int price,
+            uint startedAt,
+            uint timeStamp,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+        return _toConstantDecimals(uint(price));
+    }
+
+    function nextPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64) {
         (
             uint80 roundID,
             int price,

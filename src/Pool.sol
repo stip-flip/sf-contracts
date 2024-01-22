@@ -67,6 +67,12 @@ contract Pool is IPool, IERC20 {
     // total supply in shares
     uint private totalSupply_;
 
+    /// @notice on entry, keep a track of the shares minted at a given round, so that the claim can make up the difference
+    mapping(uint64 => mapping(address => uint)) public entries;
+
+    /// @notice on exit, keep a track of the shares burned at a given round, so that the claim can make up the difference
+    mapping(uint64 => mapping(address => uint)) public exits;
+
     mapping(address => uint) public shares;
 
     mapping(address => mapping(address => uint)) public override allowance;
@@ -466,7 +472,10 @@ contract Pool is IPool, IERC20 {
 
         slot2.traderLiquidities += liquidityMoved;
 
-        _mintShares(recipient, liquidityToShares(liquidityMoved));
+        // _mintShares(recipient, liquidityToShares(liquidityMoved));
+        entries[oracle.getLastRound()][recipient] += liquidityToShares(
+            liquidityMoved
+        );
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle
@@ -639,8 +648,10 @@ contract Pool is IPool, IERC20 {
         }
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
+        exits[oracle.getLastRound()][recipient] += totalEarned;
+
         // transfer the amount earned
-        TransferHelper.safeTransferETH(recipient, totalEarned);
+        // TransferHelper.safeTransferETH(recipient, totalEarned);
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle

@@ -71,7 +71,7 @@ contract Oracle is IOracle {
     }
 
     /// @notice returns the last round for which a price is available
-    function getLastRound() public view returns (uint64 lastRound) {
+    function getLastRound() public view override returns (uint64 lastRound) {
         return
             (uint64(block.timestamp) - (initialized + roundDuration)) /
             frequency;
@@ -123,13 +123,27 @@ contract Oracle is IOracle {
         return uint32(getSlots(p)[slot]);
     }
 
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) public view override returns (uint64 price_) {
+        uint64 i = 0;
+        if (round == 0) return 0;
+        uint256 p = lastPrices[round];
+        while (p == 0) {
+            i++;
+            p = lastPrices[round - i];
+        }
+        return uint32(getSlots(p)[slot]);
+    }
+
     /// @notice return the next price available from a slot
     /// @param slot the slot to get the price from
     /// @return price_ the next price available
     function nextPrice(
         uint64 round,
         uint8 slot
-    ) public view returns (uint64 price_) {
+    ) public view override returns (uint64 price_) {
         require(round != 0, 'OB');
         uint256 p = lastPrices[round];
         uint256 i = 0;

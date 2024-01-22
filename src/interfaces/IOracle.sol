@@ -10,6 +10,8 @@ interface IOracle {
 
     function getDecimals(uint8 slot) external view returns (uint8);
 
+    function getLastRound() external view returns (uint64);
+
     function minStake() external view returns (uint256);
 
     // function description() external view returns (string memory);
@@ -17,6 +19,16 @@ interface IOracle {
     function setPrices(uint256 prices, uint64 round) external;
 
     function lastPrice(uint8 slot) external view returns (uint64 price);
+
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) external view returns (uint64 price);
+
+    function nextPrice(
+        uint64 round,
+        uint8 slot
+    ) external view returns (uint64 price_);
 
     function deposit() external payable;
 

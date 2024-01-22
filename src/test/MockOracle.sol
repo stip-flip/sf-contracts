@@ -48,6 +48,24 @@ contract MockOracle is IOracle {
         return _toConstantDecimals(price);
     }
 
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64 price_) {
+        return _toConstantDecimals(price);
+    }
+
+    function nextPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64 price_) {
+        return _toConstantDecimals(price);
+    }
+
+    function getLastRound() external view override returns (uint64) {
+        return 1;
+    }
+
     function deposit() external payable override {}
 
     function withdraw(uint amount, address recipient) external override {}
