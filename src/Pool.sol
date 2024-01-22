@@ -173,48 +173,9 @@ contract Pool is IPool, IERC20 {
     //     }
     // }
 
-    // /// @notice mine a new block, rebalance the pool
-    // function mine() external {
-    //     // verify that the oracle round is on par with the block height of the pool
-    //     require(oracle.getLastRound() == blocks.length - 1, 'ORM'); // Oracle Round Mismatch
-    //     // get the current block not yet mined
-    //     Block block_ = blocks[blocks.length - 1];
-
-    //     // rebalance the pool with the aggregated FR and price differential
-    //     rebalance();
-
-    //     // get the shares value of all the exitees
-    //     uint totalSharesValue = sharesValue(block_.totalExits());
-
-    //     // traderPnL to be reported in the pool
-    //     int traderPnL = int(totalSharesValue) -
-    //         int(
-    //             FixedPointMathLib.mulDivUp(
-    //                 block_.totalExits(),
-    //                 averageExitRatio,
-    //                 WAD
-    //             )
-    //         );
-
-    //     // get the total swap fees
-    //     uint swapFees = FixedPointMathLib.mulDivDown(
-    //         block_.totalDeposits() + block_.totalExits(),
-    //         fee,
-    //         1e4
-    //     );
-
-    //     uint oracleFees = FixedPointMathLib.mulDivDown(
-    //         swapFees,
-    //         oracleFee,
-    //         1e4
-    //     );
-
-    //     swapFees -= oracleFees;
-    // }
-
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
     function getPrice() public view returns (uint64 price) {
-        (price, ) = oracle.lastPrice(oracleSlot);
+        price = oracle.lastPrice(oracleSlot);
         if (!long) {
             uint8 decimals_ = oracle.getDecimals(oracleSlot);
             price = FixedPointMathLib

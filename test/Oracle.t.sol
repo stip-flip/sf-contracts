@@ -12,7 +12,6 @@ contract OracleTest is Test {
         vm.warp(block.timestamp + 24 hours);
         oracle = new Oracle(
             [3, 6, 3, 3, 6, 6, 6, 6],
-            30, // 0.3%
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
             0.1 ether,
