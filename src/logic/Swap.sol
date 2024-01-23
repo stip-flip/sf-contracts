@@ -98,7 +98,7 @@ library SwapLogic {
                     !enter
                 );
                 if (enter) {
-                    if (tickNext.iToFR() < params.frLimit) {
+                    if (tickNext.iToFR() <= params.frLimit) {
                         ticks[state.tick].ratioOutside = FixedPointMathLib
                             .mulDivDown(
                                 state.pnl,
@@ -112,7 +112,7 @@ library SwapLogic {
                         break;
                     }
                 } else {
-                    if (tickNext.iToFR() > params.frLimit) {
+                    if (tickNext.iToFR() >= params.frLimit) {
                         ticks[tickNext].ratioInside = FixedPointMathLib
                             .mulDivDown(
                                 state.pnl,

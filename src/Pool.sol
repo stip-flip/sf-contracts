@@ -303,6 +303,7 @@ contract Pool is IPool, IERC20 {
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
+
         // if removing some liquidity active, liquidityActive will be negative
         (int96 liquidityActive, ) = PositionLogic.burnPosition(
             slot0,

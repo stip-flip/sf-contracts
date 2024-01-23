@@ -27,7 +27,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10394515);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
         vm.selectFork(goerliFork);
         // stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -81,8 +81,15 @@ contract PoolGoerli is Test {
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-        int pnl = flipBTC.positionPnL(-1200, vm.envAddress('DEPLOYER_ADDRESS'));
+        int pnl = flipBTC.positionPnL(70, vm.envAddress('DEPLOYER_ADDRESS'));
+        uint value = flipBTC.positionValue(
+            70,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+        console.logInt(pnl);
+        console.log(value);
 
+        flipBTC.burn(70, uint96(value), vm.envAddress('DEPLOYER_ADDRESS'));
         vm.stopPrank();
     }
 }
