@@ -502,8 +502,22 @@ contract Pool is IPool, IERC20 {
             (liquidityMoved + feeAmount + oracleSwapFees) >= msg.value,
             'LIM'
         );
-
-        slot2.traderLiquidities += liquidityMoved;
+        if (
+            slot2.traderLiquidities == 0 ||
+            liquidityMoved >= slot0.totalLiquidities
+        ) {
+            slot2.traderLiquidities += liquidityMoved;
+        } else {
+            // update the trader liquidities pro rata to the totalLiquidities moved,
+            // in order to preserve the ratio trader/total before the swap
+            slot2.traderLiquidities += uint96(
+                FixedPointMathLib.mulDivDown(
+                    liquidityMoved,
+                    slot2.traderLiquidities,
+                    slot0.totalLiquidities - liquidityMoved
+                )
+            );
+        }
 
         _mintShares(recipient, liquidityToShares(liquidityMoved));
 
