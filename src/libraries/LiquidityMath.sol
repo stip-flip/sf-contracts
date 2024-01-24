@@ -147,11 +147,12 @@ library LiquidityMath {
     /// @param lastPrice the last oracle price, 6 decimals precision
     function balanceToLiquidity(
         uint balance,
-        uint lastPrice
+        uint lastPrice,
+        uint8 decimals
     ) internal pure returns (uint96 liquidityMoved) {
         unchecked {
             liquidityMoved = uint96(
-                FixedPointMathLib.mulDivUp(balance, lastPrice, 1e6)
+                FixedPointMathLib.mulDivUp(balance, lastPrice, 10 ** decimals)
             );
         }
     }

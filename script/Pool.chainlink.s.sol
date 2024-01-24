@@ -75,6 +75,7 @@ contract PoolScript is Script {
 }
 
 address constant STIP_BTC = 0x357169d2cC9E30fe1C89b9A36c00935e49B30a67;
+address constant FLIP_BTC = 0x5E70A1145005D10CaA603E3f033BEE9dfF13f8Be;
 address constant STIP_ETH = 0x870b33f44C69E765EEf7a810eC5BC088140DfB4e;
 
 contract UpgradeScript is Script {
@@ -83,9 +84,9 @@ contract UpgradeScript is Script {
         // deploy a new pool implementation
         Pool pool = new Pool();
 
-        ERC1967(payable(STIP_ETH)).upgradeTo(address(pool));
-        console.log(STIP_ETH);
-        ERC1967(payable(STIP_BTC)).upgradeTo(address(pool));
+        // ERC1967(payable(STIP_ETH)).upgradeTo(address(pool));
+        // console.log(STIP_ETH);
+        ERC1967(payable(FLIP_BTC)).upgradeTo(address(pool));
 
         vm.stopBroadcast();
     }

@@ -81,15 +81,20 @@ contract PoolGoerli is Test {
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-        int pnl = flipBTC.positionPnL(70, vm.envAddress('DEPLOYER_ADDRESS'));
-        uint value = flipBTC.positionValue(
-            70,
-            vm.envAddress('DEPLOYER_ADDRESS')
-        );
-        console.logInt(pnl);
-        console.log(value);
 
-        flipBTC.burn(70, uint96(value), vm.envAddress('DEPLOYER_ADDRESS'));
+        uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log(balance);
+        uint8 decimals = 8;
+
+        console.log(10 ** decimals);
+        console.log('bal', address(flipBTC).balance);
+
+        // flipBTC.previewExit(0);
+
+        flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+
+        console.log('bal', address(flipBTC).balance);
+
         vm.stopPrank();
     }
 }
