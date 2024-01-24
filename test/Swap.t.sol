@@ -79,7 +79,7 @@
 //         assertEq(uint(state.liquidityPerTickX24), 0, 'lpt');
 //         assertEq(state.totalLiquidities, 2400 * 50 * 1e18, 'trl');
 //         // trader liquidities should be 0 because we are swapping with no fees
-//         // assertEq(state.traderLiquidities, 0, 'traderLiquidities');
+//         // assertEq(state.totalShares, 0, 'totalShares');
 //         assertEq(uint(state.liquidityPerTickX24), 0, 'liquidityPerTickX24');
 //     }
 
@@ -88,7 +88,7 @@
 //             amountSpecifiedRemaining: 2400 * 50 * 1e18,
 //             fr: int160(int(1201).iToFR()),
 //             tick: 1200, // the previous test stopped at tick 1200 which is correct
-//             // traderLiquidities: 2400 * 50 * 1e18,
+//             // totalShares: 2400 * 50 * 1e18,
 //             totalLiquidities: 2400 * 50 * 1e18,
 //             pnl: 0,
 //             protocolFee: 0,
@@ -112,9 +112,9 @@
 //         assertEq(uint(state.liquidityPerTickX24), 0, 'lpt');
 //         assertEq(state.totalLiquidities, 0, 'totalLiquidities');
 //         // assertEq(
-//         //     state.traderLiquidities,
+//         //     state.totalShares,
 //         //     2400 * 50 * 1e18,
-//         //     'traderLiquidities'
+//         //     'totalShares'
 //         // );
 //         assertEq(uint(state.liquidityPerTickX24), 0);
 //     }
@@ -124,7 +124,7 @@
 //             amountSpecifiedRemaining: 2400 * 50 * 1e18,
 //             fr: int160(int(-1201).iToFR()),
 //             tick: -1201,
-//             // traderLiquidities: 0,
+//             // totalShares: 0,
 //             totalLiquidities: 0,
 //             pnl: 0,
 //             protocolFee: 0,
@@ -152,11 +152,11 @@
 //             'ttl'
 //         );
 //         // assertEq(
-//         //     state.traderLiquidities,
+//         //     state.totalShares,
 //         //     (2400 * 50 * 1e18 * (1e4 - 100)) / 1e4,
 //         //     'trl'
 //         // );
-//         // assertEq(state.totalLiquidities, state.traderLiquidities, 'ttl = trl');
+//         // assertEq(state.totalLiquidities, state.totalShares, 'ttl = trl');
 //         assertEq(state.feeAmount, 0.01 * 2400 * 50 * 1e18, 'feeAmount');
 
 //         console.log('feeGrowthInside -600', uint(ticks[-600].feeGrowthInside));
@@ -221,7 +221,7 @@
 //             amountSpecifiedRemaining: 2400 * 50 * 1e18,
 //             fr: int160(int(1201).iToFR()),
 //             tick: 1200,
-//             // traderLiquidities: 2400 * 50 * 1e18,
+//             // totalShares: 2400 * 50 * 1e18,
 //             totalLiquidities: 2400 * 50 * 1e18,
 //             pnl: 0,
 //             protocolFee: 0,
@@ -244,10 +244,10 @@
 //         assertEq(state.tick, -1201);
 //         // total liquidities should be 0 as well as trader liquidities
 //         assertEq(state.totalLiquidities, 0, 'TtL not zero');
-//         // assertEq(state.traderLiquidities, 0, 'trL not equal to feeAmount');
+//         // assertEq(state.totalShares, 0, 'trL not equal to feeAmount');
 //         // assertEq(
 //         //     state.totalLiquidities,
-//         //     state.traderLiquidities + state.feeAmount
+//         //     state.totalShares + state.feeAmount
 //         // );
 //         assertEq(state.feeAmount, 0.01 * 2400 * 50 * 1e18);
 //         // assertEq(

@@ -83,18 +83,12 @@ contract PoolTest is Test {
 
     function getSlot2() public view returns (IPoolState.Slot2 memory) {
         (
-            uint96 traderLiquidities,
+            uint128 totalShares,
             uint64 lastUpdate,
             uint64 lastPrice,
             bool unlocked
         ) = pool.slot2();
-        return
-            IPoolState.Slot2(
-                traderLiquidities,
-                lastUpdate,
-                lastPrice,
-                unlocked
-            );
+        return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     }
 
     function testPreviewEnter() public {
@@ -125,7 +119,7 @@ contract PoolTest is Test {
         // assertEq(getSlot1().tick, -1201, 'ct=-1201');
         // // no liquidities are being used atm
         // assertEq(getSlot0().totalLiquidities, 0, 'ttl=0');
-        // assertEq(getSlot2().traderLiquidities, 0, 'trl=0');
+        // assertEq(getSlot2().totalShares, 0, 'trl=0');
         // assertEq(pool.leftMostInitializedTick(), -1200, 'lm=-1201');
         // assertEq(pool.rightMostInitializedTick(), 1200, 'rm=1201');
         // Position memory p = getPosition(vm.addr(1), -1200, 1200);
@@ -177,17 +171,17 @@ contract PoolTest is Test {
 
         console.log('balanceOf: ', pool.balanceOf(vm.addr(2)));
         console.log('totalLiquidities: ', getSlot0().totalLiquidities);
-        console.log('traderLiquidities: ', getSlot2().traderLiquidities);
+        console.log('totalShares: ', getSlot2().totalShares);
 
         pool.exit(pool.balanceOf(vm.addr(2)), vm.addr(2));
 
         console.log('totalLiquidities: ', getSlot0().totalLiquidities);
-        console.log('traderLiquidities: ', getSlot2().traderLiquidities);
+        console.log('totalShares: ', getSlot2().totalShares);
 
         // there should be 0 liquidity active after the exit
         assertEq(getSlot0().totalLiquidities, 0, 'ttl=0');
-        // traderLiquidities should also be 0, the trader fully exited his position, the swap fees have been realised and are stored in the ticks
-        assertEq(getSlot2().traderLiquidities, 0, 'trl=0');
+        // totalShares should also be 0, the trader fully exited his position, the swap fees have been realised and are stored in the ticks
+        assertEq(getSlot2().totalShares, 0, 'trl=0');
     }
 
     function testMintAndFeeAccrualsOnly() public {
@@ -288,7 +282,7 @@ contract PoolTest is Test {
 
         uint sharesValueBefore = pool.balanceOf(vm.addr(2));
         uint totalLiquiditiesBefore = getSlot0().totalLiquidities;
-        uint traderLiquiditiesBefore = getSlot2().traderLiquidities;
+        uint totalSharesBefore = getSlot2().totalShares;
         // sharesValueBefore should be 1000 ether minus the swap fees
         assertEq(
             sharesValueBefore,
@@ -307,7 +301,7 @@ contract PoolTest is Test {
             totalLiquiditiesBefore - (totalLiquiditiesBefore * 1080) / 1e4,
             'ttl<ttlBefore'
         );
-        console.log(getSlot0().totalLiquidities, getSlot2().traderLiquidities);
+        console.log(getSlot0().totalLiquidities, getSlot2().totalShares);
         // since the fr was positive, the trader should have accumulated some negative pnl since entering the trade
         assertEq(
             pool.balanceOf(vm.addr(2)),

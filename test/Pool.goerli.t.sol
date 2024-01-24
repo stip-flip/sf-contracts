@@ -64,18 +64,12 @@ contract PoolGoerli is Test {
 
     function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
         (
-            uint96 traderLiquidities,
+            uint128 totalShares,
             uint64 lastUpdate,
             uint64 lastPrice,
             bool unlocked
         ) = pool.slot2();
-        return
-            IPoolState.Slot2(
-                traderLiquidities,
-                lastUpdate,
-                lastPrice,
-                unlocked
-            );
+        return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     }
 
     function testClean() public {

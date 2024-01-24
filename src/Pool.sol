@@ -64,9 +64,6 @@ contract Pool is IPool, IERC20 {
 
     bool public long;
 
-    // total supply in shares
-    uint private totalSupply_;
-
     mapping(address => uint) public shares;
 
     mapping(address => mapping(address => uint)) public override allowance;
@@ -504,24 +501,21 @@ contract Pool is IPool, IERC20 {
             (liquidityMoved + feeAmount + oracleSwapFees) >= msg.value,
             'LIM'
         );
-        if (
-            slot2.traderLiquidities == 0 ||
-            liquidityMoved >= slot0.totalLiquidities
-        ) {
-            slot2.traderLiquidities += liquidityMoved;
+        uint128 sharesMinted;
+        if (sharesMinted == 0) {
+            sharesMinted = liquidityMoved;
         } else {
-            // update the trader liquidities pro rata to the totalLiquidities moved,
-            // in order to preserve the ratio trader/total before the swap
-            slot2.traderLiquidities += uint96(
-                FixedPointMathLib.mulDivDown(
+            // update the totalShares of the pool
+            sharesMinted = FixedPointMathLib
+                .mulDivDown(
                     liquidityMoved,
-                    slot2.traderLiquidities,
+                    slot2.totalShares,
                     slot0.totalLiquidities - liquidityMoved
                 )
-            );
+                .u128();
         }
 
-        _mintShares(recipient, liquidityToShares(liquidityMoved));
+        _mintShares(recipient, sharesMinted);
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle
@@ -553,16 +547,13 @@ contract Pool is IPool, IERC20 {
             );
 
             liquidities = int(sharesValue(shares_));
-            // liquidities = int96(
-            //     LiquidityMath.balanceToLiquidity(
-            //         uint(swapIn),
-            //         getPrice(),
-            //         oracle.getDecimals(oracleSlot)
-            //     )
-            // );
         } else {
             liquidities = -swapIn;
-            shares_ = liquidityToShares(uint(liquidities));
+            shares_ = FixedPointMathLib.mulDivDown(
+                uint(liquidities),
+                slot2.totalShares,
+                slot0.totalLiquidities + poolDebt
+            );
         }
 
         int traderPnL_ = liquidities -
@@ -640,11 +631,9 @@ contract Pool is IPool, IERC20 {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
         // translate the amount of derivatives to shares
-        uint shares_ = FixedPointMathLib.mulDivDown(
-            amount,
-            shares[msg.sender],
-            balanceOf(msg.sender)
-        );
+        uint128 shares_ = FixedPointMathLib
+            .mulDivDown(amount, shares[msg.sender], balanceOf(msg.sender))
+            .u128();
 
         uint sharesBalance = shares[msg.sender];
 
@@ -692,16 +681,6 @@ contract Pool is IPool, IERC20 {
         );
 
         uint totalEarned = sv - swapFees - oracleSwapFees;
-
-        // update the trader liquidities pro rata to the totalLiquidities moved,
-        // in order to preserve the ratio trader/total before the swap
-        slot2.traderLiquidities -= uint96(
-            FixedPointMathLib.mulDivDown(
-                sv,
-                slot2.traderLiquidities,
-                slot0.totalLiquidities + liquidityMoved + poolDebt
-            )
-        );
 
         if (poolDebt != 0) {
             int pnlMissing = FixedPointMathLib.iMulDivDown(
@@ -861,7 +840,7 @@ contract Pool is IPool, IERC20 {
     function totalSupply() public view returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
-                sharesValueWithRebalance(totalSupply_),
+                sharesValueWithRebalance(slot2.totalShares),
                 10 ** oracle.getDecimals(oracleSlot),
                 getPrice()
             );
@@ -880,13 +859,12 @@ contract Pool is IPool, IERC20 {
 
     // @deprecated to be removed
     function sharesValue(uint shares_) public view returns (uint) {
-        // traderLiquidities cannot be equal to 0 if totalLiquidities is not null
-        if (slot0.totalLiquidities == 0) return 0;
+        if (slot2.totalShares == 0) return 0;
         return
             FixedPointMathLib.mulDivDown(
                 shares_,
                 slot0.totalLiquidities + poolDebt,
-                slot2.traderLiquidities
+                slot2.totalShares
             );
     }
 
@@ -894,7 +872,7 @@ contract Pool is IPool, IERC20 {
     function sharesValueWithRebalance(
         uint shares_
     ) internal view returns (uint) {
-        if (slot2.traderLiquidities == 0) return 0;
+        if (slot2.totalShares == 0) return 0;
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,
             slot2.lastPrice,
@@ -911,17 +889,7 @@ contract Pool is IPool, IERC20 {
             (accFR > 0 ? uint96(accFR) : uint96(-accFR)) +
             poolDebt;
 
-        return
-            FixedPointMathLib.mulDivDown(shares_, ttl, slot2.traderLiquidities);
-    }
-
-    function liquidityToShares(uint liquidities) public view returns (uint) {
-        return
-            FixedPointMathLib.mulDivDown(
-                liquidities,
-                slot2.traderLiquidities,
-                slot0.totalLiquidities + poolDebt
-            );
+        return FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares);
     }
 
     function transfer(address to, uint amount) public override returns (bool) {
@@ -1058,8 +1026,8 @@ contract Pool is IPool, IERC20 {
         }
     }
 
-    function _mintShares(address to, uint amount) internal virtual {
-        totalSupply_ += amount;
+    function _mintShares(address to, uint128 amount) internal virtual {
+        slot2.totalShares += amount;
         averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
@@ -1070,13 +1038,13 @@ contract Pool is IPool, IERC20 {
         emit Transfer(address(0), to, amount);
     }
 
-    function _burnShares(address from, uint amount) internal virtual {
+    function _burnShares(address from, uint128 amount) internal virtual {
         shares[from] -= amount;
 
         // Cannot underflow because a user's balance
         // will never be larger than the total supply.
         unchecked {
-            totalSupply_ -= amount;
+            slot2.totalShares -= amount;
         }
 
         emit Transfer(from, address(0), amount);

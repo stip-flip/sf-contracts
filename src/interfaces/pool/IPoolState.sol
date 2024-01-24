@@ -24,8 +24,8 @@ interface IPoolState {
     }
 
     struct Slot2 {
-        // trader liquidities are the liquidities currently used by the traders
-        uint96 traderLiquidities;
+        // the amount of shares currently minted in the pool
+        uint128 totalShares;
         // the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
         uint64 lastUpdate;
         // the last price the pool has been updated to, this has a 6 decimals precision
@@ -60,7 +60,7 @@ interface IPoolState {
 
     /// @notice The 2nd storage slot in the pool stores many values, and is exposed as a single method to save gas
     /// when accessed externally.
-    /// @return traderLiquidities the liquidities being used by the traders in the pool
+    /// @return totalShares the liquidities being used by the traders in the pool
     /// lastUpdate the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
     /// lastPrice the last price the pool has been updated to, this has a 6 decimals precision
     /// unlocked whether the pool is locked
@@ -68,7 +68,7 @@ interface IPoolState {
         external
         view
         returns (
-            uint96 traderLiquidities,
+            uint128 totalShares,
             uint64 lastUpdate,
             uint64 lastPrice,
             bool unlocked

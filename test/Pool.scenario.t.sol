@@ -62,18 +62,12 @@ contract PoolFactoryTest is Test {
 
     function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
         (
-            uint96 traderLiquidities,
+            uint128 totalShares,
             uint64 lastUpdate,
             uint64 lastPrice,
             bool unlocked
         ) = pool.slot2();
-        return
-            IPoolState.Slot2(
-                traderLiquidities,
-                lastUpdate,
-                lastPrice,
-                unlocked
-            );
+        return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     }
 
     function getPosition(
@@ -127,7 +121,7 @@ contract PoolFactoryTest is Test {
         );
         assertEq(
             getSlot0(long).totalLiquidities,
-            getSlot2(long).traderLiquidities,
+            getSlot2(long).totalShares,
             'ttl=trl'
         );
         assertEq(
@@ -149,7 +143,7 @@ contract PoolFactoryTest is Test {
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0(long).totalLiquidities, 0, 'total liquidities');
-        assertEq(getSlot2(long).traderLiquidities, 0, 'trader liquidities');
+        assertEq(getSlot2(long).totalShares, 0, 'trader liquidities');
         vm.stopPrank();
     }
 
@@ -179,7 +173,7 @@ contract PoolFactoryTest is Test {
         );
         assertApproxEqRel(
             getSlot0(long).totalLiquidities,
-            getSlot2(long).traderLiquidities,
+            getSlot2(long).totalShares,
             1,
             'ttl=trl'
         );
@@ -369,7 +363,7 @@ contract PoolFactoryTest is Test {
         assertGt(long.positionPnL(-1200, vm.addr(1)), 0, 'position pnl vm(1)');
         assertEq(
             getSlot0(long).totalLiquidities,
-            getSlot2(long).traderLiquidities,
+            getSlot2(long).totalShares,
             'ttl=trl'
         );
         assertEq(
@@ -392,7 +386,7 @@ contract PoolFactoryTest is Test {
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0(long).totalLiquidities, 0, 'total liquidities');
-        assertEq(getSlot2(long).traderLiquidities, 0, 'trader liquidities');
+        assertEq(getSlot2(long).totalShares, 0, 'trader liquidities');
 
         vm.stopPrank();
 
@@ -458,7 +452,7 @@ contract PoolFactoryTest is Test {
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0(long).totalLiquidities, 0, 'total liquidities 0');
-        assertEq(getSlot2(long).traderLiquidities, 0, 'trader liquidities 0');
+        assertEq(getSlot2(long).totalShares, 0, 'trader liquidities 0');
 
         console.log('after exit 1: ', long.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
@@ -478,7 +472,7 @@ contract PoolFactoryTest is Test {
         console.log('before exit 2: ', long.balanceOf(vm.addr(2)));
 
         console.log('total liquidities: ', getSlot0(long).totalLiquidities);
-        console.log('trader liquidities: ', getSlot2(long).traderLiquidities);
+        console.log('trader liquidities: ', getSlot2(long).totalShares);
 
         mockOracle.setPrice(1 ether);
         // make the price decrease 4 times and go forward in time to accumulate one day worth of funding rate
@@ -488,7 +482,7 @@ contract PoolFactoryTest is Test {
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0(long).totalLiquidities, 0, 'total liquidities 1');
-        assertEq(getSlot2(long).traderLiquidities, 0, 'trader liquidities 1');
+        assertEq(getSlot2(long).totalShares, 0, 'trader liquidities 1');
 
         console.log('after exit 2: ', long.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
@@ -512,7 +506,7 @@ contract PoolFactoryTest is Test {
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0(long).totalLiquidities, 0, 'total liquidities');
-        assertEq(getSlot2(long).traderLiquidities, 0, 'trader liquidities');
+        assertEq(getSlot2(long).totalShares, 0, 'trader liquidities');
 
         vm.stopPrank();
     }

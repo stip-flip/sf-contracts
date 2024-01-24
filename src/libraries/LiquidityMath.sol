@@ -103,29 +103,6 @@ library LiquidityMath {
         }
     }
 
-    /// @notice given an amount of shares, and the current total liquiditie and traderliquidites in the pool
-    /// guess the amount of liquidity to move in the pool, we use the quadratic equation x = (-b ± √(b^2 - 4ac)) / (2a) once liquiditymoved lm
-    /// is expressed as such lm^2 + (shares - TRL) * lm - shares * TTL = 0 from the originality shares = lm * ((TRL + lm) / (TTL + lm))
-    /// @param shares the amount of shares to move
-    /// @param totalLiquidities the total liquidities in the pool
-    /// @param traderLiquidities the trader liquidities in the pool
-    /// @return liquidityMoved the amount of liquidity to move
-    // function liquidityToMove(
-    //     uint shares,
-    //     uint totalLiquidities,
-    //     uint traderLiquidities
-    // ) internal pure returns (uint liquidityMoved) {
-    //     unchecked {
-    //         // since a is one, we can simplify the quadratic equation in the code
-    //         // int a = 1;
-    //         int b = int(shares) - int(traderLiquidities);
-    //         int c = -int(shares) * int(traderLiquidities);
-    //         int delta = b * b - 4 * c;
-    //         require(delta >= 0, 'LM');
-    //         liquidityMoved = uint((-b + delta.sqrt()) / 2);
-    //     }
-    // }
-
     /// @notice given an amount of liquidity to move, and the current oracle price, get the amount of underlying token we can expect
     /// @param liquidityMoved the amount of liquidity to move
     /// @param lastPrice the last oracle price, 6 decimals precision
