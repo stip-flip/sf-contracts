@@ -213,11 +213,15 @@ contract Pool is IPool, IERC20 {
     function getPrice() public view returns (uint64 price) {
         (price, ) = oracle.lastPrice(oracleSlot);
         if (!long) {
-            uint8 decimals_ = oracle.getDecimals(oracleSlot);
+            uint8 decimals_ = oracleDecimals();
             price = FixedPointMathLib
                 .mulDivDown(10 ** decimals_, 10 ** decimals_, price)
                 .u64();
         }
+    }
+
+    function oracleDecimals() public view returns (uint8) {
+        return oracle.getDecimals(oracleSlot);
     }
 
     /// @inheritdoc IPoolActions
