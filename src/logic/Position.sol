@@ -129,8 +129,6 @@ library PositionLogic {
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
         position.update(int128(netShares), sharesRatio);
 
-        console.log('hey', netShares, ticks[params.positionTick].netShares);
-
         emit Mint(
             msg.sender,
             params.owner,

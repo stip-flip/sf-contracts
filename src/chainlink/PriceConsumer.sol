@@ -33,10 +33,6 @@ contract PriceConsumer is IOracle {
         _decimals = decimals_;
     }
 
-    function _toConstantDecimals(uint256 price) internal view returns (uint64) {
-        return ((price * 10 ** 6) / (10 ** _decimals[0])).u64();
-    }
-
     function getName() external view returns (string memory) {
         return priceFeed.description();
     }
@@ -62,7 +58,7 @@ contract PriceConsumer is IOracle {
             uint timeStamp,
             uint80 answeredInRound
         ) = priceFeed.latestRoundData();
-        return (_toConstantDecimals(uint(price)), 1);
+        return (uint64(int64(price)), 1);
     }
 
     function deposit() external payable override {

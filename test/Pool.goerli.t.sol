@@ -12,8 +12,8 @@ import '../src/test/MockOracle.sol';
 
 import 'forge-std/Test.sol';
 
-address constant STIP_BTC = 0x6A64736b2c455b54B02De4717551Dc7EdEd9154A;
-address constant FLIP_BTC = 0x5E70A1145005D10CaA603E3f033BEE9dfF13f8Be;
+address constant STIP_BTC = 0xE2009451B6215703c5282c39fc127785f10Ef264;
+address constant FLIP_BTC = 0x0177Dd0b3abb9CB3ba24745648D1b5e44f8C8148;
 address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
 
 contract PoolGoerli is Test {
@@ -80,14 +80,14 @@ contract PoolGoerli is Test {
         console.log(balance);
         uint8 decimals = 8;
 
-        console.log(10 ** decimals);
-        console.log('bal', address(flipBTC).balance);
+        console.log('flip price', flipBTC.getPrice());
+        console.log('stip price', stipBTC.getPrice());
 
         // flipBTC.previewExit(0);
 
-        flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
-        console.log('bal', address(flipBTC).balance);
+        // console.log('bal', address(flipBTC).balance);
 
         vm.stopPrank();
     }
