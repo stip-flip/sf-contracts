@@ -28,8 +28,6 @@ library Tick {
         // shares to liquidity ratio accumulated before the tick went in range
         // per unit of shares RAY
         uint128 ratioOutside;
-        // wether the tick is initialized and is used to compute the fee growth
-        bool initialized;
     }
 
     /// @notice Derives max liquidity per tick from given tick spacing
@@ -136,84 +134,70 @@ library Tick {
         }
     }
 
-    struct UpdateParams {
+    struct InitializeParams {
         uint128 pnl;
-        int24 positionTick;
-        int24 currentTick;
         int24 tickSpacing;
+        int24 currentTick;
+        int24 positionTick;
         int24 rightMostInitializedTick;
-        uint96 liquidityDelta;
-        bool mint; // are we minting or burning liquidities
     }
 
-    /// @notice Updates a tick and returns true if the tick was flipped from initialized to uninitialized, or vice versa
-    /// @param self The mapping containing all tick information for initialized ticks
-    /// @param tickBitmap the mapping for initialised ticks
-    /// @param params The parameters for updating a tick
-    function update(
+    function initialize(
         mapping(int24 => Tick.Info) storage self,
         mapping(int16 => uint) storage tickBitmap,
-        UpdateParams memory params
+        InitializeParams memory params
     ) internal returns (uint128 sharesRatio) {
         Tick.Info storage info = self[params.positionTick];
-        // if that tick was never initialized, start accounting for the pnl
-        if (!info.initialized) {
-            int24 nextTick = params.positionTick >=
-                params.rightMostInitializedTick
-                ? TickMath.MAX_TICK
-                : tickBitmap.nextInitializedTick(
-                    params.positionTick,
-                    params.tickSpacing,
-                    false
-                );
-            if (params.positionTick >= params.currentTick) {
-                // if the tick is above the active tick, we take the ratioInside of the next tick
-                // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
-                info.ratioInside = self[nextTick].ratioInside == 0
-                    ? uint128(RAY)
-                    : self[nextTick].ratioInside;
+        require(info.netShares == 0, 'T:AI');
 
-                info.ratioOutside = RAY.u128();
+        int24 nextTick = params.positionTick >= params.rightMostInitializedTick
+            ? TickMath.MAX_TICK
+            : tickBitmap.nextInitializedTick(
+                params.positionTick,
+                params.tickSpacing,
+                false
+            );
+        if (params.positionTick >= params.currentTick) {
+            // if the tick is above the active tick, we take the ratioInside of the next tick
+            // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+            info.ratioInside = self[nextTick].ratioInside == 0
+                ? uint128(RAY)
+                : self[nextTick].ratioInside;
 
-                sharesRatio = info.ratioInside;
-            } else {
-                // if the tick is below the active tick, we take the ratioOutside of the next tick
-                // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
-                info.ratioOutside = self[nextTick].ratioOutside == 0
-                    ? uint128(RAY)
-                    : self[nextTick].ratioOutside;
+            info.ratioOutside = RAY.u128();
 
-                info.ratioInside = RAY.u128();
-
-                sharesRatio = FixedPointMathLib
-                    .mulDivDown(params.pnl, RAY, info.ratioOutside)
-                    .u128();
-            }
-            info.initialized = true;
+            sharesRatio = info.ratioInside;
         } else {
-            if (params.positionTick >= params.currentTick) {
-                // if the tick is above the active tick, we take the ratioInside of the next tick
-                // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
-                sharesRatio = info.ratioInside;
-            } else {
-                // if the tick is below the active tick, we take the ratioOutside of the next tick
-                // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
-                sharesRatio = FixedPointMathLib
-                    .mulDivDown(
-                        params.pnl,
-                        RAY,
-                        self[params.positionTick].ratioOutside
-                    )
-                    .u128();
-            }
+            // if the tick is below the active tick, we take the ratioOutside of the next tick
+            // the ratioInside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick
+            info.ratioOutside = self[nextTick].ratioOutside == 0
+                ? uint128(RAY)
+                : self[nextTick].ratioOutside;
+
+            info.ratioInside = RAY.u128();
+
+            sharesRatio = FixedPointMathLib
+                .mulDivDown(params.pnl, RAY, info.ratioOutside)
+                .u128();
         }
-        uint128 netShares = FixedPointMathLib
-            .mulDivDown(uint128(params.liquidityDelta), RAY, sharesRatio)
-            .u128();
+    }
+
+    /// @notice Updates a tick
+    /// @param self The mapping containing all tick information for initialized ticks
+    /// @param shares The amount of shares to add or remove
+    /// @param tick The tick that will be updated
+    /// @param mint Whether the shares are being added or removed
+    function update(
+        mapping(int24 => Tick.Info) storage self,
+        uint128 shares,
+        int24 tick,
+        bool mint
+    ) internal {
+        Tick.Info storage info = self[tick];
         // when the tick is crossed left to right (right to left), liquidity must be added (removed)
-        info.netShares = params.mint
-            ? info.netShares.add(netShares).u128()
-            : info.netShares.sub(netShares).u128();
+        info.netShares = mint
+            ? info.netShares.add(shares).u128()
+            : info.netShares.sub(shares).u128();
     }
 
     /// @notice Clears tick data

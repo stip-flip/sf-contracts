@@ -88,23 +88,36 @@ library PositionLogic {
 
         position = positions.get(params.owner, params.positionTick);
 
+        uint128 sharesRatio;
         // flip the ticks if not initialized yet
-        if (!ticks[params.positionTick].initialized)
+        if (ticks[params.positionTick].netShares == 0) {
             tickBitmap.flipTick(params.positionTick, params.tickSpacing);
+            sharesRatio = ticks.initialize(
+                tickBitmap,
+                Tick.InitializeParams({
+                    pnl: slot0.pnl,
+                    tickSpacing: params.tickSpacing,
+                    currentTick: slot1.tick,
+                    positionTick: params.positionTick,
+                    rightMostInitializedTick: slot1.rightMostInitializedTick
+                })
+            );
+        } else {
+            sharesRatio = ticks.getSharesRatioInside(
+                Tick.SharesRatioInsideParams({
+                    pnl: slot0.pnl,
+                    positionTick: params.positionTick,
+                    currentTick: slot1.tick
+                })
+            );
+        }
 
-        // shares ratio inside
-        uint128 ratioInside = ticks.update(
-            tickBitmap,
-            Tick.UpdateParams({
-                pnl: slot0.pnl,
-                positionTick: params.positionTick,
-                currentTick: slot1.tick,
-                tickSpacing: params.tickSpacing,
-                rightMostInitializedTick: slot1.rightMostInitializedTick,
-                liquidityDelta: params.liquidityDelta,
-                mint: true
-            })
-        );
+        uint128 netShares = FixedPointMathLib
+            .mulDivDown(params.liquidityDelta, RAY, sharesRatio)
+            .u128();
+
+        // update the netShares amount in that tick
+        ticks.update(netShares, params.positionTick, true);
 
         (liquidityActive, liquidityInactive) = TickMath.getAmounts(
             params.positionTick,
@@ -114,7 +127,9 @@ library PositionLogic {
         );
 
         // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
-        position.update(int96(params.liquidityDelta), ratioInside);
+        position.update(int128(netShares), sharesRatio);
+
+        console.log('hey', netShares, ticks[params.positionTick].netShares);
 
         emit Mint(
             msg.sender,
@@ -130,8 +145,8 @@ library PositionLogic {
         // the tick of the position
         int24 positionTick;
         int24 tickSpacing;
-        /// @notice the amount of liquidity to add/remove, the pnl is already aggregated in the liquidityDelta
-        uint96 liquidityAndPnLDelta;
+        /// @notice the amount of shares to remove
+        uint128 shares;
     }
 
     function burnPosition(
@@ -142,50 +157,39 @@ library PositionLogic {
         mapping(int16 => uint) storage tickBitmap,
         BurnPositionParams memory params
     ) external returns (int96 liquidityActive, int96 liquidityInactive) {
+        ticks.update(params.shares, params.positionTick, false);
+
         Position.Info storage position = positions.get(
             params.owner,
             params.positionTick
         );
 
-        // update all the ticks inside the position
-        uint128 ratioInRange = ticks.update(
-            tickBitmap,
-            Tick.UpdateParams({
+        uint128 sharesRatio = ticks.getSharesRatioInside(
+            Tick.SharesRatioInsideParams({
                 pnl: slot0.pnl,
                 positionTick: params.positionTick,
-                currentTick: slot1.tick,
-                tickSpacing: params.tickSpacing,
-                rightMostInitializedTick: slot1.rightMostInitializedTick,
-                liquidityDelta: params.liquidityAndPnLDelta,
-                mint: false
+                currentTick: slot1.tick
             })
         );
+
+        position.update(-int128(params.shares), sharesRatio);
+
+        uint96 liquidityDelta = FixedPointMathLib
+            .mulDivDown(params.shares, sharesRatio, RAY)
+            .u96();
 
         (liquidityActive, liquidityInactive) = TickMath.getAmounts(
             params.positionTick,
             slot1.tick,
-            -int96(params.liquidityAndPnLDelta),
+            -int96(liquidityDelta),
             slot1.tickRatio
         );
 
-        // update the position with the new liquidityDelta
-        position.liquidity = uint96(
-            LiquidityMath.addDelta(
-                position.liquidity,
-                -int(
-                    FixedPointMathLib.mulDivDown(
-                        params.liquidityAndPnLDelta,
-                        position.liquidity,
-                        position.value(ratioInRange)
-                    )
-                )
-            )
-        );
+        // if the tick has no more netShares, unflip it
+        if (ticks[params.positionTick].netShares == 0) {
+            tickBitmap.flipTick(params.positionTick, params.tickSpacing);
+        }
 
-        emit Burn(
-            params.owner,
-            params.positionTick,
-            params.liquidityAndPnLDelta
-        );
+        emit Burn(params.owner, params.positionTick, liquidityDelta);
     }
 }

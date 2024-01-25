@@ -13,11 +13,11 @@ interface IPoolActions {
     /// @dev Can be used to trigger a recalculation of fees owed to a position by calling with an amount of 0
     /// @dev Fees must be collected separately via a call to #collect
     /// @param positionTick The tick of the position for which to burn liquidity
-    /// @param liquidityDeltaAndPnL How much liquidity to burn
+    /// @param shares_ How much shares to burn
     /// @param recipient The address which will receive the tokens owed for the liquidity
     function burn(
         int24 positionTick,
-        uint96 liquidityDeltaAndPnL,
+        uint128 shares_,
         address recipient
     ) external;
 

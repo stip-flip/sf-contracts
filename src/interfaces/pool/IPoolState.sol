@@ -88,22 +88,16 @@ interface IPoolState {
     )
         external
         view
-        returns (
-            uint128 netShares,
-            uint128 ratioInside,
-            uint128 ratioOutside,
-            bool initialized
-        );
+        returns (uint128 netShares, uint128 ratioInside, uint128 ratioOutside);
 
     /// @notice Returns 256 packed tick initialized boolean values. See TickBitmap for more information
     function tickBitmap(int16 wordPosition) external view returns (uint256);
 
     /// @notice Returns the information about a position by the position's key
     /// @param key The position's key is a hash of a preimage composed by the owner, tickLower and tickUpper
-    /// @return liquidity The amount of liquidity in the position,
-    /// feeGrowthInsideLast The fee growth inside the position as of the last mint/burn,
-    /// tokensOwed the computed amount of token owed to the position as of the last mint/burn
+    /// @return shares The amount of shares in the position,
+    /// @return sharesRatio The (average) sharesRatio that position was minted with,
     function positions(
         bytes32 key
-    ) external view returns (uint96 liquidity, uint128 sharesRatio);
+    ) external view returns (uint128 shares, uint128 sharesRatio);
 }

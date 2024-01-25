@@ -65,6 +65,7 @@ contract EnterExitTest is Test {
         // );
 
         Pool(pool).mint{value: 4 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+        console.log('hey');
 
         Pool(pool).enter{value: 2 ether}(
             604462000000000000000000,
@@ -362,7 +363,25 @@ contract EnterExitTest is Test {
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        Pool(pool).burn(200, 2 ether, vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log(
+            'position value',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        // Pool(pool).burn(
+        //     200,
+        //     1998372314293161719,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
+
+        Pool(pool).mint{value: 2 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+
+        console.log(
+            'position value',
+            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')) +
+                Pool(pool).positionValue(200, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
 
         Pool(pool).exit(
             (Pool(pool).balanceOf(vm.envAddress('DEPLOYER_ADDRESS')) * 3) / 4,

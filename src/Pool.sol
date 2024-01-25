@@ -227,6 +227,7 @@ contract Pool is IPool, IERC20 {
     ) external payable override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
+
         // if depositing in the active range, liquidityActive will be positive
         (, int96 liquidityActive, ) = PositionLogic.mintPosition(
             slot0,
@@ -295,26 +296,27 @@ contract Pool is IPool, IERC20 {
     /// @dev noDelegateCall is applied indirectly via _modifyPosition
     function burn(
         int24 positionTick,
-        uint96 liquidityAndPnLDelta,
+        uint128 shares_,
         address recipient
     ) public override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
         // if removing some liquidity active, liquidityActive will be negative
-        (int96 liquidityActive, ) = PositionLogic.burnPosition(
-            slot0,
-            slot1,
-            positions,
-            ticks,
-            tickBitmap,
-            PositionLogic.BurnPositionParams({
-                owner: msg.sender,
-                positionTick: positionTick,
-                tickSpacing: tickSpacing,
-                liquidityAndPnLDelta: liquidityAndPnLDelta
-            })
-        );
+        (int96 liquidityActive, int96 liquidityInactive) = PositionLogic
+            .burnPosition(
+                slot0,
+                slot1,
+                positions,
+                ticks,
+                tickBitmap,
+                PositionLogic.BurnPositionParams({
+                    owner: msg.sender,
+                    positionTick: positionTick,
+                    tickSpacing: tickSpacing,
+                    shares: shares_
+                })
+            );
 
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
@@ -338,7 +340,10 @@ contract Pool is IPool, IERC20 {
             poolDebt = newPoolDebt;
         }
 
-        TransferHelper.safeTransferETH(recipient, liquidityAndPnLDelta);
+        TransferHelper.safeTransferETH(
+            recipient,
+            uint96(-liquidityInactive) + uint96(-liquidityActive)
+        );
     }
 
     function positionPnL(
@@ -501,8 +506,9 @@ contract Pool is IPool, IERC20 {
             (liquidityMoved + feeAmount + oracleSwapFees) >= msg.value,
             'LIM'
         );
+
         uint128 sharesMinted;
-        if (sharesMinted == 0) {
+        if (slot2.totalShares == 0) {
             sharesMinted = liquidityMoved;
         } else {
             // update the totalShares of the pool
@@ -828,6 +834,8 @@ contract Pool is IPool, IERC20 {
             );
     }
 
+    /// @notice return the balance of a trader, expressed in derivatives
+    /// @param owner the address of the user balance
     function balanceOf(address owner) public view override returns (uint) {
         return
             FixedPointMathLib.mulDivDown(

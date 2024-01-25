@@ -28,7 +28,8 @@ contract PoolFactoryTest is Test {
     function setUp() public {
         factory = new PoolFactory();
 
-        mockOracle.setPrice(1 ether);
+        mockOracle.setPrice(1e6);
+        mockOracle.setDecimals([6, 0, 0, 0, 0, 0, 0, 0]);
 
         address long_ = factory.createPool(mockOracle, 1, 'TST', 50, true);
 
@@ -75,11 +76,11 @@ contract PoolFactoryTest is Test {
         address owner,
         int24 positionTick
     ) public view returns (Position.Info memory) {
-        (uint96 liquidity, uint128 sharesRatio) = pool.positions(
+        (uint128 shares, uint128 sharesRatio) = pool.positions(
             keccak256(abi.encodePacked(owner, positionTick))
         );
 
-        return Position.Info(liquidity, sharesRatio);
+        return Position.Info(shares, sharesRatio);
     }
 
     function testEntryPriceDecreaseOtherEntry() public {
@@ -92,22 +93,38 @@ contract PoolFactoryTest is Test {
             (entered * (1e4 - 50)) / 1e4,
             'total liquidities'
         );
-        console.log(long.sharesValue(long.balanceOf(vm.addr(2))));
+        console.log(
+            '1',
+            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.balanceOf(vm.addr(2))
+        );
         // set the price to half it's value
-        mockOracle.setPrice(0.5 ether);
+        mockOracle.setPrice(0.5 * 1e6);
 
         long.rebalance();
 
-        console.log(long.sharesValue(long.balanceOf(vm.addr(2))));
+        console.log(
+            '2',
+            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.balanceOf(vm.addr(2))
+        );
 
         // have someone else enter the pool
         vm.stopPrank();
 
         vm.prank(vm.addr(3));
         long.enter{value: entered}(604462000000000000000000, vm.addr(3));
-        console.log(long.sharesValue(long.balanceOf(vm.addr(3))));
+        console.log(
+            'aadr3',
+            long.balanceOf(vm.addr(3)),
+            long.sharesValue(long.balanceOf(vm.addr(3)))
+        );
         vm.prank(vm.addr(2));
-        console.log(long.sharesValue(long.balanceOf(vm.addr(2))));
+        console.log(
+            'addr2',
+            long.balanceOf(vm.addr(2)),
+            long.sharesValue(long.balanceOf(vm.addr(2)))
+        );
     }
 
     function testNegativeFundingRate() public {

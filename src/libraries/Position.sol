@@ -18,8 +18,8 @@ library Position {
 
     // info stored for each user's position
     struct Info {
-        // the amount of liquidity owned by this position
-        uint96 liquidity;
+        // the amount of shares owned by this position
+        uint128 shares;
         // the average shares ratio accross all ticks for the liquidity deposited
         uint128 sharesRatio;
     }
@@ -47,21 +47,13 @@ library Position {
         }
 
         return
-            int128(sharesRatio) - int128(self.sharesRatio) > 0
-                ? int(
-                    FixedPointMathLib.mulDivDown(
-                        self.liquidity,
-                        sharesRatio - self.sharesRatio,
-                        RAY
-                    )
-                ).i96()
-                : -int(
-                    FixedPointMathLib.mulDivDown(
-                        self.liquidity,
-                        self.sharesRatio - sharesRatio,
-                        RAY
-                    )
-                ).i96();
+            FixedPointMathLib
+                .iMulDivDown(
+                    int128(sharesRatio) - int128(self.sharesRatio),
+                    self.shares,
+                    RAY
+                )
+                .i96();
     }
 
     /// @notice Returns the total value of a position
@@ -69,36 +61,28 @@ library Position {
         Info storage self,
         uint128 sharesRatio
     ) internal view returns (uint) {
-        // hom much shares the position has
-        uint shares = FixedPointMathLib.mulDivDown(
-            self.liquidity,
-            RAY,
-            self.sharesRatio
-        );
-        return uint(FixedPointMathLib.mulDivDown(shares, sharesRatio, RAY));
+        return
+            uint(FixedPointMathLib.mulDivDown(self.shares, sharesRatio, RAY));
     }
 
     /// @notice Update a position with the given liquidity delta, important note, the pnl is already applied to the liquidity delta
     /// @param self The individual position to update
-    /// @param liquidityDelta The change in pool liquidity as a result of the position update
+    /// @param sharesDelta The change in pool liquidity as a result of the position update
     /// @param sharesRatio The average shares ratio accross all ticks for the liquidity deposited
     function update(
         Info storage self,
-        int96 liquidityDelta,
+        int128 sharesDelta,
         uint128 sharesRatio
     ) internal {
         Info memory _self = self;
         // recompute the average sharesRatio of the positions liquidity given the new influx of liquidity
-        if (liquidityDelta > 0) {
-            self.sharesRatio = uint128(
-                ((uint(_self.liquidity) * uint(_self.sharesRatio)) +
-                    (uint(uint96(liquidityDelta)) * uint(sharesRatio))) /
-                    (uint(_self.liquidity) + uint(uint96(liquidityDelta)))
-            );
+        if (sharesDelta > 0) {
+            uint128 sd = uint128(sharesDelta);
+            self.sharesRatio = (((uint(_self.shares) *
+                uint(_self.sharesRatio)) + (uint(sd) * uint(sharesRatio))) /
+                (_self.shares + sd)).u128();
         }
 
-        self.liquidity = LiquidityMath
-            .addDelta(_self.liquidity, liquidityDelta)
-            .u96();
+        self.shares = LiquidityMath.addDelta(_self.shares, sharesDelta).u128();
     }
 }

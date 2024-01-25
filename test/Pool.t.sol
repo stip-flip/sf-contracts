@@ -31,7 +31,7 @@ contract PoolTest is Test {
     }
 
     struct Position {
-        uint96 liquidity;
+        uint128 shares;
         uint128 sharesRatio;
     }
 
@@ -40,11 +40,11 @@ contract PoolTest is Test {
         int24 tickLower,
         int24 tickUpper
     ) public view returns (Position memory) {
-        (uint96 liquidity, uint128 sharesRatio) = pool.positions(
+        (uint128 shares, uint128 sharesRatio) = pool.positions(
             keccak256(abi.encodePacked(owner, tickLower, tickUpper))
         );
 
-        return Position(liquidity, sharesRatio);
+        return Position(shares, sharesRatio);
     }
 
     function logPoolState() public {
