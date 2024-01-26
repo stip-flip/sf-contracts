@@ -170,45 +170,6 @@ contract Pool is IPool, IERC20 {
     //     }
     // }
 
-    // /// @notice mine a new block, rebalance the pool
-    // function mine() external {
-    //     // verify that the oracle round is on par with the block height of the pool
-    //     require(oracle.getLastRound() == blocks.length - 1, 'ORM'); // Oracle Round Mismatch
-    //     // get the current block not yet mined
-    //     Block block_ = blocks[blocks.length - 1];
-
-    //     // rebalance the pool with the aggregated FR and price differential
-    //     rebalance();
-
-    //     // get the shares value of all the exitees
-    //     uint totalSharesValue = sharesValue(block_.totalExits());
-
-    //     // traderPnL to be reported in the pool
-    //     int traderPnL = int(totalSharesValue) -
-    //         int(
-    //             FixedPointMathLib.mulDivUp(
-    //                 block_.totalExits(),
-    //                 averageExitRatio,
-    //                 WAD
-    //             )
-    //         );
-
-    //     // get the total swap fees
-    //     uint swapFees = FixedPointMathLib.mulDivDown(
-    //         block_.totalDeposits() + block_.totalExits(),
-    //         fee,
-    //         1e4
-    //     );
-
-    //     uint oracleFees = FixedPointMathLib.mulDivDown(
-    //         swapFees,
-    //         oracleFee,
-    //         1e4
-    //     );
-
-    //     swapFees -= oracleFees;
-    // }
-
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
     function getPrice() public view returns (uint64 price) {
         (price, ) = oracle.lastPrice(oracleSlot);
@@ -322,6 +283,11 @@ contract Pool is IPool, IERC20 {
                 })
             );
 
+        // we can't secure more liquidities than the liquidity active before the burn
+        if (uint96(-liquidityActive) > slot0.totalLiquidities) {
+            liquidityActive = -int96(slot0.totalLiquidities);
+        }
+
         int96 amountToSwap = int96(poolDebt) - liquidityActive;
 
         // secure the removed liquidities, swapping left to right
@@ -350,23 +316,7 @@ contract Pool is IPool, IERC20 {
         );
     }
 
-    function positionPnL(
-        int24 positionTick,
-        address owner
-    ) external view returns (int) {
-        Position.Info storage position = positions.get(owner, positionTick);
-        uint128 newRatio = ticks.getSharesRatioInside(
-            Tick.SharesRatioInsideParams({
-                pnl: slot0.pnl,
-                currentTick: slot1.tick,
-                positionTick: positionTick
-            })
-        );
-
-        return position.pnl(newRatio);
-    }
-
-    // test function only
+    // TODO remove, test function only
     function swap(int96 liquidityToMove) public {
         uint96 liquidityMoved = SwapLogic.swap(
             slot0,
@@ -390,11 +340,35 @@ contract Pool is IPool, IERC20 {
         }
     }
 
+    /// @notice utility function used to get a given user
+    function position(
+        int24 positionTick,
+        address owner
+    ) external view returns (Position.Info memory) {
+        return positions.get(owner, positionTick);
+    }
+
+    function positionPnL(
+        int24 positionTick,
+        address owner
+    ) external view returns (int) {
+        Position.Info storage position_ = positions.get(owner, positionTick);
+        uint128 newRatio = ticks.getSharesRatioInside(
+            Tick.SharesRatioInsideParams({
+                pnl: slot0.pnl,
+                currentTick: slot1.tick,
+                positionTick: positionTick
+            })
+        );
+
+        return position_.pnl(newRatio);
+    }
+
     function positionValue(
         int24 positionTick,
         address owner
     ) external view returns (uint) {
-        Position.Info storage position = positions.get(owner, positionTick);
+        Position.Info storage position_ = positions.get(owner, positionTick);
 
         uint128 newRatio = ticks.getSharesRatioInside(
             Tick.SharesRatioInsideParams({
@@ -403,7 +377,7 @@ contract Pool is IPool, IERC20 {
                 positionTick: positionTick
             })
         );
-        return position.value(newRatio);
+        return position_.value(newRatio);
     }
 
     /// @notice preview the impact of an enter on the pool for the trader, and how much shares they will receive
@@ -713,6 +687,7 @@ contract Pool is IPool, IERC20 {
 
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
+
         // transfer the amount earned
         TransferHelper.safeTransferETH(recipient, totalEarned);
 
@@ -1057,6 +1032,11 @@ contract Pool is IPool, IERC20 {
         // will never be larger than the total supply.
         unchecked {
             slot2.totalShares -= amount;
+        }
+        // if all shares have been burnt, take it as an opportunity to erase all dust leftovers in the pool
+        if (slot2.totalShares == 0) {
+            slot1.tickRatio = 0;
+            slot0.totalLiquidities = 0;
         }
 
         emit Transfer(from, address(0), amount);

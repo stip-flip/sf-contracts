@@ -115,21 +115,36 @@ library Tick {
         bool enter
     ) internal view returns (uint128) {
         Tick.Info storage info = self[tick];
-        uint96 liquidity = FixedPointMathLib
-            .mulDivDown(info.netShares, sharesRatio, RAY)
-            .u96();
-        uint96 liquidity0 = FixedPointMathLib
-            .mulDivUp(liquidity, tickRatio, RAY)
-            .u96();
+        uint liquidityRAY = FixedPointMathLib.mulDivDown(
+            info.netShares,
+            sharesRatio,
+            1
+        );
+        uint liquidity0RAY = FixedPointMathLib.mulDivUp(
+            liquidityRAY,
+            tickRatio,
+            RAY
+        );
+        uint liquidityMovedRAY = uint(liquidityMoved) * RAY;
         if (enter) {
             return
                 FixedPointMathLib
-                    .mulDivDown(liquidity0 + liquidityMoved, RAY, liquidity)
+                    .mulDivUp(
+                        liquidity0RAY + liquidityMovedRAY,
+                        RAY,
+                        liquidityRAY
+                    )
                     .u128();
         } else {
             return
                 FixedPointMathLib
-                    .mulDivDown(liquidity0 - liquidityMoved, RAY, liquidity)
+                    .mulDivUp(
+                        liquidity0RAY > liquidityMovedRAY
+                            ? liquidity0RAY - liquidityMovedRAY
+                            : 0,
+                        RAY,
+                        liquidityRAY
+                    )
                     .u128();
         }
     }

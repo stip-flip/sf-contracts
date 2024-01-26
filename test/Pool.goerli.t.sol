@@ -14,7 +14,8 @@ import 'forge-std/Test.sol';
 
 address constant STIP_BTC = 0xE2009451B6215703c5282c39fc127785f10Ef264;
 address constant FLIP_BTC = 0x0177Dd0b3abb9CB3ba24745648D1b5e44f8C8148;
-address constant STIP_ETH = 0x868E4F5Ab8C7049B01e3bf0628a0CAc88b0570b0;
+address constant STIP_ETH = 0x33466880D1F00bEAB339F24d8745A0CfcBAba536;
+address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -79,11 +80,13 @@ contract PoolGoerli is Test {
         uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
         console.log(balance);
         uint8 decimals = 8;
-
-        console.log('flip price', flipBTC.getPrice());
-        console.log('stip price', stipBTC.getPrice());
+        uint128 shares = flipBTC
+            .position(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
+            .shares;
+        console.log('shares', shares);
 
         // flipBTC.previewExit(0);
+        flipBTC.burn(-1200, shares, vm.envAddress('DEPLOYER_ADDRESS'));
 
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 

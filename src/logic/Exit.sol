@@ -205,6 +205,7 @@ library Exit {
             )
             .i96();
 
+        if (upperTickFees == 0) return;
         // move the tick ratio
         if (upperTickFees > 0) {
             slot1.tickRatio = ticks.newTickRatio(
