@@ -102,6 +102,24 @@ library Enter {
             (step.previousLiquidity, step.liquidityAvailable, ) = ticks
                 .liquiditiesAvailable(sharesRatio, state.tickRatio, state.tick);
 
+            // if there is no liquidityAvailable, bail out and move on to the next tick
+            if (step.liquidityAvailable == 0) {
+                int24 tickNext = tickBitmap.nextInitializedTick(
+                    state.tick,
+                    params.tickSpacing,
+                    false
+                );
+
+                state.tickRatio = 0;
+                // update the ratio outside of the tick we are leaving with active liquidities
+                ticks[state.tick].ratioOutside = FixedPointMathLib
+                    .mulDivDown(state.pnl, RAY, ticks[state.tick].ratioInside)
+                    .u128();
+                // move on to the next tick
+                state.tick = tickNext;
+                continue;
+            }
+
             step.liquidityMoved = step.liquidityAvailable >
                 state.amountSpecifiedRemaining
                 ? state.amountSpecifiedRemaining
@@ -146,7 +164,7 @@ library Enter {
                 );
 
                 state.tickRatio = 0;
-                // update the ratio outside of the tick we are "covering" with active liquidities
+                // update the ratio outside of the tick we are "leaving"
                 ticks[state.tick].ratioOutside = FixedPointMathLib
                     .mulDivDown(state.pnl, RAY, ticks[state.tick].ratioInside)
                     .u128();

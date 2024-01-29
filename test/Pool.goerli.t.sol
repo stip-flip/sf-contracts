@@ -33,9 +33,10 @@ contract PoolGoerli is Test {
         // stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
         flipBTC = Pool(FLIP_BTC);
-        // ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
+        stipETH = Pool(STIP_ETH);
         ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -77,16 +78,21 @@ contract PoolGoerli is Test {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
-        uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-        console.log(balance);
-        uint8 decimals = 8;
-        uint128 shares = flipBTC
-            .position(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
-            .shares;
-        console.log('shares', shares);
+        // uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
+        // console.log(balance);
+        // uint8 decimals = 8;
+        // uint128 shares = flipBTC
+        //     .position(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
+        //     .shares;
+        // console.log('shares', shares);
+        // console.logInt(type(int80).max);
+        stipETH.enter{value: 2 ether}(
+            type(int80).max - 1,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
 
         // flipBTC.previewExit(0);
-        flipBTC.burn(-1200, shares, vm.envAddress('DEPLOYER_ADDRESS'));
+        // flipBTC.burn(-1200, shares, vm.envAddress('DEPLOYER_ADDRESS'));
 
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
