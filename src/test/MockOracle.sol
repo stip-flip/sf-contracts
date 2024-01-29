@@ -11,7 +11,6 @@ contract MockOracle is IOracle {
     uint128 internal timestamp;
 
     uint8[8] private _decimals = [6, 0, 0, 0, 0, 0, 0, 0];
-    uint24 public override maxMedianDeviation = 5_00; // 5%
     uint24 public override frequency = 1;
     uint24 public override roundDuration = 1;
     uint64 public override initialized = 0;
@@ -39,13 +38,26 @@ contract MockOracle is IOracle {
 
     function lastPrice(
         uint8 slot
-    )
-        external
-        view
-        override
-        returns (uint64 price_, uint64 blocksSinceLastUpdate)
-    {
-        return (price, 1);
+    ) external view override returns (uint64 price_) {
+        return price;
+    }
+
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64 price_) {
+        return price;
+    }
+
+    function nextPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64 price_) {
+        return price;
+    }
+
+    function getLastRound() external view override returns (uint64) {
+        return 1;
     }
 
     function deposit() external payable override {}
@@ -55,8 +67,4 @@ contract MockOracle is IOracle {
     function claim(
         address recipient
     ) external override returns (uint accumulatedBounty) {}
-
-    function slash(address user, uint64 block, uint8 slot) external override {}
-
-    function getOracleFee() external view override returns (uint24) {}
 }

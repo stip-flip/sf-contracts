@@ -20,7 +20,11 @@ contract PoolFactoryTest is Test {
     uint96 public constant exposed = 80 ether;
 
     function fillMarket(address long_) public {
-        console.log('fill');
+        if (MockERC20(mockERC20).balanceOf(vm.addr(1)) < 2_000_000 ether) {
+            MockERC20(mockERC20).mintFor(2_000_000 ether);
+        }
+        // MockERC20(mockERC20).approve(short_, type(uint).max);
+        MockERC20(mockERC20).approve(long_, type(uint).max);
         // fill the market
         Pool(long_).mint{value: minted}(address(this), -1200);
     }

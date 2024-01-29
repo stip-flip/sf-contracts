@@ -9,8 +9,6 @@ contract PriceConsumer is IOracle {
     using SafeCast for uint;
     AggregatorV3Interface internal priceFeed;
 
-    uint24 public override maxMedianDeviation;
-
     uint24 public override frequency;
 
     uint24 public override roundDuration;
@@ -29,7 +27,6 @@ contract PriceConsumer is IOracle {
         uint8[8] memory decimals_
     ) {
         priceFeed = AggregatorV3Interface(aggregator);
-        maxMedianDeviation = deviation_; // the max deviation for this oracle in bps
         _decimals = decimals_;
     }
 
@@ -45,12 +42,14 @@ contract PriceConsumer is IOracle {
         return _decimals[slot];
     }
 
+    function getLastRound() external view override returns (uint64) {
+        return 1;
+    }
+
     /**
      * Returns the latest price
      */
-    function lastPrice(
-        uint8 slot
-    ) external view override returns (uint64, uint64) {
+    function lastPrice(uint8 slot) external view override returns (uint64) {
         (
             uint80 roundID,
             int price,
@@ -58,7 +57,35 @@ contract PriceConsumer is IOracle {
             uint timeStamp,
             uint80 answeredInRound
         ) = priceFeed.latestRoundData();
-        return (uint64(int64(price)), 1);
+        return uint64(int64(price));
+    }
+
+    function lastPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64) {
+        (
+            uint80 roundID,
+            int price,
+            uint startedAt,
+            uint timeStamp,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+        return uint64(int64(price));
+    }
+
+    function nextPrice(
+        uint64 round,
+        uint8 slot
+    ) external view override returns (uint64) {
+        (
+            uint80 roundID,
+            int price,
+            uint startedAt,
+            uint timeStamp,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+        return uint64(int64(price));
     }
 
     function deposit() external payable override {
@@ -70,12 +97,6 @@ contract PriceConsumer is IOracle {
     function claim(
         address recipient
     ) external override returns (uint accumulatedBounty) {}
-
-    function slash(address user, uint64 block, uint8 slot) external override {}
-
-    function getOracleFee() external view override returns (uint24) {
-        return 100;
-    }
 
     // too send the actual swap fees
     receive() external payable {}

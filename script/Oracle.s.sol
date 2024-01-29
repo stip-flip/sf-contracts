@@ -24,7 +24,6 @@ contract OracleScript is Script {
         // gold/ounce, silver/ounce, copper/metric-ton, aluminium/metric-ton, oil/barrel, coffee/pound, wheat/bushel, corn/bushel
         Oracle commodityOracle = new Oracle(
             [3, 6, 3, 3, 6, 6, 6, 6],
-            30, // 0.3%
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
             0.1 ether,
