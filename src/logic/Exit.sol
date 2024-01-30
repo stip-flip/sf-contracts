@@ -78,7 +78,7 @@ library Exit {
 
         int96 liquidityProviderPnL = int96(swapFees) - params.traderPnL;
 
-        accumulateFees(slot0, slot1, ticks, liquidityProviderPnL);
+        accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
 
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: uint96(
@@ -152,7 +152,7 @@ library Exit {
     }
 
     /// @notice accumulate fees in the pool once and for all
-    function accumulateFees(
+    function accumulatePnL(
         IPool.Slot0 storage slot0,
         IPool.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,

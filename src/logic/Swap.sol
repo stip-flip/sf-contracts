@@ -164,8 +164,6 @@ library SwapLogic {
             ) -
             state.amountSpecifiedRemaining;
 
-        // slot0.totalLiquidities = state.totalLiquidities;
-
         emit Swap(liquidityMoved, state.tick);
     }
 

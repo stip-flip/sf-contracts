@@ -140,15 +140,15 @@ contract EnterExitTest is Test {
                 Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
         );
 
-        Pool(pool).swap(2 ether);
+        // Pool(pool).swap(2 ether);
 
-        console.log(
-            'position value',
-            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
-            Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
-            Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
-                Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
-        );
+        // console.log(
+        //     'position value',
+        //     Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')),
+        //     Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS')),
+        //     Pool(pool).positionValue(-1200, vm.envAddress('DEPLOYER_ADDRESS')) +
+        //         Pool(pool).positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
+        // );
 
         vm.stopPrank();
     }
