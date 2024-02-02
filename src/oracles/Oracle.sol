@@ -21,6 +21,11 @@ contract Oracle is IOracle {
     uint internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
     uint8[8] internal _decimals;
+    /// @notice drops are used to drop some round, for example, if the frequency is daily, but saturday and sunday does not
+    /// have any price, the drops 6 and 7 would be passed in, with a modulo of 7 (week)
+    uint8[] internal _drops;
+    /// for daily update, having a modulo of 7 would allow us to skip some days, with hourly, a modulo of 24 would allow us to drop some hours
+    uint8 internal _modulo;
     uint24 public immutable override frequency; // the frequency of the oracle in seconds, could be 24 hours for example
     uint24 public immutable override roundDuration; // how long does a round last, in seconds
     uint64 public override initialized; // when was the oracle initialized
@@ -30,9 +35,9 @@ contract Oracle is IOracle {
 
     string public description;
     /// @notice for each round, the price that was accepted and mined
-    uint256[] public lastPrices;
+    mapping(uint64 => uint256) public lastPrices;
     /// @notice for each round, the mana of the price that has the most of it
-    uint256[] public manas;
+    mapping(uint64 => uint256) public manas;
     /// @notice the prices submitted during this round, mapping price to mana
     mapping(uint64 => mapping(uint256 => uint256)) public priceToMana;
     /// @notice the submitters of the prices at a given round
@@ -52,6 +57,9 @@ contract Oracle is IOracle {
 
     constructor(
         uint8[8] memory decimals_,
+        uint8[] memory drops_,
+        uint8 modulo_,
+        uint24 offset,
         uint24 frequency_,
         uint24 roundDuration_,
         uint minStake_,
@@ -59,11 +67,23 @@ contract Oracle is IOracle {
     ) {
         _decimals = decimals_;
         frequency = frequency_;
+        _drops = drops_;
+        _modulo = modulo_;
         roundDuration = roundDuration_;
         minStake = minStake_;
         description = description_;
         // substracting the frequency to make sure the 0 round is skipped
-        initialized = uint64(block.timestamp) - frequency_;
+        initialized = uint64(block.timestamp) - frequency_ + offset;
+    }
+
+    function isRoundAllowed(uint64 round) public view returns (bool isAllowed) {
+        for (uint i = 0; i < _drops.length; i++) {
+            if (round % _modulo == _drops[i]) {
+                isAllowed = false;
+                break;
+            }
+        }
+        isAllowed = true;
     }
 
     function getDecimals(uint8 slot) public view override returns (uint8) {
@@ -72,9 +92,13 @@ contract Oracle is IOracle {
 
     /// @notice returns the last round for which a price is available
     function getLastRound() public view override returns (uint64 lastRound) {
-        return
+        lastRound =
             (uint64(block.timestamp) - (initialized + roundDuration)) /
             frequency;
+
+        while (!isRoundAllowed(lastRound)) {
+            lastRound--;
+        }
     }
 
     /// @notice used for price submission, returns the current round expected for a price update
@@ -116,10 +140,11 @@ contract Oracle is IOracle {
             (initialized + roundDuration)) / frequency;
         if (lastRound == 0) return 0;
         uint256 p = lastPrices[lastRound];
-        while (p == 0) {
+        while (p == 0 && lastRound - i > 0) {
             i++;
             p = lastPrices[lastRound - i];
         }
+        if (lastPrices[lastRound - i] == 0) return 0;
         return uint32(getSlots(p)[slot]);
     }
 
@@ -146,7 +171,7 @@ contract Oracle is IOracle {
     ) public view override returns (uint64 price_) {
         require(round != 0, 'OB');
         uint256 p = lastPrices[round];
-        uint256 i = 0;
+        uint64 i = 0;
         while (p == 0) {
             i++;
             p = lastPrices[round + i];
@@ -170,7 +195,10 @@ contract Oracle is IOracle {
     /// than submitting a wrong price at the wrong round
     function setPrices(uint256 prices_, uint64 round) public override {
         // make sure the transaction was not late, revert otherwise
-        require(round != 0 && round == getCurrentRound(), 'OB');
+        require(round != 0, 'OB');
+        require(isRoundAllowed(round), 'OBA');
+        require(round == getCurrentRound(), 'OBC');
+
         require(stakes[msg.sender] >= minStake, 'Z');
 
         uint newMana = FixedPointMathLib.mulDivDown(
@@ -178,6 +206,7 @@ contract Oracle is IOracle {
             WAD,
             totalStakes
         );
+
         // for every successful price update, the oracle provider mint an amount of mana pro rata to the stakes of the provider
         mana[msg.sender] += newMana;
         totalMana += newMana;
@@ -209,7 +238,7 @@ contract Oracle is IOracle {
     /// a cooldown period of 2 rounds is applied to allow liquidator to liquidate bad actors
     /// @param amount the amount of stake to withdraw
     function withdraw(uint256 amount, address recipient) public override {
-        uint64 lastRound = uint64(lastPrices.length);
+        uint64 lastRound = getLastRound();
         require(submitters[lastRound - 2][msg.sender] == 0, 'L');
         require(submitters[lastRound - 1][msg.sender] == 0, 'L');
         uint manaToBurn = FixedPointMathLib.mulDivDown(

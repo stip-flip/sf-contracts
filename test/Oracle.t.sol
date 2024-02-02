@@ -1,22 +1,54 @@
 pragma solidity ^0.8.6;
 
 import '../src/oracles/Oracle.sol';
+import '../script/lib/Date.sol';
 
 import 'forge-std/Test.sol';
 
 contract OracleTest is Test {
     Oracle public oracle;
+    uint8[] public drops;
+
+    uint24 offset;
 
     function setUp() public {
         console.log('setup');
-        vm.warp(block.timestamp + 24 hours);
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        vm.selectFork(goerliFork);
+
+        uint8 weekDay = uint8(Date.getWeekday(block.timestamp));
+
+        // if the price is expected at a particular time, pass an offset
+        uint8 hour = uint8(Date.getHour(block.timestamp));
+
+        console.log(hour);
+
+        uint24 secondsSinceLastHour = uint24(block.timestamp % 3600);
+
+        // the round should start at 21:00 UTC, offset the initializing by the appropriate time
+        // since the round 0 last 24 hour, make sure round 1 start at 21:00 UTC
+        offset = ((21 + (24 - hour)) % 24) * 3600;
+
+        console.log('offset', offset / 3600);
+
+        offset -= secondsSinceLastHour;
+
+        drops.push((3 + (7 - weekDay)) % 7);
+        drops.push((6 + (7 - weekDay)) % 7);
+        drops.push((7 + (7 - weekDay)) % 7);
+
         oracle = new Oracle(
-            [3, 6, 3, 3, 6, 6, 6, 6],
+            [6, 6, 6, 6, 6, 6, 6, 6],
+            drops,
+            7,
+            offset,
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
             0.1 ether,
-            'gold/ounce, silver/ounce, copper/metric-ton, alluminium/metric-ton, oil/barrel, coffee/pound, wheat/bushel, corn/bushel, daily frequency, data coming from data.nasdaq.com'
+            'DGS1MO, DGS6MO, DGS1, DGS2, DGS5, DGS10, DGS20, DGS30, daily frequency, data coming from fred.stlouisfed.org/'
         );
+
+        console.log(drops[0], drops[1], drops[2]);
 
         oracle.deposit{value: 0.1 ether}();
     }
@@ -71,9 +103,19 @@ contract OracleTest is Test {
             ]
         );
 
+        vm.expectRevert(abi.encodePacked('OBC'));
         oracle.setPrices(priceData, 1);
 
-        // assertEq(price, 2000 * 1e6);
-        // assertEq(timestamp, 1);
+        vm.warp(block.timestamp + offset);
+        oracle.setPrices(priceData, 1);
+
+        vm.warp(block.timestamp + offset + 1 hours);
+        vm.expectRevert(abi.encodePacked('OBC'));
+        oracle.setPrices(priceData, 1);
+    }
+
+    function testGetPrice() public {
+        vm.warp(block.timestamp + 24 hours);
+        oracle.lastPrice(0);
     }
 }

@@ -21,7 +21,7 @@ contract PoolScript is Script {
     PriceConsumer mockOracle;
 
     function fillMarket(address pool) public {
-        Pool(pool).mint{value: 5 ether}(msg.sender, -1200);
+        Pool(pool).mint{value: 1 ether}(msg.sender, 300);
     }
 
     function run() public {
@@ -42,7 +42,7 @@ contract PoolScript is Script {
         // have a price consumer of BTC/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
-        IOracle commodityOracle = IOracle(
+        IOracle treasuryOracle = IOracle(
             vm.envAddress(
                 string(
                     abi.encodePacked('ORACLE_', Strings.toString(block.chainid))
@@ -50,61 +50,73 @@ contract PoolScript is Script {
             )
         );
 
-        address gold = factory.createPool(commodityOracle, 1, 'GLD', 30, true);
-        vm.writeLine(path, 'GOLD POOL: ');
-        vm.writeLine(path, addressToString(address(gold)));
+        console.log(
+            'Oracle address: ',
+            addressToString(address(treasuryOracle))
+        );
 
-        address silver = factory.createPool(
-            commodityOracle,
-            2,
-            'SLV',
+        address dgs1mo = factory.createPool(
+            treasuryOracle,
+            0,
+            'DGS1MO',
             30,
             true
         );
-        vm.writeLine(path, 'SILVER POOL: ');
-        vm.writeLine(path, addressToString(address(silver)));
+        vm.writeLine(path, 'DGS1MO: ');
+        vm.writeLine(path, addressToString(address(dgs1mo)));
 
-        address copper = factory.createPool(
-            commodityOracle,
-            3,
-            'CPR',
+        address dgs6mo = factory.createPool(
+            treasuryOracle,
+            1,
+            'DGS6MO',
             30,
             true
         );
-        vm.writeLine(path, 'COPPER POOL: ');
-        vm.writeLine(path, addressToString(address(copper)));
 
-        address aluminium = factory.createPool(
-            commodityOracle,
-            4,
-            'ALM',
+        vm.writeLine(path, 'DGS6MO: ');
+        vm.writeLine(path, addressToString(address(dgs6mo)));
+
+        address dgs1 = factory.createPool(treasuryOracle, 2, 'DGS1', 30, true);
+        vm.writeLine(path, 'DGS1: ');
+        vm.writeLine(path, addressToString(address(dgs1)));
+
+        address dgs2 = factory.createPool(treasuryOracle, 3, 'DGS2', 30, true);
+        vm.writeLine(path, 'DGS2: ');
+        vm.writeLine(path, addressToString(address(dgs2)));
+
+        address dgs5 = factory.createPool(treasuryOracle, 4, 'DGS5', 30, true);
+        vm.writeLine(path, 'DGS5: ');
+        vm.writeLine(path, addressToString(address(dgs5)));
+
+        address dgs10 = factory.createPool(
+            treasuryOracle,
+            5,
+            'DGS10',
             30,
             true
         );
-        vm.writeLine(path, 'ALUMINIUM POOL: ');
-        vm.writeLine(path, addressToString(address(aluminium)));
+        vm.writeLine(path, 'DGS10: ');
+        vm.writeLine(path, addressToString(address(dgs10)));
 
-        address oil = factory.createPool(commodityOracle, 5, 'OIL', 30, true);
-        vm.writeLine(path, 'OIL POOL: ');
-        vm.writeLine(path, addressToString(address(oil)));
-
-        address coffee = factory.createPool(
-            commodityOracle,
+        address dgs20 = factory.createPool(
+            treasuryOracle,
             6,
-            'CFE',
+            'DGS20',
             30,
             true
         );
-        vm.writeLine(path, 'COFFEE POOL: ');
-        vm.writeLine(path, addressToString(address(coffee)));
+        vm.writeLine(path, 'DGS20: ');
+        vm.writeLine(path, addressToString(address(dgs20)));
 
-        address wheat = factory.createPool(commodityOracle, 7, 'WHT', 30, true);
-        vm.writeLine(path, 'WHEAT POOL: ');
-        vm.writeLine(path, addressToString(address(wheat)));
-
-        address corn = factory.createPool(commodityOracle, 8, 'CRN', 30, true);
-        vm.writeLine(path, 'CORN POOL: ');
-        vm.writeLine(path, addressToString(address(corn)));
+        address dgs30 = factory.createPool(
+            treasuryOracle,
+            7,
+            'DGS30',
+            30,
+            true
+        );
+        vm.writeLine(path, 'DGS30: ');
+        vm.writeLine(path, addressToString(address(dgs30)));
 
         vm.stopBroadcast();
     }

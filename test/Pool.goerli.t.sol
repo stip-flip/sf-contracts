@@ -17,6 +17,8 @@ address constant FLIP_BTC = 0x0177Dd0b3abb9CB3ba24745648D1b5e44f8C8148;
 address constant STIP_ETH = 0x33466880D1F00bEAB339F24d8745A0CfcBAba536;
 address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
+address constant ORACLE = 0x9B3443187c18C322cAFDBBb38F1626F1afAB8AF3;
+
 contract PoolGoerli is Test {
     PoolFactory public factory;
     address mockERC20;
@@ -73,6 +75,8 @@ contract PoolGoerli is Test {
         ) = pool.slot2();
         return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     }
+
+    function testOracle() public {}
 
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
