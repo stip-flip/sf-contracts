@@ -10,7 +10,6 @@ import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
 import './interfaces/IOracle.sol';
 import './interfaces/IERC20.sol';
-import './interfaces/IImplementor.sol';
 import './logic/Enter.sol';
 import './logic/Exit.sol';
 import './logic/Swap.sol';
@@ -79,7 +78,7 @@ contract Pool is IPool, IERC20 {
     // this let us compute their PnL easily.
     mapping(address => uint) internal averageSharesValue;
 
-    mapping(address => uint) public nonces;
+    // mapping(address => uint) public nonces;
 
     /// @inheritdoc IPoolState
     mapping(int24 => Tick.Info) public override ticks;
@@ -194,7 +193,6 @@ contract Pool is IPool, IERC20 {
     ) external payable override lock {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
-
         // if depositing in the active range, liquidityActive will be positive
         (, int96 liquidityActive, ) = PositionLogic.mintPosition(
             slot0,
@@ -342,7 +340,7 @@ contract Pool is IPool, IERC20 {
     //     }
     // }
 
-    /// @notice utility function used to get a given user
+    /// @notice utility function used to get a given user position
     function position(
         int24 positionTick,
         address owner
@@ -501,7 +499,9 @@ contract Pool is IPool, IERC20 {
                 .u128();
         }
 
-        entries[oracle.getLastRound()][recipient] += sharesMinted;
+        uint64 oracleLastRound = oracle.getLastRound();
+
+        entries[oracleLastRound][recipient] += sharesMinted;
 
         // add the newly minted shares to the total supply
         slot2.totalShares += sharesMinted;
@@ -510,6 +510,8 @@ contract Pool is IPool, IERC20 {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
+
+        emit Entered(msg.sender, recipient, oracleLastRound, sharesMinted);
     }
 
     function claimEnter(uint64 round, address recipient) external {
@@ -544,6 +546,13 @@ contract Pool is IPool, IERC20 {
         int96 amountToSwap = int96(poolDebt) + liquidityToSwap;
 
         _swapWithDebt(amountToSwap);
+
+        emit ClaimedEnter(
+            msg.sender,
+            recipient,
+            round,
+            uint128(int128(sharesMinted) + sharesDiff)
+        );
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -729,12 +738,16 @@ contract Pool is IPool, IERC20 {
         // burn the shares used in this swap
         _burnShares(msg.sender, shares_);
 
-        exits[oracle.getLastRound()][recipient] += totalEarned;
+        uint64 oracleLastRound = oracle.getLastRound();
+
+        exits[oracleLastRound][recipient] += totalEarned;
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
+
+        emit Exited(msg.sender, recipient, oracleLastRound, totalEarned);
     }
 
     function claimExit(uint64 round, address recipient) external {
@@ -750,18 +763,20 @@ contract Pool is IPool, IERC20 {
             .iMulDivDown(int64(nextPrice) - int64(exitPrice), earned, exitPrice)
             .i96();
 
-        console.logInt(earnDiff);
-
         // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, -earnDiff);
 
         // if earnDiff is positive, we need to secure more liquidities, if negative we release some liquidities
         int96 amountToSwap = int96(poolDebt) + earnDiff;
-
         _swapWithDebt(amountToSwap);
+
+        // adjust the actual earning for the exitee
+        earned = uint96(int96(earned) + earnDiff);
 
         // transfer the amount earned
         TransferHelper.safeTransferETH(recipient, earned);
+
+        emit ClaimedExit(msg.sender, recipient, round, earned);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
@@ -769,6 +784,10 @@ contract Pool is IPool, IERC20 {
     /// can be called by anyone but only once by block
     function rebalance() public {
         uint64 price = getPrice();
+        // just return if no price has been set ever, meaning the pool is still not activated yet
+        // liquidities can already start to be deposited though
+        if (price == 0) return;
+
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,
             slot2.lastPrice,
@@ -785,6 +804,7 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint before moving the liquidities around
         if (slot0.totalLiquidities == 0) {
             // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
+            // because it will serve as a reference for the next rebalance, where totalLiquidities might now be positive
             slot2.lastUpdate = uint64(block.timestamp);
             return;
         }
@@ -824,6 +844,7 @@ contract Pool is IPool, IERC20 {
         }
     }
 
+    /// @notice internal utility function that will preform a swap and keep accounting of the pool debt as well
     function _swapWithDebt(int96 amountToSwap) internal {
         if (amountToSwap > 0) {
             // swapping left to right
@@ -955,7 +976,7 @@ contract Pool is IPool, IERC20 {
     }
 
     // @deprecated to be removed
-    function sharesValue(uint shares_) public view returns (uint) {
+    function sharesValue(uint shares_) internal view returns (uint) {
         if (slot2.totalShares == 0) return 0;
         return
             FixedPointMathLib.mulDivDown(
@@ -966,9 +987,7 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
-    function sharesValueWithRebalance(
-        uint shares_
-    ) internal view returns (uint) {
+    function sharesValueWithRebalance(uint shares_) public view returns (uint) {
         if (slot2.totalShares == 0) return 0;
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,

@@ -41,7 +41,6 @@ contract OracleScript is Script {
         drops.push((6 + (7 - weekDay)) % 7);
         drops.push((7 + (7 - weekDay)) % 7);
 
-        // gold/ounce, silver/ounce, copper/metric-ton, aluminium/metric-ton, oil/barrel, coffee/pound, wheat/bushel, corn/bushel
         Oracle treasuryOracle = new Oracle(
             [6, 6, 6, 6, 6, 6, 6, 6],
             drops,
@@ -53,23 +52,8 @@ contract OracleScript is Script {
             'DGS1MO, DGS6MO, DGS1, DGS2, DGS5, DGS10, DGS20, DGS30, daily frequency, data coming from fred.stlouisfed.org/'
         );
 
-        // uint256 priceData = commodityOracle.setSlots(
-        //     [
-        //         uint256(2000 * 1e6),
-        //         uint256(25 * 1e6),
-        //         uint256(8277.35 * 1e6),
-        //         uint256(2211.65 * 1e6),
-        //         uint256(82.23 * 1e6),
-        //         uint256(1.6793 * 1e6),
-        //         uint256(6.5172 * 1e6),
-        //         uint256(4.52 * 1e6)
-        //     ]
-        // );
-
         // be the first staker
         treasuryOracle.deposit{value: 0.1 ether}();
-
-        // commodityOracle.setPrices{gas: 1e6}(priceData, 1);
 
         vm.writeLine(path, 'TREASURY_ORACLE: ');
         vm.writeLine(path, addressToString(address(treasuryOracle)));

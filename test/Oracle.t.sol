@@ -54,15 +54,6 @@ contract OracleTest is Test {
     }
 
     function testSetSlots() public {
-        // slots[0] = (2000 * 1e6);
-        // slots[1] = (25 * 1e6);
-        // slots[2] = (8277.35 * 1e6);
-        // slots[3] = (2211.65 * 1e6);
-        // slots[4] = (82.23 * 1e6);
-        // slots[5] = (1.6793 * 1e6);
-        // slots[6] = (6.5172 * 1e6);
-        // slots[7] = (4.52 * 1e6);
-        console.log('slot', address(oracle));
         uint256 priceData = oracle.setSlots(
             [
                 uint256(2000 * 1e3),
@@ -117,5 +108,40 @@ contract OracleTest is Test {
     function testGetPrice() public {
         vm.warp(block.timestamp + 24 hours);
         oracle.lastPrice(0);
+    }
+
+    function testCryptoOracle() public {
+        Oracle cryptoOracle = new Oracle(
+            [3, 3, 3, 8, 4, 4, 4, 8],
+            drops,
+            0,
+            0,
+            10 minutes, // 10 min frequency
+            1 minutes, // 1 min round duration
+            0.1 ether,
+            'ethereum-classic, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
+        );
+
+        cryptoOracle.deposit{value: 0.1 ether}();
+
+        uint64 round = cryptoOracle.getCurrentRound();
+
+        console.log('round', block.timestamp, round);
+
+        vm.warp(block.timestamp + 1 minutes);
+
+        console.log('round', block.timestamp, cryptoOracle.getCurrentRound());
+
+        vm.warp(block.timestamp + 1 seconds);
+
+        console.log('round', block.timestamp, cryptoOracle.getCurrentRound());
+
+        vm.warp(block.timestamp + 9 minutes);
+
+        console.log('round', block.timestamp, cryptoOracle.getCurrentRound());
+
+        vm.warp(block.timestamp + 30 seconds);
+
+        console.log('round', block.timestamp, cryptoOracle.getCurrentRound());
     }
 }

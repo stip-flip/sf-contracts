@@ -99,7 +99,7 @@ contract PoolFactoryTest is Test {
         );
         console.log(
             '1',
-            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2))),
             long.balanceOf(vm.addr(2))
         );
         // set the price to half it's value
@@ -109,7 +109,7 @@ contract PoolFactoryTest is Test {
 
         console.log(
             '2',
-            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2))),
             long.balanceOf(vm.addr(2))
         );
 
@@ -121,13 +121,13 @@ contract PoolFactoryTest is Test {
         console.log(
             'aadr3',
             long.balanceOf(vm.addr(3)),
-            long.sharesValue(long.balanceOf(vm.addr(3)))
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(3)))
         );
         vm.prank(vm.addr(2));
         console.log(
             'addr2',
             long.balanceOf(vm.addr(2)),
-            long.sharesValue(long.balanceOf(vm.addr(2)))
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2)))
         );
     }
 
@@ -146,7 +146,7 @@ contract PoolFactoryTest is Test {
             'ttl=trl'
         );
         assertEq(
-            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2))),
             (entered * (1e4 - 500)) / 1e4,
             'shares value'
         );
@@ -199,7 +199,7 @@ contract PoolFactoryTest is Test {
             'ttl=trl'
         );
         assertApproxEqRel(
-            long.sharesValue(long.balanceOf(vm.addr(3))),
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(3))),
             (amountToEnter * (1e4 - 500)) / 1e4,
             1,
             'shares value'
@@ -279,7 +279,10 @@ contract PoolFactoryTest is Test {
         console.log('balance', mockERC20.balanceOf(address(long)));
         console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
         console.log('shares', long.balanceOf(vm.addr(2)));
-        console.log('sv', long.sharesValue(long.balanceOf(vm.addr(2))));
+        console.log(
+            'sv',
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2)))
+        );
         // swap fees should have accumulated in the long pool
         assertEq(
             long.positionPnL(-1200, vm.addr(1)),
@@ -287,18 +290,18 @@ contract PoolFactoryTest is Test {
             'position pnl'
         );
         uint traderBalanceBeforeExit = long.balanceOf(vm.addr(2));
-        uint traderSharesValueBeforeExit = long.sharesValue(
-            long.balanceOf(vm.addr(2))
-        );
-        uint traderSharesValueBeforeExitWithPriceChange = (traderSharesValueBeforeExit *
+        uint tradersharesValueWithRebalanceBeforeExit = long
+            .sharesValueWithRebalance(long.balanceOf(vm.addr(2)));
+        uint tradersharesValueWithRebalanceBeforeExitWithPriceChange = (tradersharesValueWithRebalanceBeforeExit *
                 (1e4 - 1000)) / 1e4;
         console.log(
-            'traderSharesValueBeforeExitWithPriceChange',
-            traderSharesValueBeforeExitWithPriceChange
+            'tradersharesValueWithRebalanceBeforeExitWithPriceChange',
+            tradersharesValueWithRebalanceBeforeExitWithPriceChange
         );
         uint positionPnlAfterExit = (((exposed * 500) / 1e4) +
-            ((traderSharesValueBeforeExitWithPriceChange * 500) / 1e4) + // swap fees
-            ((traderSharesValueBeforeExit * 1000) / 1e4)); // price moves
+            ((tradersharesValueWithRebalanceBeforeExitWithPriceChange * 500) /
+                1e4) + // swap fees
+            ((tradersharesValueWithRebalanceBeforeExit * 1000) / 1e4)); // price moves
         // have a 10% decrease in price
         mockOracle.setPrice(0.9 ether);
         (int swapIn, uint feeAmount, int80 frAfter) = long.previewExit(
@@ -317,7 +320,10 @@ contract PoolFactoryTest is Test {
         );
         console.log('positionPnlAfterExit', positionPnlAfterExit);
         console.log('trader balance', mockERC20.balanceOf(vm.addr(2)));
-        console.log('traderSharesValueBeforeExit', traderSharesValueBeforeExit);
+        console.log(
+            'tradersharesValueWithRebalanceBeforeExit',
+            tradersharesValueWithRebalanceBeforeExit
+        );
 
         vm.stopPrank();
         // swap fees and trader pnl should have accumulated
@@ -388,7 +394,7 @@ contract PoolFactoryTest is Test {
             'ttl=trl'
         );
         assertEq(
-            long.sharesValue(long.balanceOf(vm.addr(2))),
+            long.sharesValueWithRebalance(long.balanceOf(vm.addr(2))),
             (exposed * (1e4 - 500)) / 1e4,
             'shares value'
         );

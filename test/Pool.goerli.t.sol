@@ -17,6 +17,9 @@ address constant FLIP_BTC = 0x0177Dd0b3abb9CB3ba24745648D1b5e44f8C8148;
 address constant STIP_ETH = 0x33466880D1F00bEAB339F24d8745A0CfcBAba536;
 address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
+address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
+address constant STIP_USD = 0xAE09F06B3267d18d93E0a7fc0BACf96Bf52FfE9B;
+
 address constant ORACLE = 0x9B3443187c18C322cAFDBBb38F1626F1afAB8AF3;
 
 contract PoolGoerli is Test {
@@ -28,6 +31,9 @@ contract PoolGoerli is Test {
     Pool stipBTC;
     Pool flipBTC;
 
+    Pool stipDGS1;
+    Pool stipUSD;
+
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
@@ -36,9 +42,14 @@ contract PoolGoerli is Test {
         stipBTC = Pool(STIP_BTC);
         flipBTC = Pool(FLIP_BTC);
         stipETH = Pool(STIP_ETH);
+        stipDGS1 = Pool(STIP_DGS1);
+        stipUSD = Pool(STIP_USD);
+
         ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
         ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_DGS1)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_USD)).upgradeTo(address(new Pool()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -76,8 +87,6 @@ contract PoolGoerli is Test {
         return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     }
 
-    function testOracle() public {}
-
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
@@ -90,10 +99,15 @@ contract PoolGoerli is Test {
         //     .shares;
         // console.log('shares', shares);
         // console.logInt(type(int80).max);
-        stipETH.enter{value: 2 ether}(
-            type(int80).max - 1,
-            vm.envAddress('DEPLOYER_ADDRESS')
-        );
+        // stipETH.enter{value: 2 ether}(
+        //     type(int80).max - 1,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
+
+        // uint sv = stipUSD.sharesValue(96675654291515011);
+        // console.log('sv', sv);
+
+        // stipUSD.mint{value: 0.1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 300);
 
         // flipBTC.previewExit(0);
         // flipBTC.burn(-1200, shares, vm.envAddress('DEPLOYER_ADDRESS'));

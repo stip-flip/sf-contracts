@@ -50,6 +50,34 @@ interface IPoolEvents {
     /// @param tick The log base 1.0001 of price of the pool after the swap
     event Swap(uint96 liquidityMoved, int24 tick);
 
+    event Entered(
+        address indexed sender,
+        address indexed recipient,
+        uint64 indexed round,
+        uint128 sharesMinted
+    );
+
+    event ClaimedEnter(
+        address indexed sender,
+        address indexed recipient,
+        uint64 indexed round,
+        uint128 sharesClaimed
+    );
+
+    event Exited(
+        address indexed sender,
+        address indexed recipient,
+        uint64 indexed round,
+        uint96 totalEarned
+    );
+
+    event ClaimedExit(
+        address indexed sender,
+        address indexed recipient,
+        uint64 indexed round,
+        uint96 totalEarned
+    );
+
     /// @notice Emitted by the pool for any flashes of token0/token1
     /// @param sender The address that initiated the swap call, and that received the callback
     /// @param recipient The address that received the tokens from flash
