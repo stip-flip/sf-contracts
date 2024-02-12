@@ -21,6 +21,25 @@ interface IPoolActions {
         address recipient
     ) external;
 
+    function enter(
+        int80 frLimit,
+        address recipient
+    )
+        external
+        payable
+        returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees);
+
+    function claimEnter(uint64 round, address recipient) external;
+
+    function exit(
+        uint amount,
+        address recipient
+    )
+        external
+        returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleSwapFees);
+
+    function claimExit(uint64 round, address recipient) external;
+
     /// @notice Collects the bounty for a data provider (oracle)
     // function claimOracleBounty(uint shares, address recipient) external;
 

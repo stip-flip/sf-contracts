@@ -79,14 +79,14 @@ contract DebtTest is Test {
         // // simulate a 10% price increase, the trader should be able to exit with a profit
         mockOracle.setPrice(1.1 ether);
 
-        pool.rebalance();
+        // pool.rebalance();
 
         console.log('pool debt', pool.poolDebt());
 
         // set the price back to 1 ether
         mockOracle.setPrice(1 ether);
 
-        pool.rebalance();
+        // pool.rebalance();
 
         console.log('pool debt', pool.poolDebt());
 

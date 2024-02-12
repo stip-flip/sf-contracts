@@ -105,7 +105,7 @@ contract PoolFactoryTest is Test {
         // set the price to half it's value
         mockOracle.setPrice(0.5 * 1e6);
 
-        long.rebalance();
+        // long.rebalance();
 
         console.log(
             '2',
@@ -304,12 +304,12 @@ contract PoolFactoryTest is Test {
             ((tradersharesValueWithRebalanceBeforeExit * 1000) / 1e4)); // price moves
         // have a 10% decrease in price
         mockOracle.setPrice(0.9 ether);
-        (int swapIn, uint feeAmount, int80 frAfter) = long.previewExit(
+        Exit.PreviewResult memory r = long.previewExit(
             -int(long.balanceOf(vm.addr(2))) // by passing it as negative, we swap the derivative
         );
         // console.log('liquidityMoved', liquidityMoved);
-        console.log('feeAmount', feeAmount);
-        console.log('frAfter', uint80(-frAfter));
+        console.log('feeAmount', r.feeAmount);
+        console.log('frAfter', uint80(-r.frAfter));
         // console.log('pnl_', uint(-pnl_));
         long.exit(long.balanceOf(vm.addr(2)), vm.addr(2));
         console.log('balance', mockERC20.balanceOf(address(long)));

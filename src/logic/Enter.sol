@@ -6,6 +6,8 @@ import '../libraries/Shares.sol';
 import '../interfaces/IPool.sol';
 import '../libraries/Constants.sol';
 
+import './Swap.sol';
+
 library Enter {
     using TickBitmap for mapping(int16 => uint);
     using Tick for mapping(int24 => Tick.Info);
@@ -201,5 +203,103 @@ library Enter {
         slot0.pnl = state.pnl;
 
         emit Swap(liquidityMoved, state.tick);
+    }
+
+    struct PreviewParams {
+        int swapIn;
+        uint8 decimals;
+        uint24 fee;
+        int24 tickSpacing;
+        uint64 price;
+        uint64 lastPrice;
+        int96 accFR;
+    }
+
+    struct PreviewState {
+        bool derivative;
+        int96 liquidityToMove;
+        int liquidities;
+    }
+
+    struct PreviewResult {
+        int swapOut;
+        uint96 feeAmount;
+        int80 frAfter;
+    }
+
+    function preview(
+        IPoolState.Slot0 storage slot0,
+        IPoolState.Slot1 storage slot1,
+        mapping(int24 => Tick.Info) storage ticks,
+        mapping(int16 => uint) storage tickBitmap,
+        PreviewParams memory params
+    ) external view returns (PreviewResult memory r) {
+        PreviewState memory state;
+        // substract the swap fees from the swap amount and convert to an unsigned integer
+        state.derivative = params.swapIn < 0;
+
+        // if swapIn is expressed in underlying token, translate to liquidities at the last price
+        if (state.derivative) {
+            state.liquidities = int96(
+                LiquidityMath.balanceToLiquidity(
+                    FixedPointMathLib.mulDivDown(
+                        uint(-params.swapIn),
+                        1e4 + params.fee,
+                        1e4
+                    ), // apply the swap fees to swap in
+                    params.price,
+                    params.decimals
+                )
+            );
+        } else {
+            state.liquidities = params.swapIn;
+        }
+
+        r.feeAmount = FixedPointMathLib
+            .mulDivDown(uint(state.liquidities), params.fee, 1e4)
+            .u96();
+
+        if (state.derivative) {
+            // swapOut expressed as liquidities
+            r.swapOut = state.liquidities;
+        } else {
+            // swapOut expressed as derivative
+            r.swapOut = -int(
+                LiquidityMath.liquidityToBalance(
+                    uint(params.swapIn).u96() - r.feeAmount,
+                    params.price
+                )
+            );
+        }
+
+        SwapLogic.PreviewSwapState memory swapState = SwapLogic
+            .PreviewSwapState({
+                amountSpecifiedRemaining: 0, // setted up in the preview function
+                tick: slot1.tick,
+                tickRatio: slot1.tickRatio
+            });
+
+        state.liquidityToMove = LiquidityMath.rebalance(
+            slot0.totalLiquidities,
+            params.lastPrice,
+            params.price
+        );
+        // @todo uncomment
+        swapState = SwapLogic.previewSwap(
+            ticks,
+            tickBitmap,
+            swapState,
+            SwapLogic.PreviewSwapParams({
+                pnl: slot0.pnl,
+                amountToSwap: int96(state.liquidities) -
+                    int96(r.feeAmount) +
+                    state.liquidityToMove +
+                    params.accFR,
+                frLimit: type(int80).max,
+                tickSpacing: 10
+            })
+        );
+
+        r.frAfter = swapState.tick.iToFR();
     }
 }

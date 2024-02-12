@@ -5,6 +5,8 @@ import '../libraries/Shares.sol';
 import '../interfaces/IPool.sol';
 import '../libraries/Constants.sol';
 
+import './Swap.sol';
+
 library Exit {
     using TickBitmap for mapping(int16 => uint);
     using Tick for mapping(int24 => Tick.Info);
@@ -224,5 +226,166 @@ library Exit {
                 false
             );
         }
+    }
+
+    struct PreviewParams {
+        int swapIn;
+        uint sharesBalance;
+        uint balance;
+        uint averageSharesValue;
+        uint128 pnl;
+        uint24 fee;
+        uint64 price;
+        int96 accFR;
+        uint96 poolDebt;
+        uint96 totalLiquidities;
+    }
+
+    struct PreviewResult {
+        int swapOut;
+        uint96 feeAmount;
+        int80 frAfter;
+    }
+
+    function preview(
+        IPoolState.Slot1 storage slot1,
+        IPoolState.Slot2 storage slot2,
+        mapping(int24 => Tick.Info) storage ticks,
+        mapping(int16 => uint) storage tickBitmap,
+        PreviewParams memory params
+    ) external view returns (PreviewResult memory r) {
+        if (params.swapIn == 0) params.swapIn = int(params.sharesBalance);
+        // substract the swap fees from the swap amount and convert to an unsigned integer
+
+        // int traderPnL_ = liquidities -
+        //     int(
+        //         FixedPointMathLib.mulDivUp(
+        //             shares_,
+        //             params.averageSharesValue,
+        //             WAD
+        //         )
+        //     );
+
+        int liquidities = _liquidities(slot2, params, params.swapIn > 0);
+
+        r.feeAmount = FixedPointMathLib
+            .mulDivDown(uint(liquidities), params.fee, 1e4)
+            .u96();
+
+        if (params.swapIn > 0) {
+            // swapIn expressed as liquidities
+            // @todo remove the fee amount
+            r.swapOut = -liquidities;
+        } else {
+            // swapIn expressed as derivative
+            // @todo remove the fee amount
+            r.swapOut = int(
+                LiquidityMath.liquidityToBalance(
+                    uint(-params.swapIn).u96(),
+                    params.price
+                )
+            );
+        }
+
+        int96 priceRebalance = LiquidityMath.rebalance(
+            params.totalLiquidities,
+            slot2.lastPrice,
+            params.price
+        );
+
+        r.frAfter = previewSwap(
+            slot1,
+            ticks,
+            tickBitmap,
+            params,
+            FixedPointMathLib
+                .iMulDivDown(
+                    -priceRebalance - params.accFR - liquidities,
+                    params.totalLiquidities,
+                    params.totalLiquidities + params.poolDebt
+                )
+                .i96()
+        );
+    }
+
+    function previewSwap(
+        IPoolState.Slot1 storage slot1,
+        mapping(int24 => Tick.Info) storage ticks,
+        mapping(int16 => uint) storage tickBitmap,
+        PreviewParams memory params,
+        int96 amountToSwap
+    ) internal view returns (int80) {
+        // compute the fr after such a swap
+        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
+            amountSpecifiedRemaining: 0, // setted up in the preview function
+            tick: slot1.tick,
+            tickRatio: slot1.tickRatio
+        });
+
+        return
+            SwapLogic
+                .previewSwap(
+                    ticks,
+                    tickBitmap,
+                    state,
+                    SwapLogic.PreviewSwapParams({
+                        pnl: params.pnl,
+                        amountToSwap: amountToSwap,
+                        frLimit: type(int80).min,
+                        tickSpacing: 10
+                    })
+                )
+                .tick
+                .iToFR();
+    }
+
+    function _liquidities(
+        IPoolState.Slot2 storage slot2,
+        PreviewParams memory params,
+        bool derivative
+    ) internal view returns (int liquidities) {
+        uint shares_;
+
+        if (derivative) {
+            shares_ = FixedPointMathLib.mulDivDown(
+                uint(params.swapIn),
+                params.sharesBalance,
+                params.balance
+            );
+
+            liquidities = int(sharesValueWithRebalance(slot2, params, shares_));
+        } else {
+            liquidities = -params.swapIn;
+            shares_ = FixedPointMathLib.mulDivDown(
+                uint(liquidities),
+                slot2.totalShares,
+                params.totalLiquidities + params.poolDebt
+            );
+        }
+    }
+
+    /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
+    function sharesValueWithRebalance(
+        IPoolState.Slot2 storage slot2,
+        PreviewParams memory params,
+        uint shares_
+    ) internal view returns (uint) {
+        if (slot2.totalShares == 0) return 0;
+        int96 liquidityToMove = LiquidityMath.rebalance(
+            params.totalLiquidities + params.poolDebt,
+            slot2.lastPrice,
+            params.price
+        );
+
+        uint96 ttl = params.totalLiquidities +
+            (
+                liquidityToMove > 0
+                    ? uint96(liquidityToMove)
+                    : uint96(-liquidityToMove)
+            ) +
+            (params.accFR > 0 ? uint96(params.accFR) : uint96(-params.accFR)) +
+            params.poolDebt;
+
+        return FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares);
     }
 }

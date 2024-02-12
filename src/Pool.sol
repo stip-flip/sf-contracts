@@ -175,16 +175,16 @@ contract Pool is IPool, IERC20 {
     function getPrice() public view returns (uint64 price) {
         price = oracle.lastPrice(oracleSlot);
         if (!long) {
-            uint8 decimals_ = oracleDecimals();
+            uint8 decimals_ = oracle.getDecimals(oracleSlot);
             price = FixedPointMathLib
                 .mulDivDown(10 ** decimals_, 10 ** decimals_, price)
                 .u64();
         }
     }
 
-    function oracleDecimals() public view returns (uint8) {
-        return oracle.getDecimals(oracleSlot);
-    }
+    // function oracleDecimals() public view returns (uint8) {
+    //     return oracle.getDecimals(oracleSlot);
+    // }
 
     /// @inheritdoc IPoolActions
     function mint(
@@ -341,12 +341,12 @@ contract Pool is IPool, IERC20 {
     // }
 
     /// @notice utility function used to get a given user position
-    function position(
-        int24 positionTick,
-        address owner
-    ) external view returns (Position.Info memory) {
-        return positions.get(owner, positionTick);
-    }
+    // function position(
+    //     int24 positionTick,
+    //     address owner
+    // ) external view returns (Position.Info memory) {
+    //     return positions.get(owner, positionTick);
+    // }
 
     function positionPnL(
         int24 positionTick,
@@ -380,78 +380,40 @@ contract Pool is IPool, IERC20 {
         return position_.value(newRatio);
     }
 
+    function claimAll(
+        uint64[] calldata enters_,
+        uint64[] calldata exits_,
+        address recipient
+    ) external {
+        for (uint i = 0; i < enters_.length; i++) {
+            claimEnter(enters_[i], recipient);
+        }
+        for (uint i = 0; i < exits_.length; i++) {
+            claimExit(exits_[i], recipient);
+        }
+    }
+
     /// @notice preview the impact of an enter on the pool for the trader, and how much shares they will receive
     /// @param swapIn the amount of token to swap, if positive we swap liquidities else we swap the derivative
-    /// @return swapOut the amount of token swapped out, negative if expressed as derivative, positive if expressed as liquidities
-    /// @return feeAmount the amount of fees paid
-    /// @return frAfter the FR after the swap
     function previewEnter(
         int swapIn
-    ) external view returns (int swapOut, uint96 feeAmount, int80 frAfter) {
-        // substract the swap fees from the swap amount and convert to an unsigned integer
-        bool derivative = swapIn < 0;
-
-        int liquidities;
-        // if swapIn is expressed in underlying token, translate to liquidities at the last price
-        if (derivative) {
-            liquidities = int96(
-                LiquidityMath.balanceToLiquidity(
-                    FixedPointMathLib.mulDivDown(uint(-swapIn), 1e4 + fee, 1e4), // apply the swap fees to swap in
-                    getPrice(),
-                    oracle.getDecimals(oracleSlot)
-                )
+    ) external view returns (Enter.PreviewResult memory) {
+        return
+            Enter.preview(
+                slot0,
+                slot1,
+                ticks,
+                tickBitmap,
+                Enter.PreviewParams({
+                    swapIn: swapIn,
+                    decimals: oracle.getDecimals(oracleSlot),
+                    fee: fee,
+                    tickSpacing: tickSpacing,
+                    accFR: _accumulatedFR(),
+                    price: getPrice(),
+                    lastPrice: slot2.lastPrice
+                })
             );
-        } else {
-            liquidities = swapIn;
-        }
-
-        feeAmount = FixedPointMathLib
-            .mulDivDown(uint(liquidities), fee, 1e4)
-            .u96();
-
-        if (derivative) {
-            // swapOut expressed as liquidities
-            swapOut = liquidities;
-        } else {
-            // swapOut expressed as derivative
-            swapOut = -int(
-                LiquidityMath.liquidityToBalance(
-                    uint(swapIn).u96() - feeAmount,
-                    getPrice()
-                )
-            );
-        }
-
-        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemaining: 0, // setted up in the preview function
-            tick: slot1.tick,
-            tickRatio: slot1.tickRatio
-        });
-
-        int96 liquidityToMove = LiquidityMath.rebalance(
-            slot0.totalLiquidities,
-            slot2.lastPrice,
-            getPrice()
-        );
-
-        int96 accFR = _accumulatedFR();
-
-        state = SwapLogic.previewSwap(
-            ticks,
-            tickBitmap,
-            state,
-            SwapLogic.PreviewSwapParams({
-                pnl: slot0.pnl,
-                amountToSwap: int96(liquidities) -
-                    int96(feeAmount) +
-                    liquidityToMove +
-                    accFR,
-                frLimit: type(int80).max,
-                tickSpacing: tickSpacing
-            })
-        );
-
-        frAfter = state.tick.iToFR();
     }
 
     function enter(
@@ -460,6 +422,7 @@ contract Pool is IPool, IERC20 {
     )
         external
         payable
+        override
         returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees)
     {
         // mark a checkpoint and update the pool to the last price if not already done
@@ -514,7 +477,7 @@ contract Pool is IPool, IERC20 {
         emit Entered(msg.sender, recipient, oracleLastRound, sharesMinted);
     }
 
-    function claimEnter(uint64 round, address recipient) external {
+    function claimEnter(uint64 round, address recipient) public override {
         uint128 sharesMinted = entries[round][msg.sender];
 
         delete entries[round][msg.sender];
@@ -557,97 +520,29 @@ contract Pool is IPool, IERC20 {
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
     /// @param swapIn the amount of token to swap, if positive we swap the derivative in else we swap the liquidities in
-    /// @return swapOut the amount of token swapped in, positive if expressed as derivative, negative if expressed as liquidities
-    /// @return feeAmount the amount of fees paid
-    /// @return frAfter the FR after the swap
     function previewExit(
         int swapIn
-    ) external view returns (int swapOut, uint feeAmount, int80 frAfter) {
-        if (swapIn == 0) swapIn = int(balanceOf(msg.sender));
-        // substract the swap fees from the swap amount and convert to an unsigned integer
-        bool derivative = swapIn > 0;
-
-        int liquidities;
-
-        uint shares_;
-
-        if (derivative) {
-            shares_ = FixedPointMathLib.mulDivDown(
-                uint(swapIn),
-                shares[msg.sender],
-                balanceOf(msg.sender)
+    ) external view returns (Exit.PreviewResult memory) {
+        return
+            Exit.preview(
+                slot1,
+                slot2,
+                ticks,
+                tickBitmap,
+                Exit.PreviewParams({
+                    swapIn: swapIn,
+                    sharesBalance: shares[msg.sender],
+                    balance: balanceOf(msg.sender),
+                    averageSharesValue: averageSharesValue[msg.sender],
+                    fee: fee,
+                    price: getPrice(),
+                    pnl: slot0.pnl,
+                    totalLiquidities: slot0.totalLiquidities,
+                    // tickSpacing: tickSpacing,
+                    accFR: _accumulatedFR(),
+                    poolDebt: poolDebt
+                })
             );
-
-            liquidities = int(sharesValue(shares_));
-        } else {
-            liquidities = -swapIn;
-            shares_ = FixedPointMathLib.mulDivDown(
-                uint(liquidities),
-                slot2.totalShares,
-                slot0.totalLiquidities + poolDebt
-            );
-        }
-
-        int traderPnL_ = liquidities -
-            int(
-                FixedPointMathLib.mulDivUp(
-                    shares_,
-                    averageSharesValue[msg.sender],
-                    WAD
-                )
-            );
-
-        feeAmount = FixedPointMathLib.mulDivDown(uint(liquidities), fee, 1e4);
-
-        if (derivative) {
-            // swapIn expressed as liquidities
-            // @todo remove the fee amount
-            swapOut = -liquidities;
-        } else {
-            // swapIn expressed as derivative
-            // @todo remove the fee amount
-            swapOut = int(
-                LiquidityMath.liquidityToBalance(
-                    uint(-swapIn).u96(),
-                    getPrice()
-                )
-            );
-        }
-
-        // compute the fr after such a swap
-        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemaining: 0, // setted up in the preview function
-            tick: slot1.tick,
-            tickRatio: slot1.tickRatio
-        });
-
-        int96 priceRebalance = LiquidityMath.rebalance(
-            slot0.totalLiquidities,
-            slot2.lastPrice,
-            getPrice()
-        );
-
-        int96 accFR = _accumulatedFR();
-
-        state = SwapLogic.previewSwap(
-            ticks,
-            tickBitmap,
-            state,
-            SwapLogic.PreviewSwapParams({
-                pnl: slot0.pnl,
-                amountToSwap: FixedPointMathLib
-                    .iMulDivDown(
-                        -priceRebalance - accFR - liquidities,
-                        slot0.totalLiquidities,
-                        slot0.totalLiquidities + poolDebt
-                    )
-                    .i96(),
-                frLimit: type(int80).min,
-                tickSpacing: tickSpacing
-            })
-        );
-
-        frAfter = state.tick.iToFR();
     }
 
     /// @notice exit the pool, burning the shares and receiving the collateral
@@ -657,7 +552,8 @@ contract Pool is IPool, IERC20 {
         uint amount,
         address recipient
     )
-        external
+        public
+        override
         returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleSwapFees)
     {
         // passing amount 0 will fully exit the trader position
@@ -750,7 +646,7 @@ contract Pool is IPool, IERC20 {
         emit Exited(msg.sender, recipient, oracleLastRound, totalEarned);
     }
 
-    function claimExit(uint64 round, address recipient) external {
+    function claimExit(uint64 round, address recipient) public override {
         uint96 earned = exits[round][msg.sender];
 
         delete exits[round][msg.sender];
@@ -891,21 +787,13 @@ contract Pool is IPool, IERC20 {
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
         // compute the fr from the tick
         int80 fr = slot1.tick.iToFR();
-        frAccumulated = fr > 0
-            ? int(
-                FixedPointMathLib.mulDivDown(
-                    uint80(fr) * (block.timestamp - slot2.lastUpdate),
-                    slot0.totalLiquidities,
-                    FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
-                )
-            ).i96()
-            : -int(
-                FixedPointMathLib.mulDivDown(
-                    uint80(-fr) * (block.timestamp - slot2.lastUpdate),
-                    slot0.totalLiquidities,
-                    FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
-                )
-            ).i96();
+        frAccumulated = FixedPointMathLib
+            .iMulDivDown(
+                fr * int(block.timestamp - slot2.lastUpdate),
+                slot0.totalLiquidities,
+                FR_TIME_BASIS * 1e4 * TickMath.FR_PRECISION
+            )
+            .i96();
     }
 
     // function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
@@ -932,17 +820,17 @@ contract Pool is IPool, IERC20 {
 
     /// @notice return the current user PnL
     /// @param user the address of the user
-    function traderPnL(address user) public view returns (int) {
-        return
-            int(sharesValueWithRebalance(shares[user])) -
-            int(
-                FixedPointMathLib.mulDivDown(
-                    averageSharesValue[user],
-                    shares[user],
-                    1e18
-                )
-            );
-    }
+    // function traderPnL(address user) public view returns (int) {
+    //     return
+    //         int(sharesValueWithRebalance(shares[user])) -
+    //         int(
+    //             FixedPointMathLib.mulDivDown(
+    //                 averageSharesValue[user],
+    //                 shares[user],
+    //                 1e18
+    //             )
+    //         );
+    // }
 
     /// @notice return the balance of a trader, expressed in derivatives
     /// @param owner the address of the user balance

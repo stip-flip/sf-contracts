@@ -235,7 +235,7 @@ contract PoolTest is Test {
         int previewPositionPnL = pool.positionPnL(-1200, vm.addr(1));
 
         // trigger a rebalance to move the tick and accumulate some more FR
-        pool.rebalance();
+        // pool.rebalance();
         // trader pnl only get realised once the trader exits the pool, so we should still have pnl including only the swap fees
         assertEq(
             getSlot0().pnl,
@@ -294,7 +294,7 @@ contract PoolTest is Test {
         vm.warp(block.timestamp + pool.FR_TIME_BASIS());
 
         // mark a checkpoint in the pool
-        pool.rebalance();
+        // pool.rebalance();
         // since the fr was positive, totalLiquidities should have decreased
         assertEq(
             getSlot0().totalLiquidities,
@@ -362,7 +362,7 @@ contract PoolTest is Test {
         // in effect diminish the price to avoid running out of liquidity, which is a scenario that will be covered later
         mockOracle.setPrice(0.9 ether);
         // trigger an rebalance to move the tick and accumulate some more FR
-        pool.rebalance();
+        // pool.rebalance();
         // since the price decreased, the amount of total liquidities should have decreased
         assertLt(getSlot1().tick, 1080, 'tick<1080');
         console.log(uint24(getSlot1().tick));
