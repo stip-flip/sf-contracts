@@ -170,8 +170,8 @@ contract Oracle is IOracle {
         uint8 slot
     ) public view override returns (uint64 price_) {
         require(round != 0, 'OB');
-        uint256 p = lastPrices[round];
-        uint64 i = 0;
+        uint64 i = 1;
+        uint256 p = lastPrices[round + i];
         while (p == 0) {
             i++;
             p = lastPrices[round + i];
