@@ -477,6 +477,8 @@ contract Pool is IPool, IERC20 {
         emit Entered(msg.sender, recipient, oracleLastRound, sharesMinted);
     }
 
+    /// @notice claim the minted shares for a given round
+    /// this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
     function claimEnter(uint64 round, address recipient) public override {
         uint128 sharesMinted = entries[round][msg.sender];
 
@@ -493,21 +495,17 @@ contract Pool is IPool, IERC20 {
                 entryPrice
             )
             .i128();
+
         // temporarily update the total shares of the pool
         slot2.totalShares -= sharesMinted;
         // mint the shares to the recipient, update the average shares value and the total share of the pool
         _mintShares(recipient, uint128(int128(sharesMinted) + sharesDiff));
 
-        int96 liquidityToSwap = FixedPointMathLib
-            .iMulDivDown(
-                sharesDiff,
-                entryPrice,
-                10 ** oracle.getDecimals(oracleSlot)
-            )
-            .i96();
+        int96 liquidityToSwap = sharesDiff > 0
+            ? int96(sharesValueWithRebalance(uint128(sharesDiff)))
+            : -int96(sharesValueWithRebalance(uint128(-sharesDiff)));
 
         int96 amountToSwap = int96(poolDebt) + liquidityToSwap;
-
         _swapWithDebt(amountToSwap);
 
         emit ClaimedEnter(
@@ -653,11 +651,13 @@ contract Pool is IPool, IERC20 {
 
         uint64 nextPrice = oracle.nextPrice(round, oracleSlot);
         uint64 exitPrice = oracle.lastPrice(round, oracleSlot);
+        console.log('Claiming exit', nextPrice, exitPrice);
 
         // difference in earning between the entry price and the exit price
         int96 earnDiff = FixedPointMathLib
             .iMulDivDown(int64(nextPrice) - int64(exitPrice), earned, exitPrice)
             .i96();
+        console.log('ok');
 
         // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, -earnDiff);
@@ -683,6 +683,10 @@ contract Pool is IPool, IERC20 {
         // just return if no price has been set ever, meaning the pool is still not activated yet
         // liquidities can already start to be deposited though
         if (price == 0) return;
+        // if price is not 0 and lastPrice is 0, activate the pool by setting lastPrice to price
+        if (slot2.lastPrice == 0) {
+            slot2.lastPrice = price;
+        }
 
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,
@@ -700,7 +704,7 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint before moving the liquidities around
         if (slot0.totalLiquidities == 0) {
             // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
-            // because it will serve as a reference for the next rebalance, where totalLiquidities might now be positive
+            // because it will serve as a reference for the next rebalance, where totalLiquidities might then be positive
             slot2.lastUpdate = uint64(block.timestamp);
             return;
         }
@@ -875,7 +879,9 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
-    function sharesValueWithRebalance(uint shares_) public view returns (uint) {
+    function sharesValueWithRebalance(
+        uint shares_
+    ) public view returns (uint96) {
         if (slot2.totalShares == 0) return 0;
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,
@@ -893,7 +899,8 @@ contract Pool is IPool, IERC20 {
             (accFR > 0 ? uint96(accFR) : uint96(-accFR)) +
             poolDebt;
 
-        return FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares);
+        return
+            FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares).u96();
     }
 
     function transfer(address to, uint amount) public override returns (bool) {

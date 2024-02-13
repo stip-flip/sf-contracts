@@ -83,10 +83,12 @@ library Exit {
         accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
 
         SwapState memory state = SwapState({
+            // amountToSwap adjust for the pnl as well, less swap if pnl is negative, and vice versa
             amountSpecifiedRemaining: uint96(
-                int96(params.amountToSwap) + int96(swapFees) - params.traderPnL
+                int96(params.amountToSwap) + liquidityProviderPnL
             ),
             tick: slot1.tick,
+            // once the pnl is settled, we report that pnl to the total liquidities
             totalLiquidities: uint96(
                 int96(slot0.totalLiquidities) + liquidityProviderPnL
             ),
@@ -166,7 +168,6 @@ library Exit {
                 slot1.tickRatio,
                 slot1.tick
             );
-
         slot0.pnl = Shares.computeRatioWithPnL(
             slot0.pnl,
             liquidityProviderPnL,

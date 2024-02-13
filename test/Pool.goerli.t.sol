@@ -9,6 +9,7 @@ import '../src/chainlink/PriceConsumer.sol';
 import '../src/test/MockERC20.sol';
 
 import '../src/test/MockOracle.sol';
+import '../src/oracles/Oracle.sol';
 
 import 'forge-std/Test.sol';
 
@@ -18,9 +19,10 @@ address constant STIP_ETH = 0x33466880D1F00bEAB339F24d8745A0CfcBAba536;
 address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
-address constant STIP_USD = 0xAE09F06B3267d18d93E0a7fc0BACf96Bf52FfE9B;
 
-address constant ORACLE = 0x9B3443187c18C322cAFDBBb38F1626F1afAB8AF3;
+address constant STIP_USD = 0xD679fF24f561480559b2F6342041294783603645;
+
+address constant ORACLE = 0xbEf295c4E22bdA63E996a5ed2C0100ea2e747276;
 
 contract PoolGoerli is Test {
     PoolFactory public factory;
@@ -33,6 +35,9 @@ contract PoolGoerli is Test {
 
     Pool stipDGS1;
     Pool stipUSD;
+
+    uint64[] enters;
+    uint64[] exits;
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
@@ -90,9 +95,9 @@ contract PoolGoerli is Test {
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-
+        uint balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
         // uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-        // console.log(balance);
+        console.log(balance);
         // uint8 decimals = 8;
         // uint128 shares = flipBTC
         //     .position(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
@@ -103,10 +108,20 @@ contract PoolGoerli is Test {
         //     type(int80).max - 1,
         //     vm.envAddress('DEPLOYER_ADDRESS')
         // );
-
+        // enters.push(17);
+        // enters.push(128);
+        // enters.push(154);
+        // enters.push(293);
+        // enters.push(294);
         // uint sv = stipUSD.sharesValue(96675654291515011);
+        // stipUSD.mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 500);
+        exits.push(121);
+        // Oracle oracle = Oracle(payable(ORACLE));
+        // oracle.nextPrice(111, 0);
         // console.log('sv', sv);
-
+        stipUSD.claimAll(enters, exits, vm.envAddress('DEPLOYER_ADDRESS'));
+        // balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
+        // console.log(balance);
         // stipUSD.mint{value: 0.1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 300);
 
         // flipBTC.previewExit(0);

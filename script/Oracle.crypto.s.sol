@@ -23,16 +23,16 @@ contract CryptoOracleScript is Script {
         );
 
         vm.startBroadcast();
-
+        /// all "crypto" prices expressed in ETC
         Oracle cryptoOracle = new Oracle(
-            [3, 3, 3, 8, 4, 4, 4, 8],
+            [6, 3, 3, 8, 4, 4, 4, 8],
             drops,
             0,
             0,
             10 minutes, // 10 min frequency
             1 minutes, // 1 min round duration
             0.1 ether,
-            'ethereum-classic, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
+            'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );
 
         // be the first staker
