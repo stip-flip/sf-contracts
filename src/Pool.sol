@@ -67,8 +67,14 @@ contract Pool is IPool, IERC20 {
     /// @notice on entry, keep a track of the shares minted at a given round, so that the claim can make up the difference
     mapping(uint64 => mapping(address => uint128)) public entries;
 
+    struct ExitRound {
+        // the shares being burnt
+        uint128 shares;
+        // the pnl of the position as of this exit
+        int96 pnl;
+    }
     /// @notice on exit, keep a track of the shares burned at a given round, so that the claim can make up the difference
-    mapping(uint64 => mapping(address => uint96)) public exits;
+    mapping(uint64 => mapping(address => ExitRound)) public exits;
 
     mapping(address => uint) public shares;
 
@@ -543,7 +549,9 @@ contract Pool is IPool, IERC20 {
             );
     }
 
-    /// @notice exit the pool, burning the shares and receiving the collateral
+    /// @notice exit the pool
+    /// Settle only the pnl side of the trade, and burn the shares equivalent of the derivatives being exited
+    /// The trader will claim the "principal" in claimExit, where we will adjust the pnl if needed
     /// @param amount the amount of **derivative** to burn
     /// @param recipient the address to send the collateral to
     function exit(
@@ -556,6 +564,7 @@ contract Pool is IPool, IERC20 {
     {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
+
         // translate the amount of derivatives to shares
         uint128 shares_ = FixedPointMathLib
             .mulDivDown(amount, shares[msg.sender], balanceOf(msg.sender))
@@ -568,80 +577,62 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        uint96 sv = sharesValue(shares_).u96();
+        uint96 amountToSwap = sharesValue(shares_).u96();
 
-        int traderPnL_ = int96(sv) -
-            int(
-                FixedPointMathLib.mulDivUp(
-                    shares_,
-                    averageSharesValue[msg.sender],
-                    WAD
-                )
+        int96 traderPnL_ = int96(amountToSwap) -
+            int96(
+                FixedPointMathLib
+                    .mulDivUp(shares_, averageSharesValue[msg.sender], WAD)
+                    .u96()
             );
+        if (poolDebt > 0) {
+            // adjust amountToSwap and traderPnL_, taking into account the current debt
+            amountToSwap = FixedPointMathLib
+                .mulDivDown(
+                    amountToSwap,
+                    slot0.totalLiquidities,
+                    slot0.totalLiquidities + poolDebt
+                )
+                .u96();
 
-        (liquidityMoved, swapFees, oracleSwapFees) = Exit.swap(
-            slot0,
-            slot1,
-            ticks,
-            tickBitmap,
-            Exit.SwapParams({
-                amountToSwap: FixedPointMathLib
-                    .mulDivDown(
-                        sv,
-                        slot0.totalLiquidities,
-                        slot0.totalLiquidities + poolDebt
-                    )
-                    .u96(),
-                frLimit: slot1.leftMostInitializedTick.iToFR(),
-                tickSpacing: tickSpacing,
-                fee: fee,
-                oracleFee: oracleFee,
-                traderPnL: FixedPointMathLib
-                    .iMulDivDown(
-                        traderPnL_,
-                        slot0.totalLiquidities,
-                        slot0.totalLiquidities + poolDebt
-                    )
-                    .i96()
-            })
-        );
-
-        uint96 totalEarned = sv - swapFees - oracleSwapFees;
-
-        if (poolDebt != 0) {
-            int96 pnlMissing = FixedPointMathLib
+            traderPnL_ = FixedPointMathLib
                 .iMulDivDown(
                     traderPnL_,
-                    poolDebt,
-                    slot0.totalLiquidities + liquidityMoved + poolDebt
+                    slot0.totalLiquidities,
+                    slot0.totalLiquidities + poolDebt
                 )
                 .i96();
-            totalEarned = pnlMissing > 0
-                ? totalEarned - uint96(pnlMissing)
-                : totalEarned + uint96(-pnlMissing);
-            // adjust the poolDebt as the trader took "the loss"
-            poolDebt = uint96(
-                FixedPointMathLib.mulDivDown(
-                    poolDebt,
-                    slot0.totalLiquidities,
-                    slot0.totalLiquidities + liquidityMoved
-                )
-            );
         }
 
-        // burn the shares used in this swap
-        _burnShares(msg.sender, shares_);
+        // cache the amount of fees for this swap
+        swapFees = FixedPointMathLib.mulDivDown(amountToSwap, fee, 1e4).u96();
+        // some of the swap fees needs to be reserved for the oracle
+        oracleSwapFees = FixedPointMathLib
+            .mulDivUp(swapFees, oracleFee, 1e4)
+            .u96();
+
+        swapFees -= oracleSwapFees;
+
+        int96 liquidityProviderPnL = int96(swapFees) - traderPnL_;
+
+        Exit.accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
+
+        // swap the pnl to keep the pool ratio intact
+        _swapWithDebt(liquidityProviderPnL);
+
+        //
 
         uint64 oracleLastRound = oracle.getLastRound();
-
-        exits[oracleLastRound][recipient] += totalEarned;
+        ExitRound storage exitRound = exits[oracleLastRound][msg.sender];
+        exitRound.shares += shares_;
+        exitRound.pnl += traderPnL_;
 
         if (oracleSwapFees > 0) {
             // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
 
-        emit Exited(msg.sender, recipient, oracleLastRound, totalEarned);
+        emit Exited(msg.sender, recipient, oracleLastRound, shares_);
     }
 
     function claimExit(uint64 round, address recipient) public override {

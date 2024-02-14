@@ -89,9 +89,7 @@ library Exit {
             ),
             tick: slot1.tick,
             // once the pnl is settled, we report that pnl to the total liquidities
-            totalLiquidities: uint96(
-                int96(slot0.totalLiquidities) + liquidityProviderPnL
-            ),
+            totalLiquidities: slot0.totalLiquidities,
             tickRatio: slot1.tickRatio
         });
 
@@ -156,6 +154,7 @@ library Exit {
     }
 
     /// @notice accumulate fees in the pool once and for all
+    /// updating totalLiquidities since the pool compound the pnl, totalLiquidities will be impacted by the pnl
     function accumulatePnL(
         IPool.Slot0 storage slot0,
         IPool.Slot1 storage slot1,
@@ -227,6 +226,11 @@ library Exit {
                 false
             );
         }
+
+        // once the pnl is settled, we report that pnl to the total liquidities
+        slot0.totalLiquidities = uint96(
+            int96(slot0.totalLiquidities) + liquidityProviderPnL
+        );
     }
 
     struct PreviewParams {
