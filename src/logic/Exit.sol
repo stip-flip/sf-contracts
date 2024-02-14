@@ -156,6 +156,7 @@ library Exit {
     }
 
     /// @notice accumulate fees in the pool once and for all
+    /// slot0.totoLiquidities will be updated accordingly, as the pnl is compounded into existing active liquidities
     function accumulatePnL(
         IPool.Slot0 storage slot0,
         IPool.Slot1 storage slot1,
@@ -168,6 +169,7 @@ library Exit {
                 slot1.tickRatio,
                 slot1.tick
             );
+
         slot0.pnl = Shares.computeRatioWithPnL(
             slot0.pnl,
             liquidityProviderPnL,
@@ -227,6 +229,11 @@ library Exit {
                 false
             );
         }
+
+        // once the pnl is settled, we report that pnl to the total liquidities
+        slot0.totalLiquidities = uint96(
+            int96(slot0.totalLiquidities) + liquidityProviderPnL
+        );
     }
 
     struct PreviewParams {

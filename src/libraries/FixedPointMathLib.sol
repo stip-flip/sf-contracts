@@ -63,6 +63,21 @@ library FixedPointMathLib {
                 : -int(mulDivDown(uint256(-x), y, denominator));
     }
 
+    function iiMulDivDown(
+        int256 x,
+        int256 y,
+        uint256 denominator
+    ) internal pure returns (int256 z) {
+        return
+            x > 0
+                ? y > 0
+                    ? int(mulDivDown(uint256(x), uint(y), denominator))
+                    : -int(mulDivDown(uint256(x), uint(-y), denominator))
+                : y > 0
+                ? -int(mulDivDown(uint256(-x), uint(y), denominator))
+                : int(mulDivDown(uint256(-x), uint(-y), denominator));
+    }
+
     // function mulDivDown(
     //     uint256 x,
     //     int256 y,
@@ -117,6 +132,21 @@ library FixedPointMathLib {
             x > 0
                 ? int(mulDivUp(uint256(x), y, denominator))
                 : -int(mulDivUp(uint256(-x), y, denominator));
+    }
+
+    function iiMulDivUp(
+        int256 x,
+        int256 y,
+        uint256 denominator
+    ) internal pure returns (int256 z) {
+        return
+            x > 0
+                ? y > 0
+                    ? int(mulDivUp(uint256(x), uint(y), denominator))
+                    : -int(mulDivUp(uint256(x), uint(-y), denominator))
+                : y > 0
+                ? -int(mulDivUp(uint256(-x), uint(y), denominator))
+                : int(mulDivUp(uint256(-x), uint(-y), denominator));
     }
 
     // function mulDivUp(

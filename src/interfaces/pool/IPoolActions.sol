@@ -27,16 +27,18 @@ interface IPoolActions {
     )
         external
         payable
-        returns (uint96 liquidityMoved, uint feeAmount, uint oracleSwapFees);
+        returns (
+            uint96 liquidityMoved,
+            uint96 feeAmount,
+            uint96 oracleSwapFees
+        );
 
     function claimEnter(uint64 round, address recipient) external;
 
     function exit(
         uint amount,
         address recipient
-    )
-        external
-        returns (uint96 liquidityMoved, uint96 swapFees, uint96 oracleSwapFees);
+    ) external returns (uint96 swapFees, uint96 oracleSwapFees);
 
     function claimExit(uint64 round, address recipient) external;
 
