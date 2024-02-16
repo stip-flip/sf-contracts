@@ -587,8 +587,6 @@ contract Pool is IPool, IERC20 {
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
 
-        emit ClaimedExit(msg.sender, recipient, round);
-
         // Cannot underflow because a user's balance
         // will never be larger than the total supply.
         unchecked {
@@ -601,6 +599,8 @@ contract Pool is IPool, IERC20 {
         }
 
         delete exits[round][msg.sender];
+
+        emit ClaimedExit(msg.sender, recipient, round);
     }
 
     /// @notice public function used to update price and accumulated FR of the pool
