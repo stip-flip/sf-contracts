@@ -21,24 +21,11 @@ interface IPoolActions {
         address recipient
     ) external;
 
-    function enter(
-        int80 frLimit,
-        address recipient
-    )
-        external
-        payable
-        returns (
-            uint96 liquidityMoved,
-            uint96 feeAmount,
-            uint96 oracleSwapFees
-        );
+    function enter(address recipient) external payable;
 
     function claimEnter(uint64 round, address recipient) external;
 
-    function exit(
-        uint amount,
-        address recipient
-    ) external returns (uint96 swapFees, uint96 oracleSwapFees);
+    function exit(uint amount, address recipient) external;
 
     function claimExit(uint64 round, address recipient) external;
 

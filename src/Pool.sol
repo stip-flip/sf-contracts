@@ -61,20 +61,11 @@ contract Pool is IPool, IERC20 {
 
     bool public long;
 
-    // total supply in shares
-    uint private totalSupply_;
+    /// @notice on entry, keep a track of the amount locked
+    mapping(uint64 => mapping(address => uint96)) public entries;
 
-    /// @notice on entry, keep a track of the shares minted at a given round, so that the claim can make up the difference
-    mapping(uint64 => mapping(address => uint128)) public entries;
-
-    struct ExitRound {
-        // the amount earned
-        uint96 earned;
-        // the pnl of the position as of this exit
-        int96 pnl;
-    }
-    /// @notice on exit, keep a track of the shares burned at a given round, so that the claim can make up the difference
-    mapping(uint64 => mapping(address => ExitRound)) public exits;
+    /// @notice on exit, keep a track of the shares burned
+    mapping(uint64 => mapping(address => uint128)) public exits;
 
     mapping(address => uint) public shares;
 
@@ -422,117 +413,70 @@ contract Pool is IPool, IERC20 {
             );
     }
 
-    function enter(
-        int80 frLimit,
-        address recipient
-    )
-        external
-        payable
-        override
-        returns (uint96 liquidityMoved, uint96 feeAmount, uint96 oracleSwapFees)
-    {
-        // mark a checkpoint and update the pool to the last price if not already done
-        rebalance();
-
-        feeAmount = FixedPointMathLib.mulDivDown(msg.value, fee, 1e4).u96();
-
-        oracleSwapFees = FixedPointMathLib
-            .mulDivUp(feeAmount, oracleFee, 1e4)
-            .u96();
-
-        feeAmount -= oracleSwapFees;
-
-        liquidityMoved = SwapLogic.swap(
-            slot0,
-            slot1,
-            ticks,
-            tickBitmap,
-            SwapLogic.SwapParams({
-                amountToSwap: int96(uint96(msg.value) - feeAmount),
-                frLimit: frLimit > slot1.rightMostInitializedTick.iToFR()
-                    ? slot1.rightMostInitializedTick.iToFR()
-                    : frLimit,
-                tickSpacing: tickSpacing
-            })
-        );
-
-        // if the pool is drawn from liquidity providers, we revert to not create a poolDebt on trader entry
-        require(
-            (liquidityMoved + feeAmount + oracleSwapFees) >= msg.value,
-            'LIM'
-        );
-
-        slot0.totalLiquidities += liquidityMoved;
-
-        // settle the swap fees in the pool
-        Exit.accumulatePnL(slot0, slot1, ticks, int96(feeAmount));
-
-        uint128 sharesMinted;
-        if (slot2.totalShares == 0) {
-            sharesMinted = liquidityMoved;
-        } else {
-            // update the totalShares of the pool
-            sharesMinted = FixedPointMathLib
-                .mulDivDown(
-                    liquidityMoved,
-                    slot2.totalShares,
-                    slot0.totalLiquidities - liquidityMoved
-                )
-                .u128();
-        }
-
+    function enter(address recipient) external payable override {
+        uint96 amountSent = uint96(msg.value);
         uint64 oracleLastRound = oracle.getLastRound();
-
-        entries[oracleLastRound][recipient] += sharesMinted;
-
-        // add the newly minted shares to the total supply
-        slot2.totalShares += sharesMinted;
-
-        if (oracleSwapFees > 0) {
-            // send the oracleFees (from the swap fee) to the oracle
-            TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
-        }
-
-        emit Entered(msg.sender, recipient, oracleLastRound, sharesMinted);
+        // lock the amount sent
+        entries[oracleLastRound][recipient] += amountSent;
+        emit Entered(msg.sender, recipient, oracleLastRound, amountSent);
     }
 
     /// @notice claim the minted shares for a given round
     /// this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
     function claimEnter(uint64 round, address recipient) public override {
-        uint128 sharesMinted = entries[round][msg.sender];
+        console.log('claim enter');
+        uint96 amountSent = entries[round][msg.sender];
+        console.log(amountSent, slot0.totalLiquidities, slot2.totalShares);
+        require(amountSent > 0, 'NES');
+        require(oracle.getLastRound() > round, 'NPR');
 
-        delete entries[round][msg.sender];
+        // if the current round is higher than the entered round + 1, refund and cancel the entry
+        if (oracle.getLastRound() != (round + 1)) {
+            TransferHelper.safeTransferETH(msg.sender, amountSent);
+            delete entries[round][msg.sender];
+            emit ClaimedEnter(msg.sender, recipient, round);
+            return;
+        }
 
-        uint64 nextPrice = oracle.nextPrice(round, oracleSlot);
-        uint64 entryPrice = oracle.lastPrice(round, oracleSlot);
+        // mark a checkpoint and update the pool to the last price if not already done
+        rebalance();
 
-        // shares to burn/mint
-        int128 sharesDiff = FixedPointMathLib
-            .iMulDivDown(
-                int64(nextPrice) - int64(entryPrice),
-                sharesMinted,
-                entryPrice
-            )
-            .i128();
+        // compute the swap fees
+        uint96 swapFees = FixedPointMathLib
+            .mulDivDown(amountSent, fee, 1e4)
+            .u96();
 
-        // temporarily update the total shares of the pool
-        slot2.totalShares -= sharesMinted;
-        // mint the shares to the recipient, update the average shares value and the total share of the pool
-        _mintShares(recipient, uint128(int128(sharesMinted) + sharesDiff));
+        uint96 amountToSwap = amountSent - (2 * swapFees);
 
-        int96 liquidityToSwap = sharesDiff > 0
-            ? int96(sharesValueWithRebalance(uint128(sharesDiff)))
-            : -int96(sharesValueWithRebalance(uint128(-sharesDiff)));
+        uint96 oracleFees = FixedPointMathLib
+            .mulDivUp(swapFees, oracleFee, 1e4)
+            .u96();
 
-        int96 amountToSwap = int96(poolDebt) + liquidityToSwap;
-        _swapWithDebt(amountToSwap);
+        swapFees -= oracleFees;
 
-        emit ClaimedEnter(
-            msg.sender,
-            recipient,
-            round,
-            uint128(int128(sharesMinted) + sharesDiff)
-        );
+        uint128 sharesMinted;
+
+        if (slot0.totalLiquidities == 0) {
+            sharesMinted = amountToSwap;
+        } else {
+            sharesMinted = FixedPointMathLib
+                .mulDivDown(
+                    amountToSwap,
+                    slot2.totalShares,
+                    slot0.totalLiquidities + poolDebt
+                )
+                .u128();
+        }
+
+        _swapWithDebt(int96(poolDebt) + int96(amountToSwap));
+
+        // settle the swapFees in the pool
+        Exit.accumulatePnL(slot0, slot1, ticks, int96(swapFees));
+
+        // mint the shares to the new entrant
+        _mintShares(recipient, sharesMinted);
+
+        emit ClaimedEnter(msg.sender, recipient, round);
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -565,12 +509,10 @@ contract Pool is IPool, IERC20 {
     /// @notice exit the pool, burning the shares and receiving the collateral
     /// @param amount the amount of **derivative** to burn
     /// @param recipient the address to send the collateral to
-    function exit(
-        uint amount,
-        address recipient
-    ) public override returns (uint96 swapFees, uint96 oracleSwapFees) {
+    function exit(uint amount, address recipient) public override {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
+
         // translate the amount of derivatives to shares
         uint128 shares_ = FixedPointMathLib
             .mulDivDown(amount, shares[msg.sender], balanceOf(msg.sender))
@@ -580,12 +522,23 @@ contract Pool is IPool, IERC20 {
 
         require(shares_ <= sharesBalance, 'NES');
 
-        // mark a checkpoint and update the pool to the last price if not already done
-        rebalance();
+        // remove the shares from the sender balance, don't touch the total supply (keep them in the pool for now)
+        shares[msg.sender] -= shares_;
 
+        uint64 oracleLastRound = oracle.getLastRound();
+
+        // lock the shares
+        exits[oracleLastRound][recipient] += shares_;
+
+        emit Exited(msg.sender, recipient, oracleLastRound, shares_);
+    }
+
+    function claimExit(uint64 round, address recipient) public override {
+        uint128 shares_ = exits[round][msg.sender];
         uint96 sv = sharesValue(shares_).u96();
+
         uint96 asv = FixedPointMathLib
-            .mulDivUp(shares_, averageSharesValue[msg.sender], WAD)
+            .mulDivDown(shares_, averageSharesValue[msg.sender], WAD)
             .u96();
 
         int96 traderPnL = FixedPointMathLib
@@ -595,6 +548,8 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities + poolDebt
             )
             .i96();
+
+        // apply the debt to the shares value
         uint96 amountToSwap = FixedPointMathLib
             .mulDivDown(
                 sv,
@@ -603,86 +558,38 @@ contract Pool is IPool, IERC20 {
             )
             .u96();
 
-        // cache the amount of fees for this swap
-        swapFees = FixedPointMathLib.mulDivDown(amountToSwap, fee, 1e4).u96();
-        // some of the swap fees needs to be reserved for the oracle
-        oracleSwapFees = FixedPointMathLib
-            .mulDivUp(swapFees, oracleFee, 1e4)
+        // apply the debt to the traderPnL
+        uint96 swapFees = FixedPointMathLib
+            .mulDivDown(amountToSwap, fee, 1e4)
+            .u96();
+
+        uint96 oracleSwapFees = FixedPointMathLib
+            .mulDivDown(swapFees, oracleFee, 1e4)
             .u96();
 
         swapFees -= oracleSwapFees;
 
         int96 liquidityProviderPnL = int96(swapFees) - traderPnL;
-
+        // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
-        // swap the pnl to keep the pool ratio intact
+
         _swapWithDebt(
-            int96(poolDebt) - int96(amountToSwap) - liquidityProviderPnL
+            int96(poolDebt) - (int96(amountToSwap) + liquidityProviderPnL)
         );
 
         uint96 totalEarned = uint96(
-            (int96(asv) - int96(liquidityProviderPnL) - int96(oracleSwapFees))
+            int96(asv) - int96(liquidityProviderPnL) - int96(oracleSwapFees)
         );
 
-        // burn the shares used in this swap
-        _burnShares(msg.sender, shares_);
-
-        uint64 oracleLastRound = oracle.getLastRound();
-
-        ExitRound storage exitRound = exits[oracleLastRound][recipient];
-        exitRound.earned += totalEarned;
-        exitRound.pnl += traderPnL;
+        TransferHelper.safeTransferETH(recipient, totalEarned);
 
         if (oracleSwapFees > 0) {
-            // send the oracleFees (from the swap fee) to the oracle
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
 
-        emit Exited(msg.sender, recipient, oracleLastRound, totalEarned);
-    }
+        emit ClaimedExit(msg.sender, recipient, round);
 
-    function claimExit(uint64 round, address recipient) public override {
-        ExitRound storage exitRound = exits[round][msg.sender];
-
-        // if there is no more liquidityProvider to ensure the price difference
-        // just exit with the amount earned in the previous round
-        if (slot0.totalLiquidities == 0) {
-            TransferHelper.safeTransferETH(recipient, exitRound.earned);
-            emit ClaimedExit(msg.sender, recipient, round, exitRound.earned);
-            return;
-        }
-
-        uint64 nextPrice = oracle.nextPrice(round, oracleSlot);
-        uint64 exitPrice = oracle.lastPrice(round, oracleSlot);
-
-        // difference in earning between the entry price and the exit price
-        int96 pnlDiff = FixedPointMathLib
-            .iiMulDivDown(
-                int64(nextPrice) - int64(exitPrice),
-                exitRound.pnl,
-                exitPrice
-            )
-            .i96();
-
-        // accumulate the trader PnL resulting from the price change
-        Exit.accumulatePnL(slot0, slot1, ticks, -pnlDiff);
-
-        // if earnDiff is positive, we need to secure more liquidities, if negative we release some liquidities
-        int96 amountToSwap = int96(poolDebt) + pnlDiff;
-        _swapWithDebt(amountToSwap);
-
-        // transfer the amount earned, take the pnlDiff into account
-        TransferHelper.safeTransferETH(
-            recipient,
-            uint96(int96(exitRound.earned) + pnlDiff)
-        );
-
-        emit ClaimedExit(
-            msg.sender,
-            recipient,
-            round,
-            uint96(int96(exitRound.earned) + pnlDiff)
-        );
+        _burnShares(msg.sender, shares_);
 
         delete exits[round][msg.sender];
     }
@@ -757,6 +664,7 @@ contract Pool is IPool, IERC20 {
     }
 
     /// @notice internal utility function that will preform a swap and keep accounting of the pool debt as well
+    /// @param amountToSwap the amount of liquidities to swap, the amountToSwap is concatenated with the current debt hence 'swapWithDebt'
     function _swapWithDebt(int96 amountToSwap) internal {
         if (amountToSwap > 0) {
             // swapping left to right
@@ -777,6 +685,8 @@ contract Pool is IPool, IERC20 {
 
                 slot0.totalLiquidities += poolDebt - newPoolDebt;
                 poolDebt = newPoolDebt;
+            } else {
+                slot0.totalLiquidities += uint96(amountToSwap);
             }
         } else if (amountToSwap < 0) {
             //if the swap result in a release of active liquidities, the debt has been resolved
@@ -930,7 +840,11 @@ contract Pool is IPool, IERC20 {
         // just let it underflow if amount is too high
         shares[msg.sender] -= amount;
 
-        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        averageSharesValue[to] = _averageSharesValueOnTransfer(
+            msg.sender,
+            to,
+            amount
+        );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
@@ -970,7 +884,11 @@ contract Pool is IPool, IERC20 {
         // just let it underflow if amount is higher than balance
         shares[from] -= amount;
 
-        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        averageSharesValue[to] = _averageSharesValueOnTransfer(
+            from,
+            to,
+            amount
+        );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
@@ -1030,8 +948,8 @@ contract Pool is IPool, IERC20 {
 
     //     emit Approval(owner, spender, value);
     // }
-
-    function _recomputeAverageSharesValue(
+    /// @notice compute the average shares value (in case of a mint)
+    function _averageSharesValueOnMint(
         address to,
         uint amount
     ) internal view returns (uint) {
@@ -1049,9 +967,24 @@ contract Pool is IPool, IERC20 {
         }
     }
 
+    /// @notice re-compute the average shares value (in case of a transfer)
+    function _averageSharesValueOnTransfer(
+        address from,
+        address to,
+        uint amount
+    ) internal view returns (uint) {
+        unchecked {
+            return
+                (shares[to] *
+                    averageSharesValue[to] +
+                    amount *
+                    averageSharesValue[from]) / (shares[to] + amount);
+        }
+    }
+
     function _mintShares(address to, uint128 amount) internal virtual {
         slot2.totalShares += amount;
-        averageSharesValue[to] = _recomputeAverageSharesValue(to, amount);
+        averageSharesValue[to] = _averageSharesValueOnMint(to, amount);
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {

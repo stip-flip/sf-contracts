@@ -25,4 +25,4 @@ There is 5 scenarios possible.
 6. On Exit, lock the shares that you wish to exit. On claim, burn the shares and settle the PnL at the current pool ratio, the claim will need to be done at the next round, if not, the Exit will be canceled.
    pros: Simple, the pool always account correctly.
    cons: The PnL is settled at the next round, which give the liquidity provider the opportunity to exit BEFORE a bad PnL is settled.
-   The trader will need to claim AT the next round, or its exit will be canceled. This is not ideal for the trader, but it is best for the pool accounting.
+   The trader will need to claim **at the next round**, or its exit will be canceled. This is not ideal for the trader, but it is best for the pool accounting.

@@ -1,4 +1,4 @@
-### Async Entry
+### Async Enter
 
 1. On Enter, mint the shares at the current pool ratio, do not send the shares to the enteree.
    On claim, burn/mint the shares difference depending on the pool ratio at the time of the claim. Mint the resulting shares to the enteree.

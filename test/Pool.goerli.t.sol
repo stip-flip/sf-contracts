@@ -20,7 +20,7 @@ address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
 
-address constant STIP_USD = 0xD679fF24f561480559b2F6342041294783603645;
+address constant STIP_USD = 0x422D2a567192A21Cd1f6c4fdfbD7CF033d89DeeC;
 
 address constant ORACLE = 0xbEf295c4E22bdA63E996a5ed2C0100ea2e747276;
 
@@ -41,7 +41,7 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'), 10546777);
         vm.selectFork(goerliFork);
         // stipETH = Pool(STIP_ETH);
         stipBTC = Pool(STIP_BTC);
@@ -93,11 +93,41 @@ contract PoolGoerli is Test {
     }
 
     function testClean() public {
-        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        vm.startPrank(vm.envAddress('USER_ADDRESS'));
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
-        uint balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
         // uint balance = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-        console.log(balance);
+        // console.log(stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
+        // console.log(stipUSD.shares(vm.envAddress('DEPLOYER_ADDRESS')));
+        // console.log(stipUSD.balanceOf(vm.envAddress('USER_ADDRESS')));
+        // console.log(stipUSD.shares(vm.envAddress('USER_ADDRESS')));
+        // stipUSD.transfer(vm.envAddress('USER_ADDRESS'), 2 * 1e18);
+        // console.log(
+        //     'dep balance',
+        //     stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
+        // );
+        // console.log(
+        //     'dep shares',
+        //     stipUSD.shares(vm.envAddress('DEPLOYER_ADDRESS'))
+        // );
+        // console.log(
+        //     'user balance',
+        //     stipUSD.balanceOf(vm.envAddress('USER_ADDRESS'))
+        // );
+        // console.log(
+        //     'user shares',
+        //     stipUSD.shares(vm.envAddress('USER_ADDRESS'))
+        // );
+        // console.log(getSlot0(stipUSD).totalLiquidities);
+        // console.logInt(
+        //     stipUSD.positionPnL(500, vm.envAddress('DEPLOYER_ADDRESS'))
+        // );
+        // vm.stopPrank();
+        // vm.prank(vm.envAddress('USER_ADDRESS'));
+        // stipUSD.exit(0, vm.envAddress('USER_ADDRESS'));
+        // console.log(
+        //     'user shares',
+        //     stipUSD.shares(vm.envAddress('USER_ADDRESS'))
+        // );
         // uint8 decimals = 8;
         // uint128 shares = flipBTC
         //     .position(-1200, vm.envAddress('DEPLOYER_ADDRESS'))
@@ -115,11 +145,11 @@ contract PoolGoerli is Test {
         // enters.push(294);
         // uint sv = stipUSD.sharesValue(96675654291515011);
         // stipUSD.mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 500);
-        exits.push(121);
+        // enters.push(430);
         // Oracle oracle = Oracle(payable(ORACLE));
         // oracle.nextPrice(111, 0);
         // console.log('sv', sv);
-        stipUSD.claimAll(enters, exits, vm.envAddress('DEPLOYER_ADDRESS'));
+        // stipUSD.claimAll(enters, exits, vm.envAddress('DEPLOYER_ADDRESS'));
         // balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
         // console.log(balance);
         // stipUSD.mint{value: 0.1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 300);
@@ -130,6 +160,16 @@ contract PoolGoerli is Test {
         // flipBTC.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
 
         // console.log('bal', address(flipBTC).balance);
+
+        console.logInt(
+            stipUSD.positionPnL(500, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
+
+        stipUSD.claimEnter(559, vm.envAddress('USER_ADDRESS'));
+
+        console.logInt(
+            stipUSD.positionPnL(500, vm.envAddress('DEPLOYER_ADDRESS'))
+        );
 
         vm.stopPrank();
     }

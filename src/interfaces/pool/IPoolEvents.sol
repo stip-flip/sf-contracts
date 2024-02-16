@@ -54,28 +54,26 @@ interface IPoolEvents {
         address indexed sender,
         address indexed recipient,
         uint64 indexed round,
-        uint128 sharesMinted
+        uint96 amountSent
     );
 
     event ClaimedEnter(
         address indexed sender,
         address indexed recipient,
-        uint64 indexed round,
-        uint128 sharesClaimed
+        uint64 indexed round
     );
 
     event Exited(
         address indexed sender,
         address indexed recipient,
         uint64 indexed round,
-        uint96 totalEarned
+        uint128 sharesLocked
     );
 
     event ClaimedExit(
         address indexed sender,
         address indexed recipient,
-        uint64 indexed round,
-        uint96 totalEarned
+        uint64 indexed round
     );
 
     /// @notice Emitted by the pool for any flashes of token0/token1
