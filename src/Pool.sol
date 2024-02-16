@@ -589,7 +589,16 @@ contract Pool is IPool, IERC20 {
 
         emit ClaimedExit(msg.sender, recipient, round);
 
-        _burnShares(msg.sender, shares_);
+        // Cannot underflow because a user's balance
+        // will never be larger than the total supply.
+        unchecked {
+            slot2.totalShares -= shares_;
+        }
+        // if all shares have been burnt, take it as an opportunity to erase all dust leftovers in the pool
+        if (slot2.totalShares == 0) {
+            slot1.tickRatio = 0;
+            slot0.totalLiquidities = 0;
+        }
 
         delete exits[round][msg.sender];
     }
