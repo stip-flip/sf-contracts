@@ -21,11 +21,20 @@ interface IPoolActions {
         address recipient
     ) external;
 
-    function enter(address recipient) external payable;
+    function enter(address recipient, address claimer) external payable;
+
+    function claimAll(
+        address[] calldata enterees,
+        address[] calldata exitees,
+        uint64 round,
+        uint96 claimFee
+    ) external;
 
     function claimEnter(uint64 round, address recipient) external;
 
-    function exit(uint amount, address recipient) external;
+    function claimEnterFrom(uint64 round, address from) external;
+
+    function exit(uint amount, address recipient, address claimer) external;
 
     function claimExit(uint64 round, address recipient) external;
 

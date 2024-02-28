@@ -10,10 +10,12 @@ import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
 import './interfaces/IOracle.sol';
 import './interfaces/IERC20.sol';
+
 import './logic/Enter.sol';
 import './logic/Exit.sol';
 import './logic/Swap.sol';
 import './logic/Position.sol';
+import './logic/Claim.sol';
 
 contract Pool is IPool, IERC20 {
     using TickMath for int24;
@@ -62,14 +64,17 @@ contract Pool is IPool, IERC20 {
     bool public long;
 
     /// @notice on entry, keep a track of the amount locked
-    mapping(uint64 => mapping(address => uint96)) public entries;
+    mapping(uint64 => mapping(address => uint96)) internal entries;
 
     /// @notice on exit, keep a track of the shares burned
-    mapping(uint64 => mapping(address => uint128)) public exits;
+    mapping(uint64 => mapping(address => uint128)) internal exits;
 
     mapping(address => uint) public shares;
 
     mapping(address => mapping(address => uint)) public override allowance;
+
+    /// @notice the allowance for a claimer to claim the funds for a given user, only valid for one round
+    mapping(address => mapping(address => uint)) internal claimAllowance;
 
     // for each user, we keep track of the average value of their shares
     // this let us compute their PnL easily.
@@ -378,15 +383,121 @@ contract Pool is IPool, IERC20 {
     }
 
     function claimAll(
-        uint64[] calldata enters_,
+        uint64[] calldata entries_,
         uint64[] calldata exits_,
         address recipient
     ) external {
-        for (uint i = 0; i < enters_.length; i++) {
-            claimEnter(enters_[i], recipient);
+        for (uint i = 0; i < entries_.length; i++) {
+            claimEnter(entries_[i], recipient);
         }
         for (uint i = 0; i < exits_.length; i++) {
             claimExit(exits_[i], recipient);
+        }
+    }
+
+    /// @notice used to bundle multiple entries/exits in a single call
+    /// we can avoid doing a swap/trade and have it done once for all following trades
+    /// we then mint/burn the shares for each trader
+    /// @param enterees the address of all round enterers
+    /// @param exitees the address of all round exiters
+    /// @param round the round for which the claim is made
+    /// @param claimFee the fixed fees to be collected by the sender, per claim
+    function claimAll(
+        address[] calldata enterees,
+        address[] calldata exitees,
+        uint64 round,
+        uint96 claimFee
+    ) external override {
+        ClaimLogic.ClaimState memory state;
+
+        state.lastRound = oracle.getLastRound();
+
+        // first of all rebalance the pool
+        rebalance();
+
+        for (uint i = 0; i < enterees.length; i++) {
+            address from = enterees[i];
+            uint roundAllowed = claimAllowance[from][msg.sender];
+            if (roundAllowed != round) return;
+            // check for overflow
+            state = ClaimLogic.enter(
+                entries,
+                shares,
+                state,
+                ClaimLogic.EnterParams({
+                    round: round,
+                    from: from,
+                    amountSent: entries[round][from],
+                    claimFee: claimFee,
+                    totalLiquidities: slot0.totalLiquidities,
+                    totalShares: slot2.totalShares,
+                    poolDebt: poolDebt,
+                    fee: fee,
+                    oracleFee: oracleFee
+                })
+            );
+        }
+        for (uint i = 0; i < exitees.length; i++) {
+            address from = exitees[i];
+            uint roundAllowed = claimAllowance[from][msg.sender];
+            if (roundAllowed != round) return;
+
+            uint128 shares_ = exits[round][from];
+
+            uint96 sv = uint96(sharesValue(shares_));
+            uint96 asv = uint96(
+                (shares_ * averageSharesValue[msg.sender]) / WAD
+            );
+            state = ClaimLogic.exit(
+                exits,
+                shares,
+                state,
+                ClaimLogic.ExitParams({
+                    round: round,
+                    from: from,
+                    shares: shares_,
+                    sv: sv,
+                    asv: asv,
+                    totalLiquidities: slot0.totalLiquidities,
+                    poolDebt: poolDebt,
+                    claimFee: claimFee,
+                    fee: fee,
+                    oracleFee: oracleFee
+                })
+            );
+        }
+
+        if (state.amountToSwap > 0) {
+            _swapWithDebt(int96(poolDebt) + state.amountToSwap);
+
+            Exit.accumulatePnL(
+                slot0,
+                slot1,
+                ticks,
+                state.lpPnL + int96(state.swapFees)
+            );
+        } else {
+            Exit.accumulatePnL(
+                slot0,
+                slot1,
+                ticks,
+                state.lpPnL + int96(state.swapFees)
+            );
+
+            _swapWithDebt(int96(poolDebt) + state.amountToSwap);
+        }
+        if (state.sharesDiff > 0) {
+            slot2.totalShares += uint128(state.sharesDiff);
+        } else {
+            slot2.totalShares -= uint128(-state.sharesDiff);
+        }
+
+        if (state.oracleFees > 0) {
+            TransferHelper.safeTransferETH(address(oracle), state.oracleFees);
+        }
+
+        if (state.botFees > 0) {
+            TransferHelper.safeTransferETH(msg.sender, state.botFees);
         }
     }
 
@@ -413,28 +524,64 @@ contract Pool is IPool, IERC20 {
             );
     }
 
-    function enter(address recipient) external payable override {
+    /// @notice enter an OTC trade in the pool, this trade will be claimable at the next oracle price round
+    /// @param recipient the address to send the shares to
+    /// @param claimer the address that will also be able to claim the enter later on (if none set to msg.sender)
+    function enter(
+        address recipient,
+        address claimer
+    ) external payable override {
         uint96 amountSent = uint96(msg.value);
         uint64 oracleLastRound = oracle.getLastRound();
         // lock the amount sent
         entries[oracleLastRound][recipient] += amountSent;
-        emit Entered(msg.sender, recipient, oracleLastRound, amountSent);
+
+        if (claimer != msg.sender) {
+            claimAllowance[msg.sender][claimer] = oracleLastRound;
+        }
+        emit Entered(
+            msg.sender,
+            recipient,
+            oracleLastRound,
+            claimer,
+            amountSent
+        );
     }
 
     /// @notice claim the minted shares for a given round
     /// this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
     function claimEnter(uint64 round, address recipient) public override {
-        console.log('claim enter');
         uint96 amountSent = entries[round][msg.sender];
-        console.log(amountSent, slot0.totalLiquidities, slot2.totalShares);
-        require(amountSent > 0, 'NES');
-        require(oracle.getLastRound() > round, 'NPR');
 
+        require(amountSent > 0, 'NES');
+
+        _claimEnter(amountSent, round, msg.sender, recipient);
+    }
+
+    function claimEnterFrom(uint64 round, address from) external override {
+        uint roundAllowed = claimAllowance[from][msg.sender];
+        require(roundAllowed == round, 'NAR');
+
+        uint96 amountSent = entries[round][from];
+
+        require(amountSent > 0, 'NES');
+        // don't make use of recipient, set it to from
+        _claimEnter(amountSent, round, from, from);
+    }
+
+    function _claimEnter(
+        uint96 amountSent,
+        uint64 round,
+        address from,
+        address recipient
+    ) internal {
+        uint64 lastRound = oracle.getLastRound();
+        require(lastRound > round, 'NPR');
         // if the current round is higher than the entered round + 1, refund and cancel the entry
-        if (oracle.getLastRound() != (round + 1)) {
-            TransferHelper.safeTransferETH(msg.sender, amountSent);
-            delete entries[round][msg.sender];
-            emit ClaimedEnter(msg.sender, recipient, round);
+        if (lastRound != (round + 1)) {
+            TransferHelper.safeTransferETH(recipient, amountSent);
+            delete entries[round][from];
+            emit ClaimedEnter(from, recipient, round);
             return;
         }
 
@@ -446,22 +593,25 @@ contract Pool is IPool, IERC20 {
             .mulDivDown(amountSent, fee, 1e4)
             .u96();
 
-        uint96 amountToSwap = amountSent - (2 * swapFees);
+        amountSent -= swapFees;
 
         uint96 oracleFees = FixedPointMathLib
             .mulDivUp(swapFees, oracleFee, 1e4)
             .u96();
 
+        // remove the oracleFees from the swapFees, for not having them aggregating in the pool
         swapFees -= oracleFees;
+        // amount to swap is the amountSent minus the fees, minus the swapFees that will coumpound in the pool
+        uint96 amountToSwap = amountSent - swapFees;
 
         uint128 sharesMinted;
 
         if (slot0.totalLiquidities == 0) {
-            sharesMinted = amountToSwap;
+            sharesMinted = amountSent;
         } else {
             sharesMinted = FixedPointMathLib
                 .mulDivDown(
-                    amountToSwap,
+                    amountSent,
                     slot2.totalShares,
                     slot0.totalLiquidities + poolDebt
                 )
@@ -476,7 +626,7 @@ contract Pool is IPool, IERC20 {
         // mint the shares to the new entrant
         _mintShares(recipient, sharesMinted);
 
-        emit ClaimedEnter(msg.sender, recipient, round);
+        emit ClaimedEnter(from, recipient, round);
     }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
@@ -509,7 +659,12 @@ contract Pool is IPool, IERC20 {
     /// @notice exit the pool, burning the shares and receiving the collateral
     /// @param amount the amount of **derivative** to burn
     /// @param recipient the address to send the collateral to
-    function exit(uint amount, address recipient) public override {
+    /// @param claimer the address that will also be able to actually claim the enter later on, if none set to msg.sender
+    function exit(
+        uint amount,
+        address recipient,
+        address claimer
+    ) public override {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
 
@@ -530,11 +685,28 @@ contract Pool is IPool, IERC20 {
         // lock the shares
         exits[oracleLastRound][recipient] += shares_;
 
-        emit Exited(msg.sender, recipient, oracleLastRound, shares_);
+        if (claimer != msg.sender) {
+            claimAllowance[msg.sender][claimer] = oracleLastRound;
+        }
+
+        emit Exited(msg.sender, recipient, oracleLastRound, claimer, shares_);
     }
 
     function claimExit(uint64 round, address recipient) public override {
         uint128 shares_ = exits[round][msg.sender];
+
+        require(shares_ > 0, 'NES');
+        require(oracle.getLastRound() > round, 'NPR');
+
+        // if the current round is higher than the entered round + 1, refund and cancel the exit
+        if (oracle.getLastRound() != (round + 1)) {
+            // refund the shares
+            shares[msg.sender] += shares_;
+            delete entries[round][msg.sender];
+            emit ClaimedExit(msg.sender, recipient, round);
+            return;
+        }
+
         uint96 sv = sharesValue(shares_).u96();
 
         uint96 asv = FixedPointMathLib
@@ -957,6 +1129,7 @@ contract Pool is IPool, IERC20 {
 
     //     emit Approval(owner, spender, value);
     // }
+
     /// @notice compute the average shares value (in case of a mint)
     function _averageSharesValueOnMint(
         address to,

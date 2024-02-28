@@ -163,6 +163,8 @@ library Exit {
         mapping(int24 => Tick.Info) storage ticks,
         int96 liquidityProviderPnL
     ) internal {
+        // if totalLIquidities is zero return
+        if (slot0.totalLiquidities == 0) return;
         (uint96 liquidityAvailable, uint96 upperLiquidity, ) = ticks
             .liquiditiesAvailable(
                 ticks[slot1.tick].ratioInside,

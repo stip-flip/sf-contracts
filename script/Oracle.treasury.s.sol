@@ -10,7 +10,7 @@ function addressToString(address a) pure returns (string memory) {
     return Strings.toHexString(uint(uint160(a)), 20);
 }
 
-contract OracleScript is Script {
+contract TreasuryOracleScript is Script {
     uint8[] public drops;
 
     function run() public {
@@ -37,7 +37,6 @@ contract OracleScript is Script {
 
         offset -= secondsSinceLastHour;
 
-        drops.push((3 + (7 - weekDay)) % 7);
         drops.push((6 + (7 - weekDay)) % 7);
         drops.push((7 + (7 - weekDay)) % 7);
 

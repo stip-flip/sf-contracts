@@ -29,7 +29,8 @@ contract PoolScript is Script {
         );
 
         vm.startBroadcast();
-        PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+        // PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+        PoolFactory factory = new PoolFactory();
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
@@ -83,7 +84,7 @@ contract PoolScript is Script {
     }
 }
 
-address constant USD = 0x90703ee41ecC6A1013aa814272E58993b3E62541;
+address constant USD = 0xaC73C4A3BF4B9f5a98dbf0De7E0D83E885d1D291;
 
 // address constant DGS6MO = 0x259033f10E74ab34CDFD684e6542D0d89F9ED2A7;
 // address constant DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;

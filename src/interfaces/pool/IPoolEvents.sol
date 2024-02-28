@@ -54,6 +54,7 @@ interface IPoolEvents {
         address indexed sender,
         address indexed recipient,
         uint64 indexed round,
+        address claimer,
         uint96 amountSent
     );
 
@@ -67,6 +68,7 @@ interface IPoolEvents {
         address indexed sender,
         address indexed recipient,
         uint64 indexed round,
+        address claimer,
         uint128 sharesLocked
     );
 
