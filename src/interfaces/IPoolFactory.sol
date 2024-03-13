@@ -46,10 +46,11 @@ interface IPoolFactory {
     /// @param swapFees The fee collected upon every swap in the pool, denominated in bip
     /// @param long Whether the pool is a long pool
     /// @return pool The address of the newly created pool
-    function createPool(
+    function createSynth(
         IOracle oracle,
         uint8 oracleSlot,
         string memory name,
+        string memory description,
         uint24 swapFees,
         bool long
     ) external returns (address pool);

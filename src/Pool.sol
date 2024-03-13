@@ -59,6 +59,8 @@ contract Pool is IPool, IERC20 {
 
     string public symbol;
 
+    string public description;
+
     uint8 public decimals;
 
     bool public long;
@@ -112,6 +114,7 @@ contract Pool is IPool, IERC20 {
         address oracle_,
         uint8 oracleSlot_,
         string memory name_,
+        string memory description_,
         bool long_
     ) external {
         require(slot2.unlocked == false, 'initialized');
@@ -132,46 +135,22 @@ contract Pool is IPool, IERC20 {
 
         // initialise the pool as an ERC20
         name = long_
-            ? string(abi.encodePacked('stip-', name_))
-            : string(abi.encodePacked('flip-', name_));
+            ? string(abi.encodePacked('Stip-', name_))
+            : string(abi.encodePacked('Flip-', name_));
 
         symbol = long_
-            ? string(abi.encodePacked('s-', name_))
-            : string(abi.encodePacked('f-', name_));
+            ? string(abi.encodePacked('S-', name_))
+            : string(abi.encodePacked('F-', name_));
 
         decimals = 18;
+
+        description = description_;
 
         // INITIAL_CHAIN_ID = block.chainid;
         // INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
 
         slot2.unlocked = true;
     }
-
-    /**
-     * @dev Deploys and returns the address of a clone that mimics the behaviour of `implementation`.
-     *
-     * This function uses the create opcode, which should never revert.
-     */
-    // function clone(address implementation) internal returns (address instance) {
-    //     /// @solidity memory-safe-assembly
-    //     assembly {
-    //         // Cleans the upper 96 bits of the `implementation` word, then packs the first 3 bytes
-    //         // of the `implementation` address with the bytecode before the address.
-    //         mstore(
-    //             0x00,
-    //             or(
-    //                 shr(0xe8, shl(0x60, implementation)),
-    //                 0x3d602d80600a3d3981f3363d3d373d3d3d363d73000000
-    //             )
-    //         )
-    //         // Packs the remaining 17 bytes of `implementation` with the bytecode after the address.
-    //         mstore(
-    //             0x20,
-    //             or(shl(0x78, implementation), 0x5af43d82803e903d91602b57fd5bf3)
-    //         )
-    //         instance := create(0, 0x09, 0x37)
-    //     }
-    // }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
     function getPrice() public view returns (uint64 price) {
@@ -388,6 +367,7 @@ contract Pool is IPool, IERC20 {
         address recipient
     ) external {
         for (uint i = 0; i < entries_.length; i++) {
+            // revert('ok');
             claimEnter(entries_[i], recipient);
         }
         for (uint i = 0; i < exits_.length; i++) {
@@ -423,6 +403,7 @@ contract Pool is IPool, IERC20 {
             state = ClaimLogic.enter(
                 entries,
                 shares,
+                averageSharesValue,
                 state,
                 ClaimLogic.EnterParams({
                     round: round,
@@ -445,9 +426,7 @@ contract Pool is IPool, IERC20 {
             uint128 shares_ = exits[round][from];
 
             uint96 sv = uint96(sharesValue(shares_));
-            uint96 asv = uint96(
-                (shares_ * averageSharesValue[msg.sender]) / WAD
-            );
+            uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
             state = ClaimLogic.exit(
                 exits,
                 shares,
@@ -466,7 +445,6 @@ contract Pool is IPool, IERC20 {
                 })
             );
         }
-
         if (state.amountToSwap > 0) {
             _swapWithDebt(int96(poolDebt) + state.amountToSwap);
 
@@ -552,7 +530,6 @@ contract Pool is IPool, IERC20 {
     /// this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
     function claimEnter(uint64 round, address recipient) public override {
         uint96 amountSent = entries[round][msg.sender];
-
         require(amountSent > 0, 'NES');
 
         _claimEnter(amountSent, round, msg.sender, recipient);
@@ -576,6 +553,7 @@ contract Pool is IPool, IERC20 {
         address recipient
     ) internal {
         uint64 lastRound = oracle.getLastRound();
+
         require(lastRound > round, 'NPR');
         // if the current round is higher than the entered round + 1, refund and cancel the entry
         if (lastRound != (round + 1)) {
@@ -793,6 +771,7 @@ contract Pool is IPool, IERC20 {
             slot2.lastPrice,
             price
         );
+
         // if no time has passed and price did not change, do nothing
         if (block.timestamp - slot2.lastUpdate == 0 && liquidityToMove == 0) {
             // do nothing as no time has passed and price did not change
@@ -834,6 +813,7 @@ contract Pool is IPool, IERC20 {
                 tickSpacing: tickSpacing
             })
         );
+
         if (liquidityToMove > 0) {
             poolDebt = uint96(liquidityToMove) - liquidityMoved;
             slot0.totalLiquidities += liquidityMoved;
@@ -986,21 +966,24 @@ contract Pool is IPool, IERC20 {
         uint shares_
     ) public view returns (uint96) {
         if (slot2.totalShares == 0) return 0;
+
         int96 liquidityToMove = LiquidityMath.rebalance(
             slot0.totalLiquidities + poolDebt,
             slot2.lastPrice,
             getPrice()
         );
+
         int96 accFR = _accumulatedFR();
 
-        uint96 ttl = slot0.totalLiquidities +
-            (
-                liquidityToMove > 0
-                    ? uint96(liquidityToMove)
-                    : uint96(-liquidityToMove)
-            ) +
-            (accFR > 0 ? uint96(accFR) : uint96(-accFR)) +
-            poolDebt;
+        liquidityToMove -= accFR;
+
+        uint96 ttl = slot0.totalLiquidities + poolDebt;
+
+        if (liquidityToMove > 0) {
+            ttl += uint96(liquidityToMove);
+        } else if (liquidityToMove < 0) {
+            ttl -= uint96(-liquidityToMove);
+        }
 
         return
             FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares).u96();

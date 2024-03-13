@@ -55,20 +55,22 @@ contract PoolScript is Script {
             addressToString(address(treasuryOracle))
         );
 
-        address dgs1mo = factory.createPool(
+        address dgs1mo = factory.createSynth(
             treasuryOracle,
             0,
             'DGS1MO',
+            'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, one percent equal one ETC',
             30,
             true
         );
         vm.writeLine(path, 'DGS1MO: ');
         vm.writeLine(path, addressToString(address(dgs1mo)));
 
-        address dgs6mo = factory.createPool(
+        address dgs6mo = factory.createSynth(
             treasuryOracle,
             1,
             'DGS6MO',
+            'Market Yield on U.S. Treasury Securities at 6-Month Constant Maturity, one percent equal one ETC',
             30,
             true
         );
@@ -76,42 +78,66 @@ contract PoolScript is Script {
         vm.writeLine(path, 'DGS6MO: ');
         vm.writeLine(path, addressToString(address(dgs6mo)));
 
-        address dgs1 = factory.createPool(treasuryOracle, 2, 'DGS1', 30, true);
+        address dgs1 = factory.createSynth(
+            treasuryOracle,
+            2,
+            'DGS1',
+            'Market Yield on U.S. Treasury Securities at 1-Year Constant Maturity, one percent equal one ETC',
+            30,
+            true
+        );
         vm.writeLine(path, 'DGS1: ');
         vm.writeLine(path, addressToString(address(dgs1)));
 
-        address dgs2 = factory.createPool(treasuryOracle, 3, 'DGS2', 30, true);
+        address dgs2 = factory.createSynth(
+            treasuryOracle,
+            3,
+            'DGS2',
+            'Market Yield on U.S. Treasury Securities at 2-Year Constant Maturity, one percent equal one ETC',
+            30,
+            true
+        );
         vm.writeLine(path, 'DGS2: ');
         vm.writeLine(path, addressToString(address(dgs2)));
 
-        address dgs5 = factory.createPool(treasuryOracle, 4, 'DGS5', 30, true);
+        address dgs5 = factory.createSynth(
+            treasuryOracle,
+            4,
+            'DGS5',
+            'Market Yield on U.S. Treasury Securities at 5-Year Constant Maturity, one percent equal one ETC',
+            30,
+            true
+        );
         vm.writeLine(path, 'DGS5: ');
         vm.writeLine(path, addressToString(address(dgs5)));
 
-        address dgs10 = factory.createPool(
+        address dgs10 = factory.createSynth(
             treasuryOracle,
             5,
             'DGS10',
+            'Market Yield on U.S. Treasury Securities at 10-Year Constant Maturity, one percent equal one ETC',
             30,
             true
         );
         vm.writeLine(path, 'DGS10: ');
         vm.writeLine(path, addressToString(address(dgs10)));
 
-        address dgs20 = factory.createPool(
+        address dgs20 = factory.createSynth(
             treasuryOracle,
             6,
             'DGS20',
+            'Market Yield on U.S. Treasury Securities at 20-Year Constant Maturity, one percent equal one ETC',
             30,
             true
         );
         vm.writeLine(path, 'DGS20: ');
         vm.writeLine(path, addressToString(address(dgs20)));
 
-        address dgs30 = factory.createPool(
+        address dgs30 = factory.createSynth(
             treasuryOracle,
             7,
             'DGS30',
+            'Market Yield on U.S. Treasury Securities at 30-Year Constant Maturity, one percent equal one ETC',
             30,
             true
         );

@@ -30,7 +30,7 @@ contract PoolInvariant is Test {
     constructor() {
         PoolFactory factory = new PoolFactory();
 
-        pool = Pool(factory.createPool(mockOracle, 1, 'TST', 50, true));
+        pool = Pool(factory.createSynth(mockOracle, 1, 'TST', 'TST', 50, true));
 
         mockERC20.approve(address(pool), type(uint256).max);
 

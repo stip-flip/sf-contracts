@@ -53,6 +53,7 @@ library ClaimLogic {
     function enter(
         mapping(uint64 => mapping(address => uint96)) storage entries,
         mapping(address => uint) storage shares,
+        mapping(address => uint) storage averageSharesValue,
         ClaimState memory state,
         EnterParams memory p
     ) external returns (ClaimState memory) {
@@ -105,7 +106,13 @@ library ClaimLogic {
                 )
                 .u128();
         }
-
+        averageSharesValue[p.from] = averageSharesValueOnEnter(
+            shares,
+            averageSharesValue,
+            p.from,
+            sharesMinted,
+            p.amountSent
+        );
         shares[p.from] += sharesMinted;
 
         state.sharesDiff += int128(sharesMinted);
@@ -115,6 +122,18 @@ library ClaimLogic {
         emit ClaimedEnter(p.from, p.from, p.round);
 
         return state;
+    }
+
+    function averageSharesValueOnEnter(
+        mapping(address => uint) storage shares,
+        mapping(address => uint) storage averageSharesValue,
+        address to,
+        uint sharesMinted,
+        uint amountSent
+    ) internal view returns (uint) {
+        return
+            ((shares[to] * averageSharesValue[to] + amountSent) * WAD) /
+            (shares[to] + sharesMinted);
     }
 
     struct ExitParams {
@@ -146,7 +165,7 @@ library ClaimLogic {
             emit ClaimedExit(p.from, p.from, p.round);
             return state;
         }
-
+        // apply the pool debt to the trader pnl
         int96 traderPnL_ = FixedPointMathLib
             .iMulDivDown(
                 int96(p.sv) - int96(p.asv),
@@ -181,11 +200,9 @@ library ClaimLogic {
         state.swapFees += swapFees_;
 
         state.oracleFees += oracleFees_;
-
-        state.amountToSwap +=
-            int96(amountToSwap_) +
+        state.amountToSwap -= (int96(amountToSwap_) +
             int96(swapFees_) -
-            traderPnL_;
+            traderPnL_);
 
         state.lpPnL -= traderPnL_;
 

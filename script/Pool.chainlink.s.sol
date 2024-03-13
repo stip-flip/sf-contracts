@@ -37,8 +37,22 @@ contract PoolScript is Script {
             [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
-        address long = factory.createPool(btcConsumer, 0, 'BTC', 50, true);
-        address short = factory.createPool(btcConsumer, 0, 'BTC', 50, false);
+        address long = factory.createSynth(
+            btcConsumer,
+            0,
+            'BTC',
+            'Synthetic Bitcoin',
+            50,
+            true
+        );
+        address short = factory.createSynth(
+            btcConsumer,
+            0,
+            'BTC',
+            'Flip Synthetic Bitcoin',
+            50,
+            false
+        );
         // deposit some initial liquidities in the pool
         fillMarket(long);
         fillMarket(short);
@@ -58,8 +72,22 @@ contract PoolScript is Script {
             [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
-        long = factory.createPool(ethConsumer, 0, 'ETH', 50, true);
-        short = factory.createPool(ethConsumer, 0, 'ETH', 50, false);
+        long = factory.createSynth(
+            ethConsumer,
+            0,
+            'ETH',
+            'Synthetic Ether',
+            50,
+            true
+        );
+        short = factory.createSynth(
+            ethConsumer,
+            0,
+            'ETH',
+            'Flip Synthetic Ether',
+            50,
+            false
+        );
         // deposit some initial liquidities in the pool
         fillMarket(long);
         fillMarket(short);

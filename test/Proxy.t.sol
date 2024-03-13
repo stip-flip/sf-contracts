@@ -43,7 +43,14 @@ contract ProxyTest is Test {
             [8, 0, 0, 0, 0, 0, 0, 0]
         );
 
-        address long = factory.createPool(btcConsumer, 1, 'BTC', 50, true);
+        address long = factory.createSynth(
+            btcConsumer,
+            1,
+            'BTC',
+            'BTC',
+            50,
+            true
+        );
 
         // check that before upgrade, calling dummy will revert
         Dummy dummy = Dummy(long);

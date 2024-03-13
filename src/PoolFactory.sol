@@ -38,10 +38,11 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         poolImplementation = _poolImplementation;
     }
 
-    function createPool(
+    function createSynth(
         IOracle oracle,
         uint8 oracleSlot,
         string memory name,
+        string memory description,
         uint24 swapFees,
         bool long
     ) external override noDelegateCall returns (address pool) {
@@ -55,11 +56,12 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
-                    'initialize(uint24,address,uint8,string,bool)',
+                    'initialize(uint24,address,uint8,string,string,bool)',
                     swapFees,
                     address(oracle),
                     oracleSlot,
                     name,
+                    description,
                     long
                 )
             )

@@ -48,35 +48,111 @@ contract PoolScript is Script {
 
         console.log('Oracle address: ', addressToString(address(cryptoOracle)));
 
-        address usd = factory.createPool(cryptoOracle, 0, 'USD', 30, true);
+        address usd = factory.createSynth(
+            cryptoOracle,
+            0,
+            'USD',
+            'Synthetic USD',
+            30,
+            true
+        );
         vm.writeLine(path, 'USD: ');
         vm.writeLine(path, addressToString(address(usd)));
 
-        address bitcoin = factory.createPool(cryptoOracle, 1, 'BTC', 30, true);
+        address bitcoin = factory.createSynth(
+            cryptoOracle,
+            1,
+            'BTC',
+            'Synthetic Bitcoin',
+            30,
+            true
+        );
         vm.writeLine(path, 'BTC: ');
         vm.writeLine(path, addressToString(address(bitcoin)));
 
-        address eth = factory.createPool(cryptoOracle, 2, 'ETH', 30, true);
+        address flipBitcoin = factory.createSynth(
+            cryptoOracle,
+            1,
+            'BTC',
+            'Flip Synthetic Bitcoin',
+            30,
+            false
+        );
+        vm.writeLine(path, 'FBTC: ');
+        vm.writeLine(path, addressToString(address(flipBitcoin)));
+
+        address eth = factory.createSynth(
+            cryptoOracle,
+            2,
+            'ETH',
+            'Synthetic Ether',
+            30,
+            true
+        );
         vm.writeLine(path, 'ETH: ');
         vm.writeLine(path, addressToString(address(eth)));
+        address flipEth = factory.createSynth(
+            cryptoOracle,
+            2,
+            'ETH',
+            'Flip Synthetic Ether',
+            30,
+            false
+        );
+        vm.writeLine(path, 'FETH: ');
+        vm.writeLine(path, addressToString(address(flipEth)));
 
-        address doge = factory.createPool(cryptoOracle, 3, 'DOGE', 30, true);
+        address doge = factory.createSynth(
+            cryptoOracle,
+            3,
+            'DOGE',
+            'Synthetic Doge',
+            30,
+            true
+        );
         vm.writeLine(path, 'DOGE: ');
         vm.writeLine(path, addressToString(address(doge)));
 
-        address xmr = factory.createPool(cryptoOracle, 4, 'XMR', 30, true);
+        address xmr = factory.createSynth(
+            cryptoOracle,
+            4,
+            'XMR',
+            'Synthetic Monero',
+            30,
+            true
+        );
         vm.writeLine(path, 'XMR: ');
         vm.writeLine(path, addressToString(address(xmr)));
 
-        address sol = factory.createPool(cryptoOracle, 5, 'SOL', 30, true);
+        address sol = factory.createSynth(
+            cryptoOracle,
+            5,
+            'SOL',
+            'Synthetic Solana',
+            30,
+            true
+        );
         vm.writeLine(path, 'SOL: ');
         vm.writeLine(path, addressToString(address(sol)));
 
-        address bnb = factory.createPool(cryptoOracle, 6, 'BNB', 30, true);
-        vm.writeLine(path, 'BNB: ');
+        address bnb = factory.createSynth(
+            cryptoOracle,
+            6,
+            'BNB',
+            'Synthetic Binance Coin',
+            30,
+            true
+        );
         vm.writeLine(path, addressToString(address(bnb)));
 
-        address ada = factory.createPool(cryptoOracle, 7, 'ADA', 30, true);
+        address ada = factory.createSynth(
+            cryptoOracle,
+            7,
+            'ADA',
+            'Synthetic Cardano',
+            30,
+            true
+        );
         vm.writeLine(path, 'ADA: ');
         vm.writeLine(path, addressToString(address(ada)));
 

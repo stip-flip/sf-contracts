@@ -10,6 +10,8 @@ contract MockOracle is IOracle {
     uint64 internal price;
     uint128 internal timestamp;
 
+    uint64 internal round = 1;
+
     uint8[8] private _decimals = [6, 0, 0, 0, 0, 0, 0, 0];
     uint24 public override frequency = 1;
     uint24 public override roundDuration = 1;
@@ -57,7 +59,15 @@ contract MockOracle is IOracle {
     }
 
     function getLastRound() external view override returns (uint64) {
-        return 1;
+        return round - 1;
+    }
+
+    function getCurrentRound() public view returns (uint64) {
+        return round;
+    }
+
+    function incrementRound() external {
+        round++;
     }
 
     function deposit() external payable override {}
