@@ -80,7 +80,7 @@ contract Pool is IPool, IERC20 {
 
     // for each user, we keep track of the average value of their shares
     // this let us compute their PnL easily.
-    mapping(address => uint) internal averageSharesValue;
+    mapping(address => uint) public averageSharesValue;
 
     // mapping(address => uint) public nonces;
 
@@ -367,7 +367,6 @@ contract Pool is IPool, IERC20 {
         address recipient
     ) external {
         for (uint i = 0; i < entries_.length; i++) {
-            // revert('ok');
             claimEnter(entries_[i], recipient);
         }
         for (uint i = 0; i < exits_.length; i++) {
@@ -399,6 +398,7 @@ contract Pool is IPool, IERC20 {
             address from = enterees[i];
             uint roundAllowed = claimAllowance[from][msg.sender];
             if (roundAllowed != round) return;
+            if (entries[round][from] == 0) return;
             // check for overflow
             state = ClaimLogic.enter(
                 entries,
@@ -422,6 +422,7 @@ contract Pool is IPool, IERC20 {
             address from = exitees[i];
             uint roundAllowed = claimAllowance[from][msg.sender];
             if (roundAllowed != round) return;
+            if (exits[round][from] == 0) return;
 
             uint128 shares_ = exits[round][from];
 
@@ -1116,7 +1117,7 @@ contract Pool is IPool, IERC20 {
     /// @notice compute the average shares value (in case of a mint)
     function _averageSharesValueOnMint(
         address to,
-        uint amount
+        uint sharesMinted
     ) internal view returns (uint) {
         unchecked {
             return
@@ -1125,9 +1126,9 @@ contract Pool is IPool, IERC20 {
                         shares[to],
                         averageSharesValue[to],
                         WAD
-                    ) + sharesValue(amount),
+                    ) + sharesValue(sharesMinted),
                     WAD,
-                    shares[to] + amount
+                    shares[to] + sharesMinted
                 );
         }
     }

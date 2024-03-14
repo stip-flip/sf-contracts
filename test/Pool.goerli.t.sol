@@ -21,7 +21,7 @@ address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
 
-address constant STIP_USD = 0xB91B84476Beb0FE31F875B9a6E0427c38142d39F;
+address constant STIP_USD = 0xF8d425B38d25A5d95b9A0D917A73aD7248d228A5;
 
 address constant ORACLE = 0x05ABC9884D19F7A10F0fa94F9CEd65c30ff05b92;
 
@@ -46,7 +46,8 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10804061);
+        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10809901);
+        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10809998);
         vm.selectFork(mordorFork);
         // stipETH = Pool(STIP_ETH);
         // stipBTC = Pool(STIP_BTC);
@@ -98,29 +99,39 @@ contract PoolGoerli is Test {
     }
 
     function testClean() public {
-        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        vm.startPrank(vm.envAddress('ORACLE_ADDRESS'));
 
         console.log(block.number);
 
-        console.log(vm.envAddress('DEPLOYER_ADDRESS').balance);
+        console.log(
+            stipUSD.averageSharesValue(vm.envAddress('ORACLE_ADDRESS'))
+        );
 
-        uint balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
+        // console.log(vm.envAddress('ORACLE_ADDRESS').balance);
 
-        uint shares = stipUSD.shares(vm.envAddress('DEPLOYER_ADDRESS'));
+        // uint balance = stipUSD.balanceOf(vm.envAddress('ORACLE_ADDRESS'));
 
-        console.log('balance before', balance);
-        console.log('shares before', shares);
+        // uint shares = stipUSD.shares(vm.envAddress('ORACLE_ADDRESS'));
+
+        // console.log('balance before', balance);
+        // console.log('shares before', shares);
+
+        // exits.push(3159);
+        // stipUSD.claimAll(enters, exits, vm.envAddress('ORACLE_ADDRESS'));
 
         TraderPeriphery trader = TraderPeriphery(payable(PERIPHERY));
-        enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
+        enterees.push(vm.envAddress('ORACLE_ADDRESS'));
         vm.startPrank(vm.envAddress('BOT_ADDRESS'));
-        trader.claimAll(enterees, exitees, 2908, STIP_USD);
+        trader.claimAll(enterees, exitees, 3035, STIP_USD);
 
-        balance = stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-        shares = stipUSD.shares(vm.envAddress('DEPLOYER_ADDRESS'));
-
-        console.log('balance after', balance);
-        console.log('shares after', shares);
+        // balance = stipUSD.balanceOf(vm.envAddress('ORACLE_ADDRESS'));
+        // shares = stipUSD.shares(vm.envAddress('ORACLE_ADDRESS'));
+        console.log(
+            'asv',
+            stipUSD.averageSharesValue(vm.envAddress('ORACLE_ADDRESS'))
+        );
+        // console.log('balance after', balance);
+        // console.log('shares after', shares);
 
         vm.stopPrank();
     }

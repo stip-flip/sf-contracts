@@ -132,7 +132,7 @@ library ClaimLogic {
         uint amountSent
     ) internal view returns (uint) {
         return
-            ((shares[to] * averageSharesValue[to] + amountSent) * WAD) /
+            (shares[to] * averageSharesValue[to] + amountSent * WAD) /
             (shares[to] + sharesMinted);
     }
 
