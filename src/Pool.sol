@@ -399,7 +399,7 @@ contract Pool is IPool, IERC20 {
             uint roundAllowed = claimAllowance[from][msg.sender];
             if (roundAllowed != round) return;
             if (entries[round][from] == 0) return;
-            // check for overflow
+
             state = ClaimLogic.enter(
                 entries,
                 shares,
@@ -409,13 +409,13 @@ contract Pool is IPool, IERC20 {
                     round: round,
                     from: from,
                     amountSent: entries[round][from],
-                    claimFee: claimFee,
                     totalLiquidities: slot0.totalLiquidities,
                     totalShares: slot2.totalShares,
                     poolDebt: poolDebt,
                     fee: fee,
                     oracleFee: oracleFee
-                })
+                }),
+                claimFee
             );
         }
         for (uint i = 0; i < exitees.length; i++) {
@@ -428,6 +428,7 @@ contract Pool is IPool, IERC20 {
 
             uint96 sv = uint96(sharesValue(shares_));
             uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
+
             state = ClaimLogic.exit(
                 exits,
                 shares,
@@ -440,10 +441,10 @@ contract Pool is IPool, IERC20 {
                     asv: asv,
                     totalLiquidities: slot0.totalLiquidities,
                     poolDebt: poolDebt,
-                    claimFee: claimFee,
                     fee: fee,
                     oracleFee: oracleFee
-                })
+                }),
+                claimFee
             );
         }
         if (state.amountToSwap > 0) {
@@ -567,43 +568,31 @@ contract Pool is IPool, IERC20 {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
-        // compute the swap fees
-        uint96 swapFees = FixedPointMathLib
-            .mulDivDown(amountSent, fee, 1e4)
-            .u96();
-
-        amountSent -= swapFees;
-
-        uint96 oracleFees = FixedPointMathLib
-            .mulDivUp(swapFees, oracleFee, 1e4)
-            .u96();
-
-        // remove the oracleFees from the swapFees, for not having them aggregating in the pool
-        swapFees -= oracleFees;
-        // amount to swap is the amountSent minus the fees, minus the swapFees that will coumpound in the pool
-        uint96 amountToSwap = amountSent - swapFees;
-
-        uint128 sharesMinted;
-
-        if (slot0.totalLiquidities == 0) {
-            sharesMinted = amountSent;
-        } else {
-            sharesMinted = FixedPointMathLib
-                .mulDivDown(
-                    amountSent,
-                    slot2.totalShares,
-                    slot0.totalLiquidities + poolDebt
-                )
-                .u128();
-        }
+        (, int96 amountToSwap, uint96 swapFees, uint96 oracleFees) = ClaimLogic
+            .compoundEnter(
+                entries,
+                shares,
+                averageSharesValue,
+                ClaimLogic.EnterParams({
+                    round: round,
+                    from: from,
+                    amountSent: amountSent,
+                    totalLiquidities: slot0.totalLiquidities,
+                    totalShares: slot2.totalShares,
+                    poolDebt: poolDebt,
+                    fee: fee,
+                    oracleFee: oracleFee
+                })
+            );
 
         _swapWithDebt(int96(poolDebt) + int96(amountToSwap));
 
         // settle the swapFees in the pool
         Exit.accumulatePnL(slot0, slot1, ticks, int96(swapFees));
 
-        // mint the shares to the new entrant
-        _mintShares(recipient, sharesMinted);
+        if (oracleFees > 0) {
+            TransferHelper.safeTransferETH(address(oracle), oracleFees);
+        }
 
         emit ClaimedEnter(from, recipient, round);
     }
@@ -692,45 +681,31 @@ contract Pool is IPool, IERC20 {
             .mulDivDown(shares_, averageSharesValue[msg.sender], WAD)
             .u96();
 
-        int96 traderPnL = FixedPointMathLib
-            .iMulDivDown(
-                int96(sv) - int96(asv),
-                slot0.totalLiquidities,
-                slot0.totalLiquidities + poolDebt
-            )
-            .i96();
-
-        // apply the debt to the shares value
-        uint96 amountToSwap = FixedPointMathLib
-            .mulDivDown(
-                sv,
-                slot0.totalLiquidities,
-                slot0.totalLiquidities + poolDebt
-            )
-            .u96();
-
-        // apply the debt to the traderPnL
-        uint96 swapFees = FixedPointMathLib
-            .mulDivDown(amountToSwap, fee, 1e4)
-            .u96();
-
-        uint96 oracleSwapFees = FixedPointMathLib
-            .mulDivDown(swapFees, oracleFee, 1e4)
-            .u96();
-
-        swapFees -= oracleSwapFees;
-
+        (
+            int96 amountToSwap,
+            int96 traderPnL,
+            uint96 swapFees,
+            uint96 oracleSwapFees,
+            uint96 totalEarned
+        ) = ClaimLogic.compoundExit(
+                exits,
+                ClaimLogic.ExitParams({
+                    round: round,
+                    from: msg.sender,
+                    shares: shares_,
+                    sv: sv,
+                    asv: asv,
+                    totalLiquidities: slot0.totalLiquidities,
+                    poolDebt: poolDebt,
+                    fee: fee,
+                    oracleFee: oracleFee
+                })
+            );
         int96 liquidityProviderPnL = int96(swapFees) - traderPnL;
         // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
 
-        _swapWithDebt(
-            int96(poolDebt) - (int96(amountToSwap) + liquidityProviderPnL)
-        );
-
-        uint96 totalEarned = uint96(
-            int96(asv) - int96(liquidityProviderPnL) - int96(oracleSwapFees)
-        );
+        _swapWithDebt(int96(poolDebt) - amountToSwap);
 
         TransferHelper.safeTransferETH(recipient, totalEarned);
 
@@ -748,8 +723,6 @@ contract Pool is IPool, IERC20 {
             slot1.tickRatio = 0;
             slot0.totalLiquidities = 0;
         }
-
-        delete exits[round][msg.sender];
 
         emit ClaimedExit(msg.sender, recipient, round);
     }

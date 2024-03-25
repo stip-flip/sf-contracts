@@ -36,7 +36,6 @@ library ClaimLogic {
         uint64 round;
         address from;
         uint96 amountSent;
-        uint96 claimFee;
         uint96 totalLiquidities;
         uint128 totalShares;
         uint96 poolDebt;
@@ -55,17 +54,17 @@ library ClaimLogic {
         mapping(address => uint) storage shares,
         mapping(address => uint) storage averageSharesValue,
         ClaimState memory state,
-        EnterParams memory p
+        EnterParams memory p,
+        uint96 claimFee
     ) external returns (ClaimState memory) {
-        // check for overflow
-        if (p.amountSent < p.claimFee) {
+        if (p.amountSent < claimFee) {
             state.botFees += p.amountSent;
             p.amountSent = 0;
             // bail out
             return state;
         } else {
-            p.amountSent -= p.claimFee;
-            state.botFees += p.claimFee;
+            p.amountSent -= claimFee;
+            state.botFees += claimFee;
         }
         // if the current round is higher than the entered round + 1, refund and cancel the entry
         if (state.lastRound != (p.round + 1)) {
@@ -75,25 +74,52 @@ library ClaimLogic {
             return state;
         }
 
-        uint96 swapFees_ = FixedPointMathLib
-            .mulDivDown(p.amountSent, p.fee, 1e4)
-            .u96();
+        (
+            uint128 sharesMinted,
+            int96 amountToSwap,
+            uint96 swapFees_,
+            uint96 oracleFees_
+        ) = compoundEnter(entries, shares, averageSharesValue, p);
 
-        uint96 oracleFees_ = FixedPointMathLib
-            .mulDivDown(swapFees_, p.oracleFee, 1e4)
-            .u96();
-
-        p.amountSent -= swapFees_;
-
-        // remove the oracleFees from the swapFees, for not having them aggregating in the pool
-        swapFees_ -= oracleFees_;
-        // amount to swap is the amountSent minus the fees, minus the swapFees that will coumpound in the previous liquidity
-        state.amountToSwap += int96(p.amountSent) - int96(swapFees_);
-
+        state.amountToSwap += amountToSwap;
         state.swapFees += swapFees_;
         state.oracleFees += oracleFees_;
+        state.sharesDiff += int128(sharesMinted);
 
-        uint128 sharesMinted;
+        emit ClaimedEnter(p.from, p.from, p.round);
+
+        return state;
+    }
+
+    function compoundEnter(
+        mapping(uint64 => mapping(address => uint96)) storage entries,
+        mapping(address => uint) storage shares,
+        mapping(address => uint) storage averageSharesValue,
+        EnterParams memory p
+    )
+        public
+        returns (
+            uint128 sharesMinted,
+            int96 amountToSwap,
+            uint96 swapFees,
+            uint96 oracleFees
+        )
+    {
+        swapFees = FixedPointMathLib.mulDivDown(p.amountSent, p.fee, 1e4).u96();
+
+        oracleFees = FixedPointMathLib
+            .mulDivDown(swapFees, p.oracleFee, 1e4)
+            .u96();
+
+        p.amountSent -= swapFees;
+
+        // remove the oracleFees from the swapFees, for not having them aggregating in the pool
+        swapFees -= oracleFees;
+        // amount to swap is the amountSent minus the fees, minus the swapFees that will coumpound in the previous liquidity
+        amountToSwap += int96(p.amountSent) - int96(swapFees);
+
+        // state.swapFees += swapFees_;
+        // state.oracleFees += oracleFees_;
 
         if (p.totalLiquidities == 0) {
             sharesMinted = p.amountSent;
@@ -115,13 +141,7 @@ library ClaimLogic {
         );
         shares[p.from] += sharesMinted;
 
-        state.sharesDiff += int128(sharesMinted);
-
         delete entries[p.round][p.from];
-
-        emit ClaimedEnter(p.from, p.from, p.round);
-
-        return state;
     }
 
     function averageSharesValueOnEnter(
@@ -144,7 +164,6 @@ library ClaimLogic {
         uint96 asv;
         uint96 totalLiquidities;
         uint96 poolDebt;
-        uint96 claimFee;
         uint24 fee;
         uint24 oracleFee;
     }
@@ -153,7 +172,8 @@ library ClaimLogic {
         mapping(uint64 => mapping(address => uint128)) storage exits,
         mapping(address => uint) storage shares,
         ClaimState memory state,
-        ExitParams memory p
+        ExitParams memory p,
+        uint96 claimFee
     ) external returns (ClaimState memory) {
         state.sharesDiff -= int128(p.shares);
 
@@ -165,8 +185,46 @@ library ClaimLogic {
             emit ClaimedExit(p.from, p.from, p.round);
             return state;
         }
+        (
+            int96 amountToSwap,
+            int96 traderPnL,
+            uint96 swapFees,
+            uint96 oracleFees,
+            uint96 totalEarned
+        ) = compoundExit(exits, p);
+
+        state.swapFees += swapFees;
+        state.oracleFees += oracleFees;
+        state.amountToSwap -= amountToSwap;
+        state.lpPnL -= traderPnL;
+
+        if (totalEarned > claimFee) {
+            TransferHelper.safeTransferETH(p.from, totalEarned - claimFee);
+            state.botFees += claimFee;
+        } else {
+            state.botFees += totalEarned;
+        }
+
+        emit ClaimedExit(p.from, p.from, p.round);
+
+        return state;
+    }
+
+    function compoundExit(
+        mapping(uint64 => mapping(address => uint128)) storage exits,
+        ExitParams memory p
+    )
+        public
+        returns (
+            int96 amountToSwap,
+            int96 traderPnL,
+            uint96 swapFees,
+            uint96 oracleFees,
+            uint96 totalEarned
+        )
+    {
         // apply the pool debt to the trader pnl
-        int96 traderPnL_ = FixedPointMathLib
+        traderPnL = FixedPointMathLib
             .iMulDivDown(
                 int96(p.sv) - int96(p.asv),
                 p.totalLiquidities,
@@ -175,7 +233,7 @@ library ClaimLogic {
             .i96();
 
         // apply the debt to the shares value
-        uint96 amountToSwap_ = FixedPointMathLib
+        uint96 svWithDebt = FixedPointMathLib
             .mulDivDown(
                 p.sv,
                 p.totalLiquidities,
@@ -183,40 +241,20 @@ library ClaimLogic {
             )
             .u96();
 
-        uint96 swapFees_ = FixedPointMathLib
-            .mulDivDown(amountToSwap_, p.fee, 1e4)
+        swapFees = FixedPointMathLib.mulDivDown(svWithDebt, p.fee, 1e4).u96();
+
+        oracleFees = FixedPointMathLib
+            .mulDivDown(swapFees, p.oracleFee, 1e4)
             .u96();
 
-        uint96 oracleFees_ = FixedPointMathLib
-            .mulDivDown(swapFees_, p.oracleFee, 1e4)
-            .u96();
+        totalEarned = uint96(int96(p.asv) + traderPnL - int96(swapFees));
 
-        uint96 totalEarned = uint96(
-            int96(p.asv) + traderPnL_ - int96(swapFees_)
-        );
+        swapFees -= oracleFees;
 
-        swapFees_ -= oracleFees_;
-
-        state.swapFees += swapFees_;
-
-        state.oracleFees += oracleFees_;
-        state.amountToSwap -= (int96(amountToSwap_) +
-            int96(swapFees_) -
-            traderPnL_);
-
-        state.lpPnL -= traderPnL_;
-
-        if (totalEarned > p.claimFee) {
-            TransferHelper.safeTransferETH(p.from, totalEarned - p.claimFee);
-            state.botFees += p.claimFee;
-        } else {
-            state.botFees += totalEarned;
-        }
+        // amountToSwap is equal to the shares value (with debt), minus the swapFees (accumulated in the liquidities prior to the swap),
+        // minus the traderPnL (also substracted from the liquidities prior to the swap)
+        amountToSwap = int96(svWithDebt) + int96(swapFees) - traderPnL;
 
         delete exits[p.round][p.from];
-
-        emit ClaimedExit(p.from, p.from, p.round);
-
-        return state;
     }
 }
