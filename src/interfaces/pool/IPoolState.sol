@@ -97,7 +97,7 @@ interface IPoolState {
     /// @param key The position's key is a hash of a preimage composed by the owner, tickLower and tickUpper
     /// @return shares The amount of shares in the position,
     /// @return sharesRatio The (average) sharesRatio that position was minted with,
-    function positions(
-        bytes32 key
-    ) external view returns (uint128 shares, uint128 sharesRatio);
+    // function positions(
+    //     bytes32 key
+    // ) external view returns (uint128 shares, uint128 sharesRatio);
 }

@@ -50,7 +50,7 @@ contract Pool is IPool, IERC20 {
 
     uint24 public oracleFee;
 
-    uint24 internal fee;
+    uint24 public fee;
 
     int24 internal constant tickSpacing = 10; // tickSpacing is always 0.1% on all markets
 
@@ -94,8 +94,7 @@ contract Pool is IPool, IERC20 {
 
     mapping(int16 => uint) internal tickBitmap;
 
-    /// @inheritdoc IPoolState
-    mapping(bytes32 => Position.Info) public override positions;
+    mapping(bytes32 => Position.Info) internal positions;
 
     // uint internal INITIAL_CHAIN_ID;
 
@@ -165,6 +164,13 @@ contract Pool is IPool, IERC20 {
                 .mulDivDown(10 ** decimals_, 10 ** decimals_, price)
                 .u64();
         }
+    }
+
+    function position(
+        int24 positionTick,
+        address owner
+    ) external view returns (Position.Info memory) {
+        return positions.get(owner, positionTick);
     }
 
     function positionPnL(
