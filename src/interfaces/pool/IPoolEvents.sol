@@ -10,15 +10,52 @@ interface IPoolEvents {
     /// @param tick The initial tick of the pool, i.e. log base 1.0001 of the starting price of the pool
     event Initialize(int80 fr, int24 tick);
 
-    /// @notice Emitted when liquidity is minted for a given position
-    /// @param sender The address that minted the liquidity
-    /// @param owner The owner of the position and recipient of any minted liquidity
-    /// @param positionTick The tick of the position
-    event Mint(
-        address sender,
+    /// @notice Emitted when a position's liquidity is asked to be removed
+    /// @param owner The owner of the position for which the shares are burnt
+    /// @param positionTick The upper tick of the position
+    /// @param round The round at which the burn was asked
+    /// @param sharesBurned The amount of shares to burn
+    event Burn(
         address indexed owner,
         int24 indexed positionTick,
-        uint96 liquidityDelta
+        uint64 indexed round,
+        uint128 sharesBurned
+    );
+
+    /// @notice Emitted when a position's liquidity is claimed
+    /// @param owner The address that own the position
+    /// @param positionTick The tick of the position
+    /// @param round The round at which the burn was asked
+    /// @param recipient The address that receives the dividends of the positions
+    event ClaimedBurn(
+        address indexed owner,
+        int24 indexed positionTick,
+        uint64 indexed round,
+        address recipient
+    );
+
+    /// @notice Emitted when liquidity is asked to be minted for a position
+    /// @param sender The address that minted the liquidity
+    /// @param positionTick The tick of the position
+    /// @param round The round at which the mint was asked
+    /// @param amountSent The amount of liquidity minted
+    event Mint(
+        address indexed sender,
+        int24 indexed positionTick,
+        uint64 indexed round,
+        uint96 amountSent
+    );
+
+    /// @notice Emitted when a position's liquidity is claimed
+    /// @param owner The address that own the position
+    /// @param positionTick The tick of the position
+    /// @param round The round at which the mint was asked
+    /// @param recipient The address that receives the minted liquidity
+    event ClaimedMint(
+        address indexed owner,
+        int24 indexed positionTick,
+        uint64 indexed round,
+        address recipient
     );
 
     /// @notice Emitted when fees are collected by the owner of a position
@@ -34,17 +71,6 @@ interface IPoolEvents {
         uint96 amount
     );
 
-    /// @notice Emitted when a position's liquidity is removed
-    /// @dev Does not withdraw any fees earned by the liquidity position, which must be withdrawn via #collect
-    /// @param owner The owner of the position for which liquidity is removed
-    /// @param positionTick The upper tick of the position
-    /// @param liquidityDelta The amount of liquidity that was removed
-    event Burn(
-        address indexed owner,
-        int24 indexed positionTick,
-        uint96 liquidityDelta
-    );
-
     /// @notice Emitted by the pool for any swaps between token0 and token1
     /// @param liquidityMoved The delta of the token0 balance of the pool
     /// @param tick The log base 1.0001 of price of the pool after the swap
@@ -52,9 +78,8 @@ interface IPoolEvents {
 
     event Entered(
         address indexed sender,
-        address indexed recipient,
         uint64 indexed round,
-        address claimer,
+        address indexed claimer,
         uint96 amountSent
     );
 

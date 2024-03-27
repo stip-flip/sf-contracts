@@ -17,7 +17,7 @@ contract PoolHandler {
     }
 
     function mint(int24 positionTick, uint96 amount) external {
-        pool.mint{value: 20 ether}(msg.sender, positionTick);
+        pool.mint{value: 20 ether}(msg.sender, msg.sender, positionTick);
     }
 }
 

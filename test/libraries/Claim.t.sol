@@ -24,7 +24,7 @@ contract ClaimTest is Test {
         }
 
         vm.prank(vm.addr(1));
-        pool.mint{value: 10 ether}(vm.addr(1), 300);
+        pool.mint{value: 10 ether}(vm.addr(1), vm.addr(1), 300);
     }
 
     function getSlot0() public view returns (IPoolState.Slot0 memory) {

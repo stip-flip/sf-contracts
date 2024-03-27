@@ -48,7 +48,7 @@ library SwapLogic {
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params
-    ) internal returns (uint96 liquidityMoved) {
+    ) external returns (uint96 liquidityMoved) {
         bool enter = params.amountToSwap > 0;
 
         SwapState memory state = SwapState({

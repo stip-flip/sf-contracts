@@ -64,15 +64,15 @@ interface IPoolState {
     /// lastUpdate the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
     /// lastPrice the last price the pool has been updated to, this has a 6 decimals precision
     /// unlocked whether the pool is locked
-    function slot2()
-        external
-        view
-        returns (
-            uint128 totalShares,
-            uint64 lastUpdate,
-            uint64 lastPrice,
-            bool unlocked
-        );
+    // function slot2()
+    //     external
+    //     view
+    //     returns (
+    //         uint128 totalShares,
+    //         uint64 lastUpdate,
+    //         uint64 lastPrice,
+    //         bool unlocked
+    //     );
 
     /// @notice Look up information about a specific tick in the pool
     /// @param tick The tick to look up
@@ -83,15 +83,15 @@ interface IPoolState {
     /// Outside values can only be used if the tick is initialized, i.e. if liquidityGross is greater than 0.
     /// In addition, these values are only relative and must be used only in comparison to previous snapshots for
     /// a specific position.
-    function ticks(
-        int24 tick
-    )
-        external
-        view
-        returns (uint128 netShares, uint128 ratioInside, uint128 ratioOutside);
+    // function ticks(
+    //     int24 tick
+    // )
+    //     external
+    //     view
+    //     returns (uint128 netShares, uint128 ratioInside, uint128 ratioOutside);
 
     /// @notice Returns 256 packed tick initialized boolean values. See TickBitmap for more information
-    function tickBitmap(int16 wordPosition) external view returns (uint256);
+    // function tickBitmap(int16 wordPosition) external view returns (uint256);
 
     /// @notice Returns the information about a position by the position's key
     /// @param key The position's key is a hash of a preimage composed by the owner, tickLower and tickUpper

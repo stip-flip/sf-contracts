@@ -126,15 +126,8 @@ library PositionLogic {
             slot1.tickRatio
         );
 
-        // update the position with the new liquidityDelta and/or the new feeGrowthInsideLast
+        // update the position with the net shares added to the tick
         position.update(int128(netShares), sharesRatio);
-
-        emit Mint(
-            msg.sender,
-            params.owner,
-            params.positionTick,
-            params.liquidityDelta
-        );
     }
 
     struct BurnPositionParams {
@@ -187,7 +180,5 @@ library PositionLogic {
         if (ticks[params.positionTick].netShares == 0) {
             tickBitmap.flipTick(params.positionTick, params.tickSpacing);
         }
-
-        emit Burn(params.owner, params.positionTick, liquidityDelta);
     }
 }

@@ -5,30 +5,43 @@ pragma solidity >=0.5.0;
 /// @notice Contains pool methods that can be called by anyone
 interface IPoolActions {
     /// @notice Adds liquidity for the given recipient/tickLower/tickUpper position, create or update the position
-    /// @param recipient The address for which the liquidity will be created
     /// @param positionTick The tick of the position in which to add liquidity
-    function mint(address recipient, int24 positionTick) external payable;
+    /// @param claimer The address that will be able to claim the mint at the next round
+    function mint(int24 positionTick, address claimer) external payable;
+
+    function claimMint(uint64 round, address recipient) external;
+
+    function claimMintFrom(uint64 round, address from) external;
 
     /// @notice Burn liquidity from the sender and account tokens owed for the liquidity to the position
-    /// @dev Can be used to trigger a recalculation of fees owed to a position by calling with an amount of 0
     /// @dev Fees must be collected separately via a call to #collect
     /// @param positionTick The tick of the position for which to burn liquidity
     /// @param shares_ How much shares to burn
-    /// @param recipient The address which will receive the tokens owed for the liquidity
+    /// @param claimer Allow a claimer to do the claim in your behalf
     function burn(
         int24 positionTick,
         uint128 shares_,
+        address claimer
+    ) external;
+
+    function claimBurn(uint64 round, address recipient) external;
+
+    function claimBurnFrom(uint64 round, address from) external;
+
+    function claimAllSwap(
+        uint64[] calldata entries_,
+        uint64[] calldata exits_,
         address recipient
     ) external;
 
-    function enter(address recipient, address claimer) external payable;
-
-    function claimAll(
+    function claimAllSwap(
         address[] calldata enterees,
         address[] calldata exitees,
         uint64 round,
         uint96 claimFee
     ) external;
+
+    function enter(address claimer) external payable;
 
     function claimEnter(uint64 round, address recipient) external;
 

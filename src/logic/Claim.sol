@@ -4,12 +4,21 @@ import '../libraries/SafeCast.sol';
 import '../libraries/FixedPointMathLib.sol';
 import '../libraries/Constants.sol';
 import '../libraries/TransferHelper.sol';
+import '../libraries/Position.sol';
+import '../libraries/Pack.sol';
+
+import '../interfaces/IPool.sol';
+
+import './Position.sol';
 
 import 'forge-std/console.sol';
 
 library ClaimLogic {
     using SafeCast for uint;
     using SafeCast for int;
+
+    using Pack for int24;
+    using Pack for bytes32;
 
     event ClaimedEnter(
         address indexed sender,
@@ -23,6 +32,112 @@ library ClaimLogic {
         uint64 indexed round
     );
 
+    struct ClaimPositionState {
+        int96 amountToSwap;
+        uint96 botFees;
+        address from;
+    }
+
+    struct MintParams {
+        bytes32 mint;
+        uint64 round;
+        uint96 claimFee;
+        // address from;
+    }
+
+    function mint(
+        IPool.Slot0 storage slot0,
+        IPool.Slot1 storage slot1,
+        mapping(bytes32 => Position.Info) storage positions,
+        mapping(int24 => Tick.Info) storage ticks,
+        mapping(int16 => uint) storage tickBitmap,
+        ClaimPositionState memory state,
+        MintParams memory p
+    ) external returns (ClaimPositionState memory) {
+        (int24 positionTick, uint96 amountSent) = p.mint.unpackMint();
+
+        if (amountSent == 0) return state;
+
+        if (amountSent < p.claimFee) {
+            state.botFees += amountSent;
+            return state;
+        } else {
+            amountSent -= p.claimFee;
+            state.botFees += p.claimFee;
+        }
+        // if we deposited in the active range, liquidityActive is positive, 0 otherwise
+        (, int96 liquidityActive, ) = PositionLogic.mintPosition(
+            slot0,
+            slot1,
+            positions,
+            ticks,
+            tickBitmap,
+            PositionLogic.MintPositionParams({
+                owner: state.from,
+                positionTick: positionTick,
+                tickSpacing: 10,
+                liquidityDelta: amountSent
+            })
+        );
+
+        state.amountToSwap -= liquidityActive;
+
+        return state;
+    }
+
+    struct BurnParams {
+        bytes32 burn;
+        uint64 round;
+        // uint64 roundAllowed;
+        // address from;
+        uint96 claimFee;
+    }
+
+    function burn(
+        IPool.Slot0 storage slot0,
+        IPool.Slot1 storage slot1,
+        mapping(bytes32 => Position.Info) storage positions,
+        mapping(int24 => Tick.Info) storage ticks,
+        mapping(int16 => uint) storage tickBitmap,
+        ClaimPositionState memory state,
+        BurnParams memory p
+    ) external returns (ClaimPositionState memory) {
+        (int24 positionTick, uint128 sharesBurned) = p.burn.unpackBurn();
+
+        if (sharesBurned == 0) return state;
+
+        (int96 liquidityActive, int96 liquidityInactive) = PositionLogic
+            .burnPosition(
+                slot0,
+                slot1,
+                positions,
+                ticks,
+                tickBitmap,
+                PositionLogic.BurnPositionParams({
+                    owner: state.from,
+                    positionTick: positionTick,
+                    tickSpacing: 10,
+                    shares: sharesBurned
+                })
+            );
+
+        uint96 totalEarned = uint96(-liquidityActive - liquidityInactive);
+
+        state.amountToSwap += liquidityActive;
+
+        if (totalEarned > p.claimFee) {
+            TransferHelper.safeTransferETH(
+                state.from,
+                totalEarned - p.claimFee
+            );
+            state.botFees += p.claimFee;
+        } else {
+            state.botFees += totalEarned;
+        }
+    }
+
+    /// @notice Aggregate all the claim (mint and burn) in one call
+
     struct ClaimState {
         uint64 lastRound;
         uint96 oracleFees;
@@ -32,6 +147,7 @@ library ClaimLogic {
         int96 lpPnL;
         int128 sharesDiff;
     }
+
     struct EnterParams {
         uint64 round;
         address from;
@@ -49,6 +165,7 @@ library ClaimLogic {
     /// @param entries the entries mapping
     /// @param state The current state of the claim (claimAll)
     /// @param p the different function parameters
+    /// @param claimFee the fee to be taken from the claim amount
     function enter(
         mapping(uint64 => mapping(address => uint96)) storage entries,
         mapping(address => uint) storage shares,

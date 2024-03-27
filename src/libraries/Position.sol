@@ -20,7 +20,7 @@ library Position {
     struct Info {
         // the amount of shares owned by this position
         uint128 shares;
-        // the average shares ratio accross all ticks for the liquidity deposited
+        // the average shares ratio for the liquidity deposited
         uint128 sharesRatio;
     }
 

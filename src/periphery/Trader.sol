@@ -16,7 +16,7 @@ contract TraderPeriphery is Ownable {
     /// @param exitees the addresses for which to claim exit trades
     /// @param round the round for which to claim
     /// @param pool the address of the pool
-    function claimAll(
+    function claimAllSwap(
         address[] calldata enterees,
         address[] calldata exitees,
         uint64 round,
@@ -27,7 +27,7 @@ contract TraderPeriphery is Ownable {
             (tx.gasprice * gasleft()) / (enterees.length + exitees.length)
         );
 
-        IPoolActions(pool).claimAll(enterees, exitees, round, claimFee);
+        IPoolActions(pool).claimAllSwap(enterees, exitees, round, claimFee);
     }
 
     function harvest(address recipient) public onlyOwner {
