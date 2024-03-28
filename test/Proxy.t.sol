@@ -49,7 +49,8 @@ contract ProxyTest is Test {
             'BTC',
             'BTC',
             50,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
 
         // check that before upgrade, calling dummy will revert

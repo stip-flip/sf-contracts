@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0;
 
-import './IOracle.sol';
+import './IOracleView.sol';
 
 /// @title The interface for the Uniswap V3 Factory
 /// @notice The Uniswap V3 Factory facilitates creation of Uniswap V3 pools and control over the protocol fees
@@ -47,12 +47,13 @@ interface IPoolFactory {
     /// @param long Whether the pool is a long pool
     /// @return pool The address of the newly created pool
     function createSynth(
-        IOracle oracle,
+        IOracleView oracle,
         uint8 oracleSlot,
         string memory name,
         string memory description,
         uint24 swapFees,
-        bool long
+        bool long,
+        IOracleView.Leverage leverage
     ) external returns (address pool);
 
     /// @notice Updates the owner of the factory

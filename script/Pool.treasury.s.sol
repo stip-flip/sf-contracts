@@ -6,7 +6,7 @@ import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
 import '../src/chainlink/PriceConsumer.sol';
 
-import '../src/interfaces/IOracle.sol';
+import '../src/interfaces/IOracleView.sol';
 import './lib/Strings.sol';
 import 'forge-std/Script.sol';
 
@@ -42,7 +42,7 @@ contract PoolScript is Script {
         // have a price consumer of BTC/USD
         // https://docs.chain.link/data-feeds/price-feeds/addresses
         // BTC/USD price feed
-        IOracle treasuryOracle = IOracle(
+        IOracleView treasuryOracle = IOracleView(
             vm.envAddress(
                 string(
                     abi.encodePacked('ORACLE_', Strings.toString(block.chainid))
@@ -61,7 +61,8 @@ contract PoolScript is Script {
             'DGS1MO',
             'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS1MO: ');
         vm.writeLine(path, addressToString(address(dgs1mo)));
@@ -72,7 +73,8 @@ contract PoolScript is Script {
             'DGS6MO',
             'Market Yield on U.S. Treasury Securities at 6-Month Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
 
         vm.writeLine(path, 'DGS6MO: ');
@@ -84,7 +86,8 @@ contract PoolScript is Script {
             'DGS1',
             'Market Yield on U.S. Treasury Securities at 1-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS1: ');
         vm.writeLine(path, addressToString(address(dgs1)));
@@ -95,7 +98,8 @@ contract PoolScript is Script {
             'DGS2',
             'Market Yield on U.S. Treasury Securities at 2-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS2: ');
         vm.writeLine(path, addressToString(address(dgs2)));
@@ -106,7 +110,8 @@ contract PoolScript is Script {
             'DGS5',
             'Market Yield on U.S. Treasury Securities at 5-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS5: ');
         vm.writeLine(path, addressToString(address(dgs5)));
@@ -117,7 +122,8 @@ contract PoolScript is Script {
             'DGS10',
             'Market Yield on U.S. Treasury Securities at 10-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS10: ');
         vm.writeLine(path, addressToString(address(dgs10)));
@@ -128,7 +134,8 @@ contract PoolScript is Script {
             'DGS20',
             'Market Yield on U.S. Treasury Securities at 20-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS20: ');
         vm.writeLine(path, addressToString(address(dgs20)));
@@ -139,7 +146,8 @@ contract PoolScript is Script {
             'DGS30',
             'Market Yield on U.S. Treasury Securities at 30-Year Constant Maturity, one percent equal one ETC',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DGS30: ');
         vm.writeLine(path, addressToString(address(dgs30)));

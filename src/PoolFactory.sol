@@ -8,6 +8,8 @@ import './libraries/Clones.sol';
 import './interfaces/IPoolFactory.sol';
 import './interfaces/IImplementor.sol';
 
+import './interfaces/IOracleView.sol';
+
 import './NoDelegateCall.sol';
 
 import './Pool.sol';
@@ -39,12 +41,13 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
     }
 
     function createSynth(
-        IOracle oracle,
+        IOracleView oracle,
         uint8 oracleSlot,
         string memory name,
         string memory description,
         uint24 swapFees,
-        bool long
+        bool long,
+        IOracleView.Leverage leverage
     ) external override noDelegateCall returns (address pool) {
         bytes32 key = keccak256(
             abi.encodePacked(address(oracle), oracleSlot, swapFees, long)
@@ -56,13 +59,14 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             new ERC1967(
                 poolImplementation,
                 abi.encodeWithSignature(
-                    'initialize(uint24,address,uint8,string,string,bool)',
+                    'initialize(uint24,address,uint8,string,string,bool,uint8)',
                     swapFees,
                     address(oracle),
                     oracleSlot,
                     name,
                     description,
-                    long
+                    long,
+                    leverage
                 )
             )
         );

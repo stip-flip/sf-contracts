@@ -6,7 +6,7 @@ import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
 import '../src/chainlink/PriceConsumer.sol';
 
-import '../src/interfaces/IOracle.sol';
+import '../src/interfaces/IOracleView.sol';
 import './lib/Strings.sol';
 import 'forge-std/Script.sol';
 
@@ -35,7 +35,7 @@ contract PoolScript is Script {
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
 
-        IOracle cryptoOracle = IOracle(
+        IOracleView cryptoOracle = IOracleView(
             vm.envAddress(
                 string(
                     abi.encodePacked(
@@ -54,7 +54,8 @@ contract PoolScript is Script {
             'USD',
             'Synthetic USD',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'USD: ');
         vm.writeLine(path, addressToString(address(usd)));
@@ -65,7 +66,8 @@ contract PoolScript is Script {
             'BTC',
             'Synthetic Bitcoin',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'BTC: ');
         vm.writeLine(path, addressToString(address(bitcoin)));
@@ -76,7 +78,8 @@ contract PoolScript is Script {
             'BTC',
             'Flip Synthetic Bitcoin',
             30,
-            false
+            false,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'FBTC: ');
         vm.writeLine(path, addressToString(address(flipBitcoin)));
@@ -87,7 +90,8 @@ contract PoolScript is Script {
             'ETH',
             'Synthetic Ether',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'ETH: ');
         vm.writeLine(path, addressToString(address(eth)));
@@ -97,7 +101,8 @@ contract PoolScript is Script {
             'ETH',
             'Flip Synthetic Ether',
             30,
-            false
+            false,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'FETH: ');
         vm.writeLine(path, addressToString(address(flipEth)));
@@ -108,7 +113,8 @@ contract PoolScript is Script {
             'DOGE',
             'Synthetic Doge',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'DOGE: ');
         vm.writeLine(path, addressToString(address(doge)));
@@ -119,7 +125,8 @@ contract PoolScript is Script {
             'XMR',
             'Synthetic Monero',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'XMR: ');
         vm.writeLine(path, addressToString(address(xmr)));
@@ -130,7 +137,8 @@ contract PoolScript is Script {
             'SOL',
             'Synthetic Solana',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'SOL: ');
         vm.writeLine(path, addressToString(address(sol)));
@@ -141,7 +149,8 @@ contract PoolScript is Script {
             'BNB',
             'Synthetic Binance Coin',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, addressToString(address(bnb)));
 
@@ -151,7 +160,8 @@ contract PoolScript is Script {
             'ADA',
             'Synthetic Cardano',
             30,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         vm.writeLine(path, 'ADA: ');
         vm.writeLine(path, addressToString(address(ada)));

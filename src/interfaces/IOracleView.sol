@@ -2,7 +2,7 @@ pragma solidity >=0.8.6;
 
 interface IOracleView {
     enum Leverage {
-        ZERO,
+        NONE,
         SQUARED,
         CUBED
     }

@@ -43,7 +43,8 @@ contract PoolScript is Script {
             'BTC',
             'Synthetic Bitcoin',
             50,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         address short = factory.createSynth(
             btcConsumer,
@@ -51,7 +52,8 @@ contract PoolScript is Script {
             'BTC',
             'Flip Synthetic Bitcoin',
             50,
-            false
+            false,
+            IOracleView.Leverage.NONE
         );
         // deposit some initial liquidities in the pool
         fillMarket(long);
@@ -78,7 +80,8 @@ contract PoolScript is Script {
             'ETH',
             'Synthetic Ether',
             50,
-            true
+            true,
+            IOracleView.Leverage.NONE
         );
         short = factory.createSynth(
             ethConsumer,
@@ -86,7 +89,8 @@ contract PoolScript is Script {
             'ETH',
             'Flip Synthetic Ether',
             50,
-            false
+            false,
+            IOracleView.Leverage.NONE
         );
         // deposit some initial liquidities in the pool
         fillMarket(long);

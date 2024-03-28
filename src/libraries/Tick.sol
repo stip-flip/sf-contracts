@@ -57,7 +57,7 @@ library Tick {
     function getSharesRatioInside(
         mapping(int24 => Tick.Info) storage self,
         SharesRatioInsideParams memory params
-    ) external view returns (uint128 sharesRatio) {
+    ) public view returns (uint128 sharesRatio) {
         if (params.positionTick < params.currentTick) {
             // the position tick is below the active tick, formula will be PnL / positionTick.ratioOutside
             sharesRatio = FixedPointMathLib
@@ -86,6 +86,23 @@ library Tick {
             FixedPointMathLib
                 .mulDivDown(self[tick].netShares, sharesRatio, RAY)
                 .u128();
+    }
+
+    function value(
+        mapping(int24 => Tick.Info) storage self,
+        int24 tick,
+        int24 currentTick,
+        uint128 pnl
+    ) external view returns (uint) {
+        uint128 sharesRatio = getSharesRatioInside(
+            self,
+            SharesRatioInsideParams({
+                pnl: pnl,
+                currentTick: currentTick,
+                positionTick: tick
+            })
+        );
+        return value(self, tick, sharesRatio);
     }
 
     /// @notice return the current shareRatio in the active tick

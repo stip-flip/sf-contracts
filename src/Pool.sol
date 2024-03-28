@@ -187,14 +187,20 @@ contract Pool is IPool, IERC20 {
     }
 
     function tickValue(int24 tick) external view returns (uint) {
-        uint128 sharesRatio = ticks.getSharesRatioInside(
-            Tick.SharesRatioInsideParams({
-                pnl: slot0.pnl,
-                currentTick: slot1.tick,
-                positionTick: tick
-            })
-        );
-        return ticks.value(tick, sharesRatio);
+        return ticks.value(tick, slot1.tick, slot0.pnl);
+    }
+
+    function claimAllPosition(
+        uint64[] calldata mints_,
+        uint64[] calldata burns_,
+        address recipient
+    ) external {
+        for (uint i = 0; i < mints_.length; i++) {
+            claimMint(mints_[i], recipient);
+        }
+        for (uint i = 0; i < burns_.length; i++) {
+            claimBurn(burns_[i], recipient);
+        }
     }
 
     function claimAllPosition(
@@ -365,7 +371,7 @@ contract Pool is IPool, IERC20 {
         emit Burn(msg.sender, positionTick, oracleLastRound, shares_);
     }
 
-    function claimBurn(uint64 round, address recipient) external override {
+    function claimBurn(uint64 round, address recipient) public override {
         (int24 positionTick, uint128 shares_) = burns[round][msg.sender]
             .unpackBurn();
         require(shares_ > 0, 'NES');

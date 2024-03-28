@@ -32,6 +32,8 @@ contract PoolGoerli is Test {
     address mockERC20;
     MockOracle mockOracle = new MockOracle();
 
+    IOracleView oracle = IOracleView(ORACLE);
+
     Pool stipETH;
     Pool stipBTC;
     Pool flipBTC;
@@ -55,6 +57,8 @@ contract PoolGoerli is Test {
         // stipETH = Pool(STIP_ETH);
         // stipDGS1 = Pool(STIP_DGS1);
         stipUSD = Pool(STIP_USD);
+
+        factory = new PoolFactory();
 
         // ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
         // ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
@@ -97,6 +101,18 @@ contract PoolGoerli is Test {
     //     ) = pool.slot2();
     //     return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     // }
+
+    function testDeployment() public {
+        address usd = factory.createSynth(
+            oracle,
+            0,
+            'USD',
+            'Synthetic USD',
+            30,
+            true,
+            IOracleView.Leverage.NONE
+        );
+    }
 
     function testClean() public {
         vm.startPrank(vm.envAddress('BOT_ADDRESS'));
