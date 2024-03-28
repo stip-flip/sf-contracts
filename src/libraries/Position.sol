@@ -56,6 +56,39 @@ library Position {
                 .i96();
     }
 
+    function pnl(
+        mapping(bytes32 => Position.Info) storage positions,
+        mapping(int24 => Tick.Info) storage ticks,
+        int24 positionTick,
+        address owner,
+        int24 currentTick,
+        uint128 pnl
+    ) external view returns (int96) {
+        Position.Info memory self = positions[
+            keccak256(abi.encodePacked(owner, positionTick))
+        ];
+        uint128 sharesRatio = ticks.getSharesRatioInside(
+            Tick.SharesRatioInsideParams({
+                pnl: pnl,
+                currentTick: currentTick,
+                positionTick: positionTick
+            })
+        );
+
+        if (self.sharesRatio == sharesRatio) {
+            return 0;
+        }
+
+        return
+            FixedPointMathLib
+                .iMulDivDown(
+                    int128(sharesRatio) - int128(self.sharesRatio),
+                    self.shares,
+                    RAY
+                )
+                .i96();
+    }
+
     /// @notice Returns the total value of a position
     function value(
         Info storage self,
@@ -63,6 +96,29 @@ library Position {
     ) internal view returns (uint) {
         return
             uint(FixedPointMathLib.mulDivDown(self.shares, sharesRatio, RAY));
+    }
+
+    function value(
+        mapping(bytes32 => Position.Info) storage positions,
+        mapping(int24 => Tick.Info) storage ticks,
+        int24 positionTick,
+        address owner,
+        int24 currentTick,
+        uint128 pnl
+    ) external view returns (uint96) {
+        Position.Info memory self = positions[
+            keccak256(abi.encodePacked(owner, positionTick))
+        ];
+        uint128 sharesRatio = ticks.getSharesRatioInside(
+            Tick.SharesRatioInsideParams({
+                pnl: pnl,
+                currentTick: currentTick,
+                positionTick: positionTick
+            })
+        );
+
+        return
+            FixedPointMathLib.mulDivDown(sharesRatio, self.shares, RAY).u96();
     }
 
     /// @notice Update a position with the given liquidity delta, important note, the pnl is already applied to the liquidity delta

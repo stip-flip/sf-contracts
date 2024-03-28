@@ -74,6 +74,21 @@ contract PriceConsumer is IOracle {
         return uint64(int64(price));
     }
 
+    function lastPrice(
+        uint8 slot,
+        bool long,
+        Leverage leverage
+    ) external view returns (uint64 p) {
+        (
+            uint80 roundID,
+            int price,
+            uint startedAt,
+            uint timeStamp,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+        return uint64(int64(price));
+    }
+
     function nextPrice(
         uint64 round,
         uint8 slot

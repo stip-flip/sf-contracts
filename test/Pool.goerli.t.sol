@@ -88,24 +88,24 @@ contract PoolGoerli is Test {
             );
     }
 
-    function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
-        (
-            uint128 totalShares,
-            uint64 lastUpdate,
-            uint64 lastPrice,
-            bool unlocked
-        ) = pool.slot2();
-        return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
-    }
+    // function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
+    //     (
+    //         uint128 totalShares,
+    //         uint64 lastUpdate,
+    //         uint64 lastPrice,
+    //         bool unlocked
+    //     ) = pool.slot2();
+    //     return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
+    // }
 
     function testClean() public {
         vm.startPrank(vm.envAddress('BOT_ADDRESS'));
 
         console.log(block.number);
 
-        console.log(
-            stipUSD.averageSharesValue(vm.envAddress('ORACLE_ADDRESS'))
-        );
+        // console.log(
+        //     stipUSD.averageSharesValue(vm.envAddress('ORACLE_ADDRESS'))
+        // );
 
         Exit.PreviewResult memory pr = stipUSD.previewExit(0);
 

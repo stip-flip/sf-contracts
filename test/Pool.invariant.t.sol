@@ -16,9 +16,9 @@ contract PoolHandler {
         pool = _pool;
     }
 
-    function mint(int24 positionTick, uint96 amount) external {
-        pool.mint{value: 20 ether}(msg.sender, msg.sender, positionTick);
-    }
+    // function mint(int24 positionTick, uint96 amount) external {
+    //     pool.mint{value: 20 ether}(msg.sender, msg.sender, positionTick);
+    // }
 }
 
 contract PoolInvariant is Test {

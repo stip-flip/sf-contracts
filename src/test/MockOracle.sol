@@ -51,6 +51,14 @@ contract MockOracle is IOracle {
         return price;
     }
 
+    function lastPrice(
+        uint8 slot,
+        bool long,
+        Leverage leverage
+    ) external view returns (uint64 p) {
+        return price;
+    }
+
     function nextPrice(
         uint64 round,
         uint8 slot

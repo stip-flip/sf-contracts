@@ -73,6 +73,21 @@ library Tick {
         }
     }
 
+    /// @notice For a given tick and netShares returns the amount of USDC it holds
+    /// @param self The mapping containing all tick information for initialized ticks
+    /// @param tick The tick for which to calculate the value
+    /// @param sharesRatio The ratio of shares to liquidity
+    function value(
+        mapping(int24 => Tick.Info) storage self,
+        int24 tick,
+        uint128 sharesRatio
+    ) internal view returns (uint128) {
+        return
+            FixedPointMathLib
+                .mulDivDown(self[tick].netShares, sharesRatio, RAY)
+                .u128();
+    }
+
     /// @notice return the current shareRatio in the active tick
     /// always return the current shareRatio in the active tick
     // function ratioInRange(

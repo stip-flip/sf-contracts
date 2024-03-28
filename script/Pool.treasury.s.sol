@@ -20,9 +20,9 @@ contract PoolScript is Script {
     address mockERC20;
     PriceConsumer mockOracle;
 
-    function fillMarket(address pool) public {
-        Pool(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);
-    }
+    // function fillMarket(address pool) public {
+    //     Pool(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);
+    // }
 
     function run() public {
         string memory path = string(

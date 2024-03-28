@@ -1,16 +1,14 @@
 pragma solidity >=0.8.6;
 
-interface IOracle {
+import './IOracleView.sol';
+
+interface IOracle is IOracleView {
     function frequency() external view returns (uint24);
 
     function roundDuration() external view returns (uint24);
 
     /// initialisation timestamp
     function initialized() external view returns (uint64);
-
-    function getDecimals(uint8 slot) external view returns (uint8);
-
-    function getLastRound() external view returns (uint64);
 
     function minStake() external view returns (uint256);
 

@@ -20,6 +20,20 @@ library ClaimLogic {
     using Pack for int24;
     using Pack for bytes32;
 
+    event ClaimedMint(
+        address indexed owner,
+        int24 indexed positionTick,
+        uint64 indexed round,
+        address recipient
+    );
+
+    event ClaimedBurn(
+        address indexed owner,
+        int24 indexed positionTick,
+        uint64 indexed round,
+        address recipient
+    );
+
     event ClaimedEnter(
         address indexed sender,
         address indexed recipient,
@@ -42,7 +56,6 @@ library ClaimLogic {
         bytes32 mint;
         uint64 round;
         uint96 claimFee;
-        // address from;
     }
 
     function mint(
@@ -81,6 +94,8 @@ library ClaimLogic {
         );
 
         state.amountToSwap -= liquidityActive;
+
+        emit ClaimedMint(state.from, positionTick, p.round, state.from);
 
         return state;
     }
@@ -134,6 +149,10 @@ library ClaimLogic {
         } else {
             state.botFees += totalEarned;
         }
+
+        emit ClaimedBurn(state.from, positionTick, p.round, state.from);
+
+        return state;
     }
 
     /// @notice Aggregate all the claim (mint and burn) in one call
@@ -163,6 +182,8 @@ library ClaimLogic {
     /// it performs a claim on an enter, take the claim fees and mint the shares
     /// check the allowance and keep a state that will be shared between all the claims
     /// @param entries the entries mapping
+    /// @param shares the shares mapping
+    /// @param averageSharesValue the averageSharesValue mapping
     /// @param state The current state of the claim (claimAll)
     /// @param p the different function parameters
     /// @param claimFee the fee to be taken from the claim amount
@@ -174,7 +195,7 @@ library ClaimLogic {
         EnterParams memory p,
         uint96 claimFee
     ) external returns (ClaimState memory) {
-        if (p.amountSent < claimFee) {
+        if (p.amountSent <= claimFee) {
             state.botFees += p.amountSent;
             p.amountSent = 0;
             // bail out
@@ -292,6 +313,8 @@ library ClaimLogic {
         ExitParams memory p,
         uint96 claimFee
     ) external returns (ClaimState memory) {
+        if (p.shares == 0) return state;
+
         state.sharesDiff -= int128(p.shares);
 
         // if the current round is higher than the entered round + 1, refund and cancel the exit
@@ -327,6 +350,9 @@ library ClaimLogic {
         return state;
     }
 
+    /// @notice Compute all the values for the exit claim, delete the claim and return the values
+    /// @param exits the exits mapping
+    /// @param p the different function parameters
     function compoundExit(
         mapping(uint64 => mapping(address => uint128)) storage exits,
         ExitParams memory p

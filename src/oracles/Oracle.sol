@@ -147,7 +147,32 @@ contract Oracle is IOracle {
         if (lastPrices[lastRound - i] == 0) return 0;
         return uint32(getSlots(p)[slot]);
     }
+    /// @notice utility function that returns the last price submitted, with long/short and leverage applied
+    /// @param slot the slot to get the price from
+    /// @param long whether the price is for a long or short (stip or flip) position
+    /// @param leverage the leverage to apply to the price
+    function lastPrice(
+        uint8 slot,
+        bool long,
+        Leverage leverage
+    ) public view override returns (uint64 p) {
+        p = lastPrice(slot);
+        uint8 decimals = _decimals[slot];
+        if (leverage == Leverage.SQUARED) {
+            p = uint64((p * p) / 10 ** decimals);
+        }
+        if (leverage == Leverage.CUBED) {
+            p = uint64((p * p * p) / 10 ** (decimals * 2));
+        }
+        if (!long) {
+            p = uint64(((10 ** decimals) * (10 ** decimals)) / p);
+        }
+    }
 
+    /// @notice return the last price submitted from a slot and at a given round
+    /// @param round the round to get the price from
+    /// @param slot the slot to get the price from
+    /// @return price_ the last price submitted
     function lastPrice(
         uint64 round,
         uint8 slot
@@ -162,7 +187,8 @@ contract Oracle is IOracle {
         return uint32(getSlots(p)[slot]);
     }
 
-    /// @notice return the next price available from a slot
+    /// @notice return the next price available from a slot and at a given round
+    /// @param round the round to get the next price from
     /// @param slot the slot to get the price from
     /// @return price_ the next price available
     function nextPrice(
