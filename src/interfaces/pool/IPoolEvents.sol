@@ -14,11 +14,13 @@ interface IPoolEvents {
     /// @param owner The owner of the position for which the shares are burnt
     /// @param positionTick The upper tick of the position
     /// @param round The round at which the burn was asked
+    /// @param claimer The address that is allowed to claim the burn at the next round
     /// @param sharesBurned The amount of shares to burn
     event Burn(
         address indexed owner,
         int24 indexed positionTick,
         uint64 indexed round,
+        address claimer,
         uint128 sharesBurned
     );
 
@@ -38,21 +40,23 @@ interface IPoolEvents {
     /// @param sender The address that minted the liquidity
     /// @param positionTick The tick of the position
     /// @param round The round at which the mint was asked
+    /// @param claimer The address that is allowed to claim the mint at the next round
     /// @param amountSent The amount of liquidity minted
     event Mint(
         address indexed sender,
         int24 indexed positionTick,
         uint64 indexed round,
+        address claimer,
         uint96 amountSent
     );
 
     /// @notice Emitted when a position's liquidity is claimed
-    /// @param owner The address that own the position
+    /// @param minter The address that minted the liquidity
     /// @param positionTick The tick of the position
     /// @param round The round at which the mint was asked
-    /// @param recipient The address that receives the minted liquidity
+    /// @param recipient The address that will receives the position
     event ClaimedMint(
-        address indexed owner,
+        address indexed minter,
         int24 indexed positionTick,
         uint64 indexed round,
         address recipient

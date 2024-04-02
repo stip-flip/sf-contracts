@@ -170,7 +170,7 @@ contract PoolScript is Script {
     }
 }
 
-address constant USD = 0xaC73C4A3BF4B9f5a98dbf0De7E0D83E885d1D291;
+address constant USD = 0xFdd9000BAbD5999C3F70EA7350Dc7F69410bEb3a;
 
 // address constant DGS6MO = 0x259033f10E74ab34CDFD684e6542D0d89F9ED2A7;
 // address constant DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;

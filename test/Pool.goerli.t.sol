@@ -21,9 +21,9 @@ address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
 
-address constant STIP_USD = 0x8a467D21129Bc936a0c5c97319D9154B7fE86E19;
+address constant STIP_USD = 0x02FAc497F38142f6bfcae9F4BaC69544A9c9E99d;
 
-address constant ORACLE = 0x05ABC9884D19F7A10F0fa94F9CEd65c30ff05b92;
+address constant ORACLE = 0x2f767152AbDd4db790407DddAF33C6355167ea8d;
 
 address constant PERIPHERY = 0x10DFC6EA1f62E4639EEE08Ea2034B927e4915324;
 
@@ -48,8 +48,8 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10809901);
-        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
+        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10947315);
+        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
         // stipETH = Pool(STIP_ETH);
         // stipBTC = Pool(STIP_BTC);
@@ -102,35 +102,40 @@ contract PoolGoerli is Test {
     //     return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
     // }
 
-    function testDeployment() public {
-        address usd = factory.createSynth(
-            oracle,
-            0,
-            'USD',
-            'Synthetic USD',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-    }
+    // function testDeployment() public {
+    //     address usd = factory.createSynth(
+    //         oracle,
+    //         0,
+    //         'USD',
+    //         'Synthetic USD',
+    //         30,
+    //         true,
+    //         IOracleView.Leverage.NONE
+    //     );
+    // }
 
     function testClean() public {
-        vm.startPrank(vm.envAddress('BOT_ADDRESS'));
-
-        console.log(block.number);
-
-        // console.log(
-        //     stipUSD.averageSharesValue(vm.envAddress('ORACLE_ADDRESS'))
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        // enters.push(138);
+        // stipUSD.claimAllPosition(
+        //     enters,
+        //     exits,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
         // );
 
-        Exit.PreviewResult memory pr = stipUSD.previewExit(0);
-
-        console.logInt(pr.swapOut);
-        console.log(pr.feeAmount);
-        console.logInt(pr.frAfter);
-
-        stipUSD.exit(0, vm.envAddress('BOT_ADDRESS'), PERIPHERY);
-
+        // Position.Info memory p = stipUSD.position(
+        //     500,
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
+        enters.push(705);
+        stipUSD.claimAllSwap(enters, exits, vm.envAddress('DEPLOYER_ADDRESS'));
+        // console.log(p.shares);
+        // stipUSD.mint{value: 0.5 ether}(
+        //     350,
+        //     0xEe9100bdf4822D7D386188dce6996Bb553A45CD0
+        // );
+        console.log(stipUSD.balanceOf(vm.envAddress('DEPLOYER_ADDRESS')));
+        // stipUSD.tickValue(350);
         vm.stopPrank();
     }
 }

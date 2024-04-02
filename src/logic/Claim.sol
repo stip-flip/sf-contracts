@@ -50,6 +50,7 @@ library ClaimLogic {
         int96 amountToSwap;
         uint96 botFees;
         address from;
+        uint64 lastRound;
     }
 
     struct MintParams {
@@ -77,6 +78,15 @@ library ClaimLogic {
         } else {
             amountSent -= p.claimFee;
             state.botFees += p.claimFee;
+        }
+
+        // if the current round is higher than the entered round + 1,
+        // it's a canceling
+        // refund and cancel the mint
+        if (state.lastRound != (p.round + 1)) {
+            TransferHelper.safeTransferETH(state.from, amountSent);
+            emit ClaimedMint(state.from, positionTick, p.round, state.from);
+            return state;
         }
         // if we deposited in the active range, liquidityActive is positive, 0 otherwise
         (, int96 liquidityActive, ) = PositionLogic.mintPosition(
@@ -120,6 +130,11 @@ library ClaimLogic {
         (int24 positionTick, uint128 sharesBurned) = p.burn.unpackBurn();
 
         if (sharesBurned == 0) return state;
+
+        if (state.lastRound != (p.round + 1)) {
+            emit ClaimedBurn(state.from, positionTick, p.round, state.from);
+            return state;
+        }
 
         (int96 liquidityActive, int96 liquidityInactive) = PositionLogic
             .burnPosition(

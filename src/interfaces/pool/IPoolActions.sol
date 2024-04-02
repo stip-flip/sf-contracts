@@ -11,7 +11,7 @@ interface IPoolActions {
 
     function claimMint(uint64 round, address recipient) external;
 
-    function claimMintFrom(uint64 round, address from) external;
+    // function claimMintFrom(uint64 round, address from) external;
 
     /// @notice Burn liquidity from the sender and account tokens owed for the liquidity to the position
     /// @dev Fees must be collected separately via a call to #collect
@@ -27,6 +27,19 @@ interface IPoolActions {
     function claimBurn(uint64 round, address recipient) external;
 
     function claimBurnFrom(uint64 round, address from) external;
+
+    function claimAllPosition(
+        uint64[] calldata mints_,
+        uint64[] calldata burns_,
+        address recipient
+    ) external;
+
+    function claimAllPosition(
+        address[] calldata enterees,
+        address[] calldata exitees,
+        uint64 round,
+        uint96 claimFee
+    ) external;
 
     function claimAllSwap(
         uint64[] calldata entries_,

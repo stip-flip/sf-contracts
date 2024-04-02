@@ -284,7 +284,7 @@ library Enter {
             params.lastPrice,
             params.price
         );
-        // @todo uncomment
+
         swapState = SwapLogic.previewSwap(
             ticks,
             tickBitmap,
