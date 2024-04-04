@@ -59,7 +59,8 @@ library Preview {
             swapOut = -int(
                 LiquidityMath.liquidityToBalance(
                     uint(params.swapIn).u96() - feeAmount,
-                    params.price
+                    params.price,
+                    params.decimals
                 )
             );
         }

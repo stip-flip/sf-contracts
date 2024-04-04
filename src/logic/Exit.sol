@@ -249,6 +249,7 @@ library Exit {
         int96 accFR;
         uint96 poolDebt;
         uint96 totalLiquidities;
+        uint8 decimals;
     }
 
     struct PreviewResult {
@@ -267,15 +268,6 @@ library Exit {
         if (params.swapIn == 0) params.swapIn = int(params.sharesBalance);
         // substract the swap fees from the swap amount and convert to an unsigned integer
 
-        // int traderPnL_ = liquidities -
-        //     int(
-        //         FixedPointMathLib.mulDivUp(
-        //             shares_,
-        //             params.averageSharesValue,
-        //             WAD
-        //         )
-        //     );
-
         int liquidities = _liquidities(slot2, params, params.swapIn > 0);
 
         r.feeAmount = FixedPointMathLib
@@ -292,7 +284,8 @@ library Exit {
             r.swapOut = int(
                 LiquidityMath.liquidityToBalance(
                     uint(-params.swapIn).u96(),
-                    params.price
+                    params.price,
+                    params.decimals
                 )
             );
         }
@@ -318,6 +311,7 @@ library Exit {
         );
     }
 
+    // @todo check if that function is a duplicate to SwapLogic.PreviewSwap
     function previewSwap(
         IPoolState.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,

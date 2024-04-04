@@ -267,7 +267,8 @@ library Enter {
             r.swapOut = -int(
                 LiquidityMath.liquidityToBalance(
                     uint(params.swapIn).u96() - r.feeAmount,
-                    params.price
+                    params.price,
+                    params.decimals
                 )
             );
         }

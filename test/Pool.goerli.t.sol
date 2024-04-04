@@ -48,8 +48,8 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10954319);
-        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
+        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10954385);
+        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
         // stipETH = Pool(STIP_ETH);
         // stipBTC = Pool(STIP_BTC);
@@ -125,21 +125,30 @@ contract PoolGoerli is Test {
         //     vm.envAddress('DEPLOYER_ADDRESS'),
         //     vm.envAddress('BOT_ADDRESS')
         // );
+        Enter.PreviewResult memory prevBTC = stipBTC.previewEnter(0.1 ether);
 
-        enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
+        console.logInt(prevBTC.swapOut);
+        console.logInt(prevBTC.frAfter);
+        console.log(prevBTC.feeAmount);
+        // enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
+        Enter.PreviewResult memory prevUSD = stipUSD.previewEnter(0.1 ether);
 
-        exitees.push(vm.envAddress('DEPLOYER_ADDRESS'));
+        console.logInt(prevUSD.swapOut);
+        console.logInt(prevUSD.frAfter);
+        console.log(prevUSD.feeAmount);
 
-        console.log(block.number);
+        // exitees.push(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        console.log('bef', getSlot1(stipBTC).tickRatio / 1e18);
-        console.logInt(getSlot1(stipBTC).tick);
+        // console.log(block.number);
 
-        periphery.claimAllPosition(enterees, exitees, 870, STIP_BTC);
+        // console.log('bef', getSlot1(stipBTC).tickRatio / 1e18);
+        // console.logInt(getSlot1(stipBTC).tick);
 
         // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
-        console.log('af', getSlot1(stipBTC).tickRatio / 1e18);
-        console.logInt(getSlot1(stipBTC).tick);
+
+        // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
+        // console.log('af', getSlot1(stipBTC).tickRatio / 1e18);
+        // console.logInt(getSlot1(stipBTC).tick);
 
         vm.stopPrank();
     }

@@ -226,14 +226,12 @@ library ClaimLogic {
             emit ClaimedEnter(p.from, p.from, p.round);
             return state;
         }
-
         (
             uint128 sharesMinted,
             int96 amountToSwap,
             uint96 swapFees_,
             uint96 oracleFees_
         ) = compoundEnter(entries, shares, averageSharesValue, p);
-
         state.amountToSwap += amountToSwap;
         state.swapFees += swapFees_;
         state.oracleFees += oracleFees_;
@@ -274,7 +272,7 @@ library ClaimLogic {
         // state.swapFees += swapFees_;
         // state.oracleFees += oracleFees_;
 
-        if (p.totalLiquidities == 0) {
+        if (p.totalShares == 0) {
             sharesMinted = p.amountSent;
         } else {
             sharesMinted = FixedPointMathLib

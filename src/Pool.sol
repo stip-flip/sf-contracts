@@ -705,7 +705,8 @@ contract Pool is IPool, IERC20 {
                     totalLiquidities: slot0.totalLiquidities,
                     // tickSpacing: tickSpacing,
                     accFR: _accumulatedFR(),
-                    poolDebt: poolDebt
+                    poolDebt: poolDebt,
+                    decimals: oracle.getDecimals(oracleSlot)
                 })
             );
     }
