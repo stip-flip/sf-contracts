@@ -97,6 +97,7 @@ library SwapLogic {
                     params.tickSpacing,
                     !enter
                 );
+
                 if (enter) {
                     if (tickNext.iToFR() <= params.frLimit) {
                         ticks[state.tick].ratioOutside = FixedPointMathLib

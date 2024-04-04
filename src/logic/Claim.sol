@@ -153,7 +153,7 @@ library ClaimLogic {
 
         uint96 totalEarned = uint96(-liquidityActive - liquidityInactive);
 
-        state.amountToSwap += liquidityActive;
+        state.amountToSwap -= liquidityActive;
 
         if (totalEarned > p.claimFee) {
             TransferHelper.safeTransferETH(

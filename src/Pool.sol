@@ -241,8 +241,7 @@ contract Pool is IPool, IERC20 {
         for (uint i = 0; i < exitees.length; i++) {
             state.from = exitees[i];
             if (round != positionAllowance[state.from][msg.sender]) continue;
-
-            ClaimLogic.burn(
+            state = ClaimLogic.burn(
                 slot0,
                 slot1,
                 positions,
@@ -352,12 +351,6 @@ contract Pool is IPool, IERC20 {
                 liquidityDelta: amountSent
             })
         );
-        if (positionTick > slot1.rightMostInitializedTick) {
-            slot1.rightMostInitializedTick = positionTick;
-        }
-        if (positionTick < slot1.leftMostInitializedTick) {
-            slot1.leftMostInitializedTick = positionTick;
-        }
 
         _swapWithDebt(int96(poolDebt) - liquidityActive, false);
     }
@@ -392,6 +385,7 @@ contract Pool is IPool, IERC20 {
         // if the current round is higher than the entered round + 1, just cancel the burn
         if (lastRound != (round + 1)) {
             delete burns[round][msg.sender];
+            emit ClaimedBurn(msg.sender, positionTick, round, recipient);
             return;
         }
 
@@ -497,7 +491,6 @@ contract Pool is IPool, IERC20 {
         for (uint i = 0; i < enterees.length; i++) {
             address from = enterees[i];
             if (swapAllowance[from][msg.sender] != round) return;
-
             state = ClaimLogic.enter(
                 entries,
                 shares,
@@ -521,7 +514,6 @@ contract Pool is IPool, IERC20 {
             if (swapAllowance[from][msg.sender] != round) return;
 
             uint128 shares_ = exits[round][from];
-
             uint96 sv = uint96(sharesValue(shares_));
             uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
 
@@ -912,13 +904,11 @@ contract Pool is IPool, IERC20 {
             );
 
             if (liquidityMoved != uint96(amountToSwap)) {
-                uint96 newPoolDebt = uint96(amountToSwap) - liquidityMoved;
-
-                slot0.totalLiquidities += poolDebt - newPoolDebt;
-                poolDebt = newPoolDebt;
+                slot0.totalLiquidities += liquidityMoved;
+                poolDebt = uint96(amountToSwap) - liquidityMoved;
             } else {
                 if (updateTTL) {
-                    slot0.totalLiquidities += uint96(amountToSwap);
+                    slot0.totalLiquidities += liquidityMoved;
                 }
             }
         } else if (amountToSwap < 0) {

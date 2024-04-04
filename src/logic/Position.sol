@@ -126,6 +126,13 @@ library PositionLogic {
             slot1.tickRatio
         );
 
+        if (params.positionTick > slot1.rightMostInitializedTick) {
+            slot1.rightMostInitializedTick = params.positionTick;
+        }
+        if (params.positionTick < slot1.leftMostInitializedTick) {
+            slot1.leftMostInitializedTick = params.positionTick;
+        }
+
         // update the position with the net shares added to the tick
         position.update(int128(netShares), sharesRatio);
     }
