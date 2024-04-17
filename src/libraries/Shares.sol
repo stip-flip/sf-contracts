@@ -3,6 +3,8 @@ pragma solidity >=0.8.6;
 import './Constants.sol';
 import './FixedPointMathLib.sol';
 
+import 'forge-std/console.sol';
+
 library Shares {
     /// @notice for each unit of liquidity in the pool and given the pnl snapshot, compute the new shares ratio
     /// @param sharesRatio the current shares to liquidity ratio of the pool

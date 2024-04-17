@@ -1,170 +1,156 @@
-// pragma solidity ^0.8.6;
+pragma solidity ^0.8.6;
 
-// import '../src/PoolFactory.sol';
-// import '../src/test/MockOracle.sol';
-// import 'forge-std/Test.sol';
+import './base/Base.sol';
 
-// contract DebtTest is Test {
-//     Pool public pool;
-//     PoolFactory public factory;
-//     MockOracle mockOracle = new MockOracle();
+contract DebtTest is Base {
+    function setUp() public {
+        mockOracle.setPrice(1e6);
 
-//     function setUp() public {
-//         mockOracle.setPrice(1 ether);
-//         deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
+        deal(vm.addr(1), 100 ether);
 
-//         factory = new PoolFactory();
+        pool.initialize(
+            50,
+            address(mockOracle),
+            1,
+            'TST',
+            'Testing',
+            true,
+            IOracleView.Leverage.NONE
+        );
+    }
 
-//         // have a price consumer of BTC/USD
-//         // https://docs.chain.link/data-feeds/price-feeds/addresses
-//         // BTC/USD price feed
-//         // PriceConsumer btcConsumer = new PriceConsumer(
-//         //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
-//         //     100, // 1%
-//         //     8
-//         // );
+    function testEmptyPoolEntryAndExit() public {
+        // verify that the pool has zero liquidity
+        // just make sure this does not revert
+        enterAndClaim(1 ether, vm.addr(1));
 
-//         pool = Pool(factory.createPool(mockOracle, 1, 'BTC', 50, true));
-//     }
+        uint swapFees = (1 ether * 50) / 1e4;
 
-//     function getSlot0() public view returns (IPoolState.Slot0 memory) {
-//         (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-//         return IPoolState.Slot0(pnl, totalLiquidities);
-//     }
+        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        assertEq(totalLiquidities, 0, 'ttl = 0');
 
-//     function getSlot1() public view returns (IPoolState.Slot1 memory) {
-//         (
-//             uint128 liquidityPerTickX24,
-//             int24 tick,
-//             int24 leftMostInitializedTick,
-//             int24 rightMostInitializedTick
-//         ) = pool.slot1();
-//         return
-//             IPoolState.Slot1(
-//                 liquidityPerTickX24,
-//                 tick,
-//                 leftMostInitializedTick,
-//                 rightMostInitializedTick
-//             );
-//     }
+        assertEq(pool.poolDebt(), 1 ether - (2 * swapFees), 'pool debt = 0');
 
-//     function getSlot2() public view returns (IPoolState.Slot2 memory) {
-//         (
-//             uint128 totalShares,
-//             uint64 lastUpdate,
-//             uint64 lastPrice,
-//             bool unlocked
-//         ) = pool.slot2();
-//         return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
-//     }
+        exitAndClaim(0, vm.addr(1));
 
-//     function testDebtIncreaseDecrease() public {
-//         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        assertEq(pool.poolDebt(), 0, 'pool debt == 0 | 1');
+        assertEq(pool.shares(vm.addr(1)), 0, 'shares == 0');
+        assertEq(pool.balanceOf(vm.addr(1)), 0, 'balance == 0');
 
-//         // deposit some initial liquidities in the pool
-//         // pool.mint{value: 1 ether}(
-//         //     vm.envAddress('DEPLOYER_ADDRESS'),
-//         //     -1200
-//         // );
+        // there should be the entry swap fees that accumulated in the pool
+        // no one can actually claim them since no liquidities or ticks were filled at entry, that's ok
+        assertEq(address(pool).balance, swapFees, 'pool balance > 0');
+    }
 
-//         pool.mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+    function testDebtIncreaseDecrease() public {
+        mintAndClaim(1 ether, 0, vm.addr(1));
 
-//         pool.enter{value: 1 ether}(
-//             604462000000000000000000,
-//             vm.envAddress('DEPLOYER_ADDRESS')
-//         );
+        enterAndClaim(1 ether, vm.addr(1));
 
-//         console.log('total liquidities', getSlot0().totalLiquidities);
+        console.log('total liquidities', getSlot0().totalLiquidities);
 
-//         // // simulate a 10% price increase, the trader should be able to exit with a profit
-//         mockOracle.setPrice(1.1 ether);
+        assertEq(pool.poolDebt(), 0, 'pool debt 0');
 
-//         // pool.rebalance();
+        // // simulate a 10% price increase, the trader should be able to exit with a profit
+        mockOracle.setPrice(1.1 * 1e6);
+        // move up in time so that the rebalance does not ignore the price change
+        vm.warp(block.timestamp + 1 days);
 
-//         console.log('pool debt', pool.poolDebt());
+        pool.rebalance();
 
-//         // set the price back to 1 ether
-//         mockOracle.setPrice(1 ether);
+        console.log('pool debt', pool.poolDebt());
+        assertGt(pool.poolDebt(), 0, 'pool debt 1');
+        // set the price back to 1e6
+        mockOracle.setPrice(1e6);
+        // move up in time so that the rebalance does not ignore the price change
+        vm.warp(block.timestamp + 1 days);
 
-//         // pool.rebalance();
+        pool.rebalance();
 
-//         console.log('pool debt', pool.poolDebt());
+        console.log('pool debt', pool.poolDebt());
 
-//         console.log('total liquidities', getSlot0().totalLiquidities);
-//         // pool.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        assertEq(pool.poolDebt(), 0, 'pool debt 2');
 
-//         // console.log(
-//         //     'position value',
-//         //     pool.positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
-//         // );
+        console.log('total liquidities', getSlot0().totalLiquidities);
 
-//         vm.stopPrank();
-//     }
+        exitAndClaim(0, vm.addr(1));
 
-//     function testExitInDebt() public {
-//         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
+    }
 
-//         // have a price consumer of BTC/USD
-//         // https://docs.chain.link/data-feeds/price-feeds/addresses
-//         // BTC/USD price feed
-//         // PriceConsumer btcConsumer = new PriceConsumer(
-//         //     0xA39434A63A52E749F02807ae27335515BA4b07F7,
-//         //     100, // 1%
-//         //     8
-//         // );
+    function testExitInDebt() public {
+        mintAndClaim(1 ether, 100, vm.addr(1));
 
-//         pool.mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+        enterAndClaim(1 ether, vm.addr(1));
 
-//         pool.enter{value: 1 ether}(
-//             604462000000000000000000,
-//             vm.envAddress('DEPLOYER_ADDRESS')
-//         );
+        mockOracle.setPrice(1.1 * 1e6);
+        // move up in time so that the rebalance does not ignore the price change
+        vm.warp(block.timestamp + 1 days);
 
-//         mockOracle.setPrice(1.1 ether);
+        exitAndClaim(0, vm.addr(1));
 
-//         pool.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log('pool debt', pool.poolDebt());
+        assertEq(pool.poolDebt(), 0, 'pool debt');
 
-//         console.log('pool debt', pool.poolDebt());
+        console.log('total liquidities', getSlot0().totalLiquidities);
+        assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
 
-//         console.log('total liquidities', getSlot0().totalLiquidities);
-//     }
+        burnAndClaim(0, 100, vm.addr(1));
+    }
 
-//     function testMintDebt() public {
-//         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-//         pool.mint{value: 1 ether}(vm.envAddress('DEPLOYER_ADDRESS'), 100);
+    function testMintDebt() public {
+        mintAndClaim(1 ether, 100, vm.addr(1));
 
-//         pool.enter{value: 1 ether}(
-//             604462000000000000000000,
-//             vm.envAddress('DEPLOYER_ADDRESS')
-//         );
-//         console.log('ttl', getSlot0().totalLiquidities);
-//         console.log(
-//             'position value 0',
-//             pool.positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
-//         );
+        enterAndClaim(1 ether, vm.addr(1));
 
-//         pool.burn(100, 0.5 ether, vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log('ttl', getSlot0().totalLiquidities);
+        console.log('position value 0', pool.positionValue(100, vm.addr(1)));
 
-//         console.log(
-//             'position value 1',
-//             pool.positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
-//         );
+        assertEq(pool.poolDebt(), 0, 'pool debt 0');
+        assertEq(
+            getSlot0().totalLiquidities,
+            (1 ether * (1e4 - 50)) / 1e4,
+            'total liquidities 0'
+        );
 
-//         console.log('ttl', getSlot0().totalLiquidities);
-//         console.log('pool debt', pool.poolDebt());
+        assertEq(
+            pool.positionValue(100, vm.addr(1)),
+            1 ether + (1 ether * 50) / 1e4,
+            'position value 0'
+        );
 
-//         pool.exit(0, vm.envAddress('DEPLOYER_ADDRESS'));
+        burnAndClaim(0.5 ether, 100, vm.addr(1));
 
-//         console.log('pool balance', address(pool).balance);
+        console.log('position value 1', pool.positionValue(100, vm.addr(1)));
 
-//         console.log(
-//             'position value 2',
-//             pool.positionValue(100, vm.envAddress('DEPLOYER_ADDRESS'))
-//         );
+        // since we burn half the shares, position value should be halved
+        assertEq(
+            pool.positionValue(100, vm.addr(1)),
+            0.5 ether + (0.5 ether * 50) / 1e4,
+            'position value 1'
+        );
 
-//         console.log('tickRatio', getSlot1().tickRatio);
-//         console.log('ttl', getSlot0().totalLiquidities);
+        assertEq(
+            pool.poolDebt() + getSlot0().totalLiquidities,
+            (1 ether * (1e4 - 50)) / 1e4,
+            'ttl + debt'
+        );
 
-//         vm.stopPrank();
-//     }
-// }
+        assertGt(pool.poolDebt(), 0, 'pool debt > 0');
+
+        console.log('ttl', getSlot0().totalLiquidities);
+        console.log('pool debt', pool.poolDebt());
+
+        exitAndClaim(0, vm.addr(1));
+
+        assertEq(pool.poolDebt(), 0, 'poolDebt = 0 | 1');
+
+        console.log('pool balance', address(pool).balance);
+
+        console.log('position value 2', pool.positionValue(100, vm.addr(1)));
+
+        console.log('ttl', getSlot0().totalLiquidities);
+
+        burnAndClaim(0, 100, vm.addr(1));
+    }
+}

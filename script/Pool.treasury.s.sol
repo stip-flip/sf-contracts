@@ -4,7 +4,6 @@ pragma solidity >=0.8.6;
 import '../src/PoolFactory.sol';
 import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
-import '../src/chainlink/PriceConsumer.sol';
 
 import '../src/interfaces/IOracleView.sol';
 import './lib/Strings.sol';
@@ -18,7 +17,6 @@ contract PoolScript is Script {
     PoolFactory public factory;
     // Pool public pool;
     address mockERC20;
-    PriceConsumer mockOracle;
 
     // function fillMarket(address pool) public {
     //     Pool(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);

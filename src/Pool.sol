@@ -37,12 +37,45 @@ contract Pool is IPool, IERC20 {
     /// @inheritdoc IPoolState
     Slot1 public override slot1;
 
-    Slot2 internal slot2;
-
-    // immutable variables (not mark as such because of the upgradeable nature of the pool)
+    /// @inheritdoc IPoolState
+    Slot2 public override slot2;
 
     // the pool debt, ie the amount of liquidities that are not backed by collateral
     uint96 public poolDebt;
+
+    /// @notice on entry, keep track of the amount locked
+    mapping(uint64 => mapping(address => uint96)) internal entries;
+
+    /// @notice on exit, keep a track of the shares burned
+    mapping(uint64 => mapping(address => uint128)) internal exits;
+
+    /// @notice on mint, keep track of the amount locked and the tick: round => minter => amount locked
+    mapping(uint64 => mapping(address => bytes32)) internal mints;
+
+    /// @notice on burn, keep track of the amount burnt and the tick: round => burner => shares burned
+    mapping(uint64 => mapping(address => bytes32)) internal burns;
+
+    mapping(address => uint) public shares;
+
+    mapping(address => mapping(address => uint)) public override allowance;
+
+    /// @notice the allowance for a claimer to claim the funds for a given user, only valid for one round
+    mapping(address => mapping(address => uint)) internal swapAllowance;
+    mapping(address => mapping(address => uint)) internal positionAllowance;
+
+    // for each user, we keep track of the average value of their shares
+    // this let us compute their PnL easily.
+    mapping(address => uint) internal averageSharesValue;
+
+    mapping(address => uint) internal nonces;
+
+    mapping(int24 => Tick.Info) internal ticks;
+
+    mapping(int16 => uint) internal tickBitmap;
+
+    mapping(bytes32 => Position.Info) internal positions;
+
+    // immutable variables (not mark as such because of the upgradeable nature of the pool)
 
     IOracleView public oracle;
 
@@ -66,53 +99,11 @@ contract Pool is IPool, IERC20 {
 
     uint8 public decimals;
 
-    /// @notice on entry, keep track of the amount locked
-    mapping(uint64 => mapping(address => uint96)) internal entries;
+    uint internal INITIAL_CHAIN_ID;
 
-    /// @notice on exit, keep a track of the shares burned
-    mapping(uint64 => mapping(address => uint128)) internal exits;
-
-    /// @notice on mint, keep track of the amount locked and the tick: round => minter => amount locked
-    mapping(uint64 => mapping(address => bytes32)) internal mints;
-
-    /// @notice on burn, keep track of the amount burnt and the tick: round => burner => shares burned
-    mapping(uint64 => mapping(address => bytes32)) internal burns;
-
-    mapping(address => uint) internal shares;
-
-    mapping(address => mapping(address => uint)) public override allowance;
-
-    /// @notice the allowance for a claimer to claim the funds for a given user, only valid for one round
-    mapping(address => mapping(address => uint)) internal swapAllowance;
-    mapping(address => mapping(address => uint)) internal positionAllowance;
-
-    // for each user, we keep track of the average value of their shares
-    // this let us compute their PnL easily.
-    mapping(address => uint) internal averageSharesValue;
-
-    // mapping(address => uint) public nonces;
-
-    mapping(int24 => Tick.Info) internal ticks;
-
-    mapping(int16 => uint) internal tickBitmap;
-
-    mapping(bytes32 => Position.Info) internal positions;
-
-    // uint internal INITIAL_CHAIN_ID;
-
-    // bytes32 internal INITIAL_DOMAIN_SEPARATOR;
+    bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
     uint public constant FR_TIME_BASIS = 365 days; // a year
-
-    /// @dev Mutually exclusive reentrancy protection into the pool to/from a method. This method also prevents entrance
-    /// to a function before the pool is initialized. The reentrancy guard is required throughout the contract because
-    /// we use balance checks to determine the payment status of interactions such as mint, swap and flash.
-    modifier lock() {
-        require(slot2.unlocked, 'LOK');
-        slot2.unlocked = false;
-        _;
-        slot2.unlocked = true;
-    }
 
     function initialize(
         uint24 fee_,
@@ -123,8 +114,6 @@ contract Pool is IPool, IERC20 {
         bool long_,
         IOracleView.Leverage leverage_
     ) external {
-        require(slot2.unlocked == false, 'initialized');
-
         slot0.pnl = uint128(RAY);
 
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
@@ -140,6 +129,8 @@ contract Pool is IPool, IERC20 {
         slot2.lastUpdate = uint64(block.timestamp);
         slot2.lastPrice = getPrice();
 
+        require(slot2.lastPrice > 0, 'ORA');
+
         // initialise the pool as an ERC20
         name = long_
             ? string(abi.encodePacked('Stip-', name_))
@@ -153,10 +144,8 @@ contract Pool is IPool, IERC20 {
 
         description = description_;
 
-        // INITIAL_CHAIN_ID = block.chainid;
-        // INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
-
-        slot2.unlocked = true;
+        INITIAL_CHAIN_ID = block.chainid;
+        INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
@@ -251,8 +240,6 @@ contract Pool is IPool, IERC20 {
                 ClaimLogic.BurnParams({
                     burn: burns[round][state.from],
                     round: round,
-                    // roundAllowed: uint64(positionAllowance[from][msg.sender]),
-                    // from: state.from,
                     claimFee: claimFee
                 })
             );
@@ -261,7 +248,11 @@ contract Pool is IPool, IERC20 {
             delete burns[round][state.from];
         }
 
-        _swapWithDebt(int96(poolDebt) + state.amountToSwap, false);
+        slot0.totalLiquidities = uint96(
+            int96(slot0.totalLiquidities) - state.amountToSwap
+        );
+
+        _swapWithDebt(int96(poolDebt) + state.amountToSwap);
 
         // send the bot fees to the bot
         if (state.botFees > 0) {
@@ -273,7 +264,9 @@ contract Pool is IPool, IERC20 {
         int24 positionTick,
         address claimer
     ) external payable override {
+        require(msg.value > 0, 'NES');
         uint96 amountSent = uint96(msg.value);
+
         uint64 oracleLastRound = oracle.getLastRound();
 
         // lock the amount sent
@@ -352,7 +345,11 @@ contract Pool is IPool, IERC20 {
             })
         );
 
-        _swapWithDebt(int96(poolDebt) - liquidityActive, false);
+        // depositing in the active range will increase the total liquidities...
+        slot0.totalLiquidities += uint96(liquidityActive);
+
+        // ...that will in turn be decreased by the swap
+        _swapWithDebt(int96(poolDebt) - liquidityActive);
     }
 
     function burn(
@@ -363,6 +360,7 @@ contract Pool is IPool, IERC20 {
         uint64 oracleLastRound = oracle.getLastRound();
         // get the position that is being burnt
         Position.Info memory position = positions.get(msg.sender, positionTick);
+        if (shares_ == 0) shares_ = position.shares;
         require(position.shares >= shares_, 'NES');
         // lock the amount sent
         burns[oracleLastRound][msg.sender] = positionTick.packBurn(shares_);
@@ -382,46 +380,12 @@ contract Pool is IPool, IERC20 {
         uint64 lastRound = oracle.getLastRound();
 
         require(lastRound > round, 'NPR');
-        // if the current round is higher than the entered round + 1, just cancel the burn
+
         if (lastRound != (round + 1)) {
             delete burns[round][msg.sender];
-            emit ClaimedBurn(msg.sender, positionTick, round, recipient);
             return;
         }
 
-        _claimBurn(positionTick, shares_, round, msg.sender, recipient);
-
-        emit ClaimedBurn(msg.sender, positionTick, round, recipient);
-    }
-
-    function claimBurnFrom(uint64 round, address from) external override {
-        uint roundAllowed = positionAllowance[from][msg.sender];
-        require(roundAllowed == round, 'NAR');
-
-        (int24 positionTick, uint128 shares_) = burns[round][from].unpackBurn();
-        require(shares_ > 0, 'NES');
-
-        uint64 lastRound = oracle.getLastRound();
-
-        require(lastRound > round, 'NPR');
-        // if the current round is higher than the entered round + 1, just cancel the burn
-        if (lastRound != (round + 1)) {
-            delete burns[round][from];
-            return;
-        }
-
-        _claimBurn(positionTick, shares_, round, from, from);
-
-        emit ClaimedBurn(from, positionTick, round, from);
-    }
-
-    function _claimBurn(
-        int24 positionTick,
-        uint128 shares_,
-        uint64 round,
-        address from,
-        address recipient
-    ) internal {
         // mark a checkpoint and update the pool to the last price if not already done
         rebalance();
 
@@ -447,13 +411,41 @@ contract Pool is IPool, IERC20 {
             liquidityActive = -int96(slot0.totalLiquidities);
         }
 
-        _swapWithDebt(int96(poolDebt) - liquidityActive, false);
+        // depositing in the active range will decrease the total liquidities...
+        slot0.totalLiquidities = uint96(
+            int96(slot0.totalLiquidities) - liquidityActive
+        );
+
+        // ...that will in turn be increased by the swap
+        _swapWithDebt(int96(poolDebt) - liquidityActive);
 
         TransferHelper.safeTransferETH(
             recipient,
             uint96(-liquidityInactive) + uint96(-liquidityActive)
         );
+
+        emit ClaimedBurn(msg.sender, positionTick, round, recipient);
     }
+
+    // function claimBurnFrom(uint64 round, address from) external override {
+    //     uint roundAllowed = positionAllowance[from][msg.sender];
+    //     require(roundAllowed == round, 'NAR');
+
+    //     (
+    //         int24 positionTick,
+    //         uint128 shares_,
+    //         uint64 lastRound
+    //     ) = _claimBurnChecks(round, from);
+
+    //     if (lastRound != (round + 1)) {
+    //         delete burns[round][from];
+    //         return;
+    //     }
+
+    //     _claimBurn(positionTick, shares_, round, from, from);
+
+    //     emit ClaimedBurn(from, positionTick, round, from);
+    // }
 
     function claimAllSwap(
         uint64[] calldata entries_,
@@ -499,6 +491,7 @@ contract Pool is IPool, IERC20 {
                 ClaimLogic.EnterParams({
                     round: round,
                     from: from,
+                    recipient: from,
                     amountSent: entries[round][from],
                     totalLiquidities: slot0.totalLiquidities,
                     totalShares: slot2.totalShares,
@@ -515,6 +508,7 @@ contract Pool is IPool, IERC20 {
 
             uint128 shares_ = exits[round][from];
             uint96 sv = uint96(sharesValue(shares_));
+
             uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
 
             state = ClaimLogic.exit(
@@ -536,8 +530,7 @@ contract Pool is IPool, IERC20 {
             );
         }
         if (state.amountToSwap > 0) {
-            _swapWithDebt(int96(poolDebt) + state.amountToSwap, true);
-
+            _swapWithDebt(int96(poolDebt) + state.amountToSwap);
             Exit.accumulatePnL(
                 slot0,
                 slot1,
@@ -551,13 +544,17 @@ contract Pool is IPool, IERC20 {
                 ticks,
                 state.lpPnL + int96(state.swapFees)
             );
-
-            _swapWithDebt(int96(poolDebt) + state.amountToSwap, true);
+            _swapWithDebt(int96(poolDebt) + state.amountToSwap);
         }
         if (state.sharesDiff > 0) {
             slot2.totalShares += uint128(state.sharesDiff);
         } else {
             slot2.totalShares -= uint128(-state.sharesDiff);
+        }
+
+        // erase all remaining 'dust' in totalLiquidities if totalShares == 0
+        if (slot2.totalShares == 0) {
+            slot0.totalLiquidities = 0;
         }
 
         if (state.oracleFees > 0) {
@@ -613,34 +610,14 @@ contract Pool is IPool, IERC20 {
         uint96 amountSent = entries[round][msg.sender];
         require(amountSent > 0, 'NES');
 
-        _claimEnter(amountSent, round, msg.sender, recipient);
-    }
-
-    function claimEnterFrom(uint64 round, address from) external override {
-        uint roundAllowed = swapAllowance[from][msg.sender];
-        require(roundAllowed == round, 'NAR');
-
-        uint96 amountSent = entries[round][from];
-
-        require(amountSent > 0, 'NES');
-        // don't make use of recipient, set it to from
-        _claimEnter(amountSent, round, from, from);
-    }
-
-    function _claimEnter(
-        uint96 amountSent,
-        uint64 round,
-        address from,
-        address recipient
-    ) internal {
         uint64 lastRound = oracle.getLastRound();
 
         require(lastRound > round, 'NPR');
         // if the current round is higher than the entered round + 1, refund and cancel the entry
         if (lastRound != (round + 1)) {
             TransferHelper.safeTransferETH(recipient, amountSent);
-            delete entries[round][from];
-            emit ClaimedEnter(from, recipient, round);
+            delete entries[round][msg.sender];
+            emit ClaimedEnter(msg.sender, recipient, round);
             return;
         }
 
@@ -658,7 +635,8 @@ contract Pool is IPool, IERC20 {
                 averageSharesValue,
                 ClaimLogic.EnterParams({
                     round: round,
-                    from: from,
+                    from: msg.sender,
+                    recipient: recipient,
                     amountSent: amountSent,
                     totalLiquidities: slot0.totalLiquidities,
                     totalShares: slot2.totalShares,
@@ -671,7 +649,7 @@ contract Pool is IPool, IERC20 {
             slot2.totalShares += sharesMinted;
         }
 
-        _swapWithDebt(int96(poolDebt) + int96(amountToSwap), true);
+        _swapWithDebt(int96(poolDebt) + int96(amountToSwap));
 
         // settle the swapFees in the pool
         Exit.accumulatePnL(slot0, slot1, ticks, int96(swapFees));
@@ -680,8 +658,19 @@ contract Pool is IPool, IERC20 {
             TransferHelper.safeTransferETH(address(oracle), oracleFees);
         }
 
-        emit ClaimedEnter(from, recipient, round);
+        emit ClaimedEnter(msg.sender, recipient, round);
     }
+
+    // function claimEnterFrom(uint64 round, address from) external override {
+    //     uint roundAllowed = swapAllowance[from][msg.sender];
+    //     require(roundAllowed == round, 'NAR');
+
+    //     uint96 amountSent = entries[round][from];
+
+    //     require(amountSent > 0, 'NES');
+    //     // don't make use of recipient, set it to from
+    //     _claimEnter(amountSent, round, from, from);
+    // }
 
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
     /// @param swapIn the amount of token to swap, if positive we swap the derivative in else we swap the liquidities in
@@ -713,13 +702,8 @@ contract Pool is IPool, IERC20 {
 
     /// @notice exit the pool, burning the shares and receiving the collateral
     /// @param amount the amount of **derivative** to burn
-    /// @param recipient the address to send the collateral to
     /// @param claimer the address that will also be able to actually claim the enter later on, if none set to msg.sender
-    function exit(
-        uint amount,
-        address recipient,
-        address claimer
-    ) public override {
+    function exit(uint amount, address claimer) public override {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
 
@@ -738,13 +722,13 @@ contract Pool is IPool, IERC20 {
         uint64 oracleLastRound = oracle.getLastRound();
 
         // lock the shares
-        exits[oracleLastRound][recipient] += shares_;
+        exits[oracleLastRound][msg.sender] += shares_;
 
         if (claimer != msg.sender) {
             swapAllowance[msg.sender][claimer] = oracleLastRound;
         }
 
-        emit Exited(msg.sender, recipient, oracleLastRound, claimer, shares_);
+        emit Exited(msg.sender, oracleLastRound, claimer, shares_);
     }
 
     function claimExit(uint64 round, address recipient) public override {
@@ -793,7 +777,7 @@ contract Pool is IPool, IERC20 {
         // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
 
-        _swapWithDebt(int96(poolDebt) - amountToSwap, true);
+        _swapWithDebt(int96(poolDebt) - amountToSwap);
 
         TransferHelper.safeTransferETH(recipient, totalEarned);
 
@@ -801,7 +785,7 @@ contract Pool is IPool, IERC20 {
             TransferHelper.safeTransferETH(address(oracle), oracleSwapFees);
         }
 
-        // Cannot underflow because a user's balance
+        // Cannot underflow because a user's shares balance
         // will never be larger than the total supply.
         unchecked {
             slot2.totalShares -= shares_;
@@ -815,81 +799,70 @@ contract Pool is IPool, IERC20 {
         emit ClaimedExit(msg.sender, recipient, round);
     }
 
-    /// @notice public function used to update price and accumulated FR of the pool
-    /// on each rebalance, we'll try to repay the debt of the pool, if any
-    /// can be called by anyone but only once by block
-    function rebalance() public {
-        uint64 price = getPrice();
-        // just return if no price has been set ever, meaning the pool is still not activated yet
-        // liquidities can already start to be deposited though
-        if (price == 0) return;
-        // if price is not 0 and lastPrice is 0, activate the pool by setting lastPrice to price
-        if (slot2.lastPrice == 0) {
-            slot2.lastPrice = price;
-        }
+    /// @notice Compute how much liquidity are to be rebalanced given a new price and or accumulated FR
+    /// the pool debt is automatically added to the amount to rebalance
+    function _amountToRebalance(
+        uint64 price
+    ) internal view returns (int96 amountToRebalance) {
+        // first apply the accumulatedFR to the totalLiquidities
+        // the price impact can only be calculated once the accFR is deducted from the existing liquidities
+        int96 accFR = _accumulatedFR();
 
-        int96 liquidityToMove = LiquidityMath.rebalance(
-            slot0.totalLiquidities + poolDebt,
+        uint96 ttl = accFR > int96(slot0.totalLiquidities + poolDebt)
+            ? 0
+            : uint96(int96(slot0.totalLiquidities + poolDebt) - accFR);
+
+        amountToRebalance = LiquidityMath.rebalance(
+            ttl,
             slot2.lastPrice,
             price
         );
 
-        // if no time has passed and price did not change, do nothing
-        if (block.timestamp - slot2.lastUpdate == 0 && liquidityToMove == 0) {
-            // do nothing as no time has passed and price did not change
-            return;
-        }
-
-        slot2.lastPrice = price;
-
-        // mark a checkpoint before moving the liquidities around
-        if (slot0.totalLiquidities == 0) {
-            // always update lastUpdate, even if liquidityToMove and totalLiquidities is zero
-            // because it will serve as a reference for the next rebalance, where totalLiquidities might then be positive
-            slot2.lastUpdate = uint64(block.timestamp);
-            return;
-        }
-        int96 accFR = _accumulatedFR();
-
-        slot2.lastUpdate = uint64(block.timestamp);
-
-        // pnl += (accFR * PRECISION) / int(totalLiquidities);
-        // if the accumulated FR is positive, it is a gain for the pool, so we remove active liquidities (totalLiquidities)
-        liquidityToMove -= accFR;
+        amountToRebalance -= accFR;
 
         if (poolDebt != 0) {
             // try to secure the pool debt if any
-            liquidityToMove += int96(poolDebt);
+            amountToRebalance += int96(poolDebt);
         }
-        // we do have to swap on each update to avoid inconsistencies with the value of the shares
-        uint96 liquidityMoved = SwapLogic.swap(
-            slot0,
-            slot1,
-            ticks,
-            tickBitmap,
-            SwapLogic.SwapParams({
-                amountToSwap: liquidityToMove,
-                frLimit: liquidityToMove > 0
-                    ? slot1.rightMostInitializedTick.iToFR()
-                    : slot1.leftMostInitializedTick.iToFR(),
-                tickSpacing: tickSpacing
-            })
-        );
+    }
 
-        if (liquidityToMove > 0) {
-            poolDebt = uint96(liquidityToMove) - liquidityMoved;
-            slot0.totalLiquidities += liquidityMoved;
-        } else {
-            // if liquidityToMove is negative, the debt was repaid already
-            poolDebt = 0;
-            slot0.totalLiquidities -= liquidityMoved;
+    /// @notice public function used to update price and accumulated FR of the pool
+    /// on each rebalance, we'll try to repay the debt of the pool, if any
+    /// can be called by anyone but only once by block
+    function rebalance() public {
+        // do nothing as no time has passed and consequently the price nor the accFR could have changed
+        if (block.timestamp - slot2.lastUpdate == 0) {
+            return;
         }
+        uint64 price = getPrice();
+
+        // mark a checkpoint before moving the liquidities around
+        if (slot0.totalLiquidities == 0) {
+            // if the pool is empty, no need to rebalance, no accumulated FR or price swing would be able to rebalance the pool
+            // update lastPrice and lastUpdate as ttl will not be 0 after this rebalance, and this will serve as the previous checkpoint
+            slot2.lastPrice = getPrice();
+            slot2.lastUpdate = uint64(block.timestamp);
+            return;
+        }
+
+        int96 amountToRebalance = _amountToRebalance(price);
+
+        slot2.lastPrice = price;
+        slot2.lastUpdate = uint64(block.timestamp);
+
+        // we do have to swap on each update to avoid inconsistencies with the shares value
+        _swapWithDebt(amountToRebalance);
     }
 
     /// @notice internal utility function that will preform a swap and keep accounting of the pool debt as well
     /// @param amountToSwap the amount of liquidities to swap, the amountToSwap is concatenated with the current debt hence 'swapWithDebt'
-    /// @param updateTTL if true, slot0.totalLiquidities will be updated
-    function _swapWithDebt(int96 amountToSwap, bool updateTTL) internal {
+    function _swapWithDebt(int96 amountToSwap) internal {
+        if (amountToSwap == 0) {
+            //if the swap result in 0 liquidity to move, the debt has been resolved
+            if (poolDebt != 0) {
+                poolDebt = 0;
+            }
+        }
         if (amountToSwap > 0) {
             // swapping left to right
             uint96 liquidityMoved = SwapLogic.swap(
@@ -908,9 +881,7 @@ contract Pool is IPool, IERC20 {
                 slot0.totalLiquidities += liquidityMoved;
                 poolDebt = uint96(amountToSwap) - liquidityMoved;
             } else {
-                if (updateTTL) {
-                    slot0.totalLiquidities += liquidityMoved;
-                }
+                slot0.totalLiquidities += liquidityMoved;
             }
         } else if (amountToSwap < 0) {
             //if the swap result in a release of active liquidities, the debt has been resolved
@@ -929,12 +900,11 @@ contract Pool is IPool, IERC20 {
                     tickSpacing: tickSpacing
                 })
             );
-            if (updateTTL) {
-                slot0.totalLiquidities -= liquidityMoved;
-            }
         }
     }
 
+    /// @notice compute the accumulated FR since the last update
+    /// do not take into account the pool debt, which is not to be considered as a liquidity
     function _accumulatedFR() internal view returns (int96 frAccumulated) {
         // compute the fr from the tick
         int80 fr = slot1.tick.iToFR();
@@ -946,28 +916,6 @@ contract Pool is IPool, IERC20 {
             )
             .i96();
     }
-
-    // function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
-    //     return
-    //         block.chainid == INITIAL_CHAIN_ID
-    //             ? INITIAL_DOMAIN_SEPARATOR
-    //             : computeDomainSeparator();
-    // }
-
-    // function computeDomainSeparator() internal view virtual returns (bytes32) {
-    //     return
-    //         keccak256(
-    //             abi.encode(
-    //                 keccak256(
-    //                     'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
-    //                 ),
-    //                 keccak256(bytes(name)),
-    //                 keccak256('1'),
-    //                 block.chainid,
-    //                 address(this)
-    //             )
-    //         );
-    // }
 
     /// @notice return the current user PnL
     /// @param user the address of the user
@@ -1031,26 +979,17 @@ contract Pool is IPool, IERC20 {
     ) public view returns (uint96) {
         if (slot2.totalShares == 0) return 0;
 
-        int96 liquidityToMove = LiquidityMath.rebalance(
-            slot0.totalLiquidities + poolDebt,
-            slot2.lastPrice,
-            getPrice()
-        );
+        uint64 price = getPrice();
 
-        int96 accFR = _accumulatedFR();
-
-        liquidityToMove -= accFR;
-
-        uint96 ttl = slot0.totalLiquidities + poolDebt;
-
-        if (liquidityToMove > 0) {
-            ttl += uint96(liquidityToMove);
-        } else if (liquidityToMove < 0) {
-            ttl -= uint96(-liquidityToMove);
-        }
-
+        int96 amountToRebalance = _amountToRebalance(price);
         return
-            FixedPointMathLib.mulDivDown(shares_, ttl, slot2.totalShares).u96();
+            FixedPointMathLib
+                .mulDivDown(
+                    shares_,
+                    uint96(int96(slot0.totalLiquidities) + amountToRebalance),
+                    slot2.totalShares
+                )
+                .u96();
     }
 
     function transfer(address to, uint amount) public override returns (bool) {
@@ -1128,55 +1067,6 @@ contract Pool is IPool, IERC20 {
         return true;
     }
 
-    // function permit(
-    //     address owner,
-    //     address spender,
-    //     uint value,
-    //     uint deadline,
-    //     uint8 v,
-    //     bytes32 r,
-    //     bytes32 s
-    // ) public virtual {
-    //     require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
-
-    //     // Unchecked because the only math done is incrementing
-    //     // the owner's nonce which cannot realistically overflow.
-    //     unchecked {
-    //         address recoveredAddress = ecrecover(
-    //             keccak256(
-    //                 abi.encodePacked(
-    //                     '\x19\x01',
-    //                     DOMAIN_SEPARATOR(),
-    //                     keccak256(
-    //                         abi.encode(
-    //                             keccak256(
-    //                                 'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
-    //                             ),
-    //                             owner,
-    //                             spender,
-    //                             value,
-    //                             nonces[owner]++,
-    //                             deadline
-    //                         )
-    //                     )
-    //                 )
-    //             ),
-    //             v,
-    //             r,
-    //             s
-    //         );
-
-    //         require(
-    //             recoveredAddress != address(0) && recoveredAddress == owner,
-    //             'INVALID_SIGNER'
-    //         );
-
-    //         allowance[recoveredAddress][spender] = value;
-    //     }
-
-    //     emit Approval(owner, spender, value);
-    // }
-
     /// @notice re-compute the average shares value (in case of a transfer)
     function _averageSharesValueOnTransfer(
         address from,
@@ -1190,5 +1080,76 @@ contract Pool is IPool, IERC20 {
                     amount *
                     averageSharesValue[from]) / (shares[to] + amount);
         }
+    }
+
+    function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
+        return
+            block.chainid == INITIAL_CHAIN_ID
+                ? INITIAL_DOMAIN_SEPARATOR
+                : computeDomainSeparator();
+    }
+
+    function computeDomainSeparator() internal view virtual returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    keccak256(
+                        'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+                    ),
+                    keccak256(bytes(name)),
+                    keccak256('1'),
+                    block.chainid,
+                    address(this)
+                )
+            );
+    }
+
+    function permit(
+        address owner,
+        address spender,
+        uint value,
+        uint deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) public virtual {
+        require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
+
+        // Unchecked because the only math done is incrementing
+        // the owner's nonce which cannot realistically overflow.
+        unchecked {
+            address recoveredAddress = ecrecover(
+                keccak256(
+                    abi.encodePacked(
+                        '\x19\x01',
+                        DOMAIN_SEPARATOR(),
+                        keccak256(
+                            abi.encode(
+                                keccak256(
+                                    'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
+                                ),
+                                owner,
+                                spender,
+                                value,
+                                nonces[owner]++,
+                                deadline
+                            )
+                        )
+                    )
+                ),
+                v,
+                r,
+                s
+            );
+
+            require(
+                recoveredAddress != address(0) && recoveredAddress == owner,
+                'INVALID_SIGNER'
+            );
+
+            allowance[recoveredAddress][spender] = value;
+        }
+
+        emit Approval(owner, spender, value);
     }
 }

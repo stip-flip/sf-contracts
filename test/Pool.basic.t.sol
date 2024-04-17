@@ -1,0 +1,159 @@
+pragma solidity ^0.8.0;
+
+import './base/Base.sol';
+
+/// @notice Pool contract used to test basic pool functionality and security checks
+contract PoolBasicTest is Base {
+    // total amount minted in the pool for testing
+    uint96 public constant minted = 100 ether;
+    function fillMarket(address minter) public {
+        // fill the market
+        mintAndClaim(minted, -1200, minter);
+    }
+    function setUp() public {
+        mockOracle.setPrice(1e6);
+
+        pool.initialize(
+            500,
+            address(mockOracle),
+            1,
+            'TST',
+            'Testing',
+            true,
+            IOracleView.Leverage.NONE
+        );
+
+        for (uint i = 1; i < 10; i++) {
+            vm.deal(vm.addr(i), 1000 ether);
+        }
+    }
+
+    function testMintPositionAndBurnTooMuchShares() public {
+        mintAndClaim(minted, 1200, vm.addr(1));
+
+        Position.Info memory p = pool.position(1200, vm.addr(1));
+
+        console.log(p.shares);
+
+        // burn more shares than the user has
+        vm.prank(vm.addr(1));
+        vm.expectRevert(abi.encodePacked('NES'));
+        pool.burn(1200, p.shares + 1, vm.addr(1));
+    }
+
+    function testEntryAndExitTooMuchDerivaties() public {
+        // mint and claim 1200 shares
+        mintAndClaim(minted, 1200, vm.addr(1));
+
+        enterAndClaim(1 ether, vm.addr(1));
+
+        uint balance = pool.balanceOf(vm.addr(1));
+
+        vm.prank(vm.addr(1));
+        vm.expectRevert(abi.encodePacked('NES'));
+        pool.exit(balance + 1, vm.addr(1));
+    }
+
+    function testEnterWithDifferentRecipient() public {
+        // mint and claim 1200 shares
+        mintAndClaim(minted, 1200, vm.addr(1));
+
+        uint balance = vm.addr(1).balance;
+
+        vm.prank(vm.addr(1));
+        pool.enter{value: 1 ether}(vm.addr(1));
+
+        uint64 round = mockOracle.getLastRound();
+
+        mockOracle.incrementRound();
+
+        vm.prank(vm.addr(1));
+        pool.claimEnter(round, vm.addr(2));
+
+        assertEq(pool.shares(vm.addr(1)), 0, 'shares = 0');
+
+        assertEq(
+            pool.shares(vm.addr(2)),
+            950000000000000000,
+            'shares = balance'
+        );
+    }
+
+    function testExitWithDifferentRecipient() public {
+        // mint and claim 1200 shares
+        mintAndClaim(minted, 1200, vm.addr(1));
+
+        enterAndClaim(1 ether, vm.addr(1));
+
+        uint balance = pool.balanceOf(vm.addr(1));
+
+        vm.prank(vm.addr(1));
+        pool.exit(balance, vm.addr(1));
+
+        uint64 round = mockOracle.getLastRound();
+
+        mockOracle.incrementRound();
+
+        uint balance1Before = vm.addr(1).balance;
+        uint balance2Before = vm.addr(2).balance;
+
+        vm.prank(vm.addr(1));
+        pool.claimExit(round, vm.addr(2));
+
+        assertEq(vm.addr(1).balance - balance1Before, 0, 'balance1 = 0');
+
+        assertEq(
+            vm.addr(2).balance - balance2Before,
+            902500000000000000,
+            'balance2 = balance'
+        );
+    }
+
+    function testMintWithDifferentRecipient() public {
+        vm.prank(vm.addr(1));
+        pool.mint{value: 1 ether}(1200, vm.addr(2));
+
+        uint64 round = mockOracle.getLastRound();
+
+        mockOracle.incrementRound();
+
+        vm.prank(vm.addr(1));
+        pool.claimMint(round, vm.addr(2));
+
+        assertEq(
+            pool.position(1200, vm.addr(2)).shares,
+            1000000000000000000,
+            'shares = balance'
+        );
+
+        assertEq(pool.position(1200, vm.addr(1)).shares, 0, 'shares = 0');
+    }
+
+    function testBurnWithDifferentRecipient() public {
+        // mint and claim 1200 shares
+        mintAndClaim(minted, 1200, vm.addr(1));
+
+        uint balance = pool.balanceOf(vm.addr(1));
+
+        vm.prank(vm.addr(1));
+        pool.burn(1200, 1 ether, vm.addr(1));
+
+        uint64 round = mockOracle.getLastRound();
+
+        mockOracle.incrementRound();
+
+        uint balance1Before = vm.addr(1).balance;
+        uint balance2Before = vm.addr(2).balance;
+
+        vm.prank(vm.addr(1));
+        pool.claimBurn(round, vm.addr(2));
+
+        assertEq(vm.addr(1).balance - balance1Before, 0, 'balance1 = 0');
+
+        assertEq(
+            vm.addr(2).balance - balance2Before,
+            1 ether,
+            'balance2 = balance'
+        );
+    }
+}

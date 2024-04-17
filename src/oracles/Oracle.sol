@@ -21,6 +21,9 @@ contract Oracle is IOracle {
     uint internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
     uint8[8] internal _decimals;
+    /// @notice flipDecimals are used to flip the price, if the flip decimals is 9, the price will be 1e9/price
+    uint8[8] internal _flipDecimals;
+
     /// @notice drops are used to drop some round, for example, if the frequency is daily, but saturday and sunday does not
     /// have any price, the drops 6 and 7 would be passed in, with a modulo of 7 (week)
     uint8[] internal _drops;
@@ -43,11 +46,12 @@ contract Oracle is IOracle {
     /// @notice the submitters of the prices at a given round
     mapping(uint64 => mapping(address => uint256)) public submitters;
     /// @notice mana is acquired for each successful price update, and is used to compute the weight of each price submission
+    /// but also the bounty that will be distributed to the data providers
     mapping(address => uint256) public mana;
-    /// @notice each user has a stake corresponding to the amount of ETC deposited, that is used to compute the weight of each price submission
+    /// @notice each user has a stake corresponding to the amount of ETC deposited, that is used to compute the mana minted for the depositor
     mapping(address => uint256) public stakes;
-
-    mapping(address => uint256) public debt;
+    /// @notice used to keep track of the rewards owed to the data providers, can be negative in case of a withdraw
+    mapping(address => int256) public debt;
 
     uint public totalStakes;
 
@@ -55,8 +59,19 @@ contract Oracle is IOracle {
 
     uint internal accBountyPerShare;
 
+    modifier onlyEOA() {
+        // @todo remove this modifier for testing
+        if (tx.origin == 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38) {
+            _;
+            return;
+        }
+        require(msg.sender == tx.origin, 'EOA');
+        _;
+    }
+
     constructor(
         uint8[8] memory decimals_,
+        uint8[8] memory flipDecimals_,
         uint8[] memory drops_,
         uint8 modulo_,
         uint24 offset,
@@ -66,6 +81,7 @@ contract Oracle is IOracle {
         string memory description_
     ) {
         _decimals = decimals_;
+        _flipDecimals = flipDecimals_;
         frequency = frequency_;
         _drops = drops_;
         _modulo = modulo_;
@@ -129,6 +145,22 @@ contract Oracle is IOracle {
         slots[7] = (data & ~SLOT_7_MASK) >> 224;
     }
 
+    function getAccumulatedRewards(
+        address user
+    ) public view returns (uint rewards) {
+        rewards = FixedPointMathLib.mulDivDown(
+            mana[user],
+            accBountyPerShare,
+            WAD
+        );
+
+        if (debt[user] > 0) {
+            rewards -= uint(debt[user]);
+        } else {
+            rewards += uint(-debt[user]);
+        }
+    }
+
     /// @notice returns the last price submitted
     /// @param slot the slot to get the price from
     /// @return price_ the last price submitted
@@ -165,7 +197,7 @@ contract Oracle is IOracle {
             p = uint64((p * p * p) / 10 ** (decimals * 2));
         }
         if (!long) {
-            p = uint64(((10 ** decimals) * (10 ** decimals)) / p);
+            p = uint64(10 ** (_flipDecimals[slot]) / uint(p));
         }
     }
 
@@ -237,15 +269,15 @@ contract Oracle is IOracle {
         mana[msg.sender] += newMana;
         totalMana += newMana;
 
-        debt[msg.sender] += FixedPointMathLib.mulDivDown(
-            newMana,
-            accBountyPerShare,
-            WAD
+        // increase the debt with the new mana minted, to guarantee the existing distributed rewards are not being stolen
+        debt[msg.sender] += int(
+            FixedPointMathLib.mulDivDown(newMana, accBountyPerShare, WAD)
         );
 
         submitters[round][msg.sender] = prices_;
 
         priceToMana[round][prices_] += mana[msg.sender];
+
         if (priceToMana[round][prices_] > manas[round]) {
             manas[round] = priceToMana[round][prices_];
             lastPrices[round] = prices_;
@@ -255,7 +287,7 @@ contract Oracle is IOracle {
     }
 
     /// @notice increase the user stake
-    function deposit() public payable override {
+    function deposit() public payable override onlyEOA {
         stakes[msg.sender] += msg.value;
         totalStakes += msg.value;
     }
@@ -265,18 +297,18 @@ contract Oracle is IOracle {
     /// @param amount the amount of stake to withdraw
     function withdraw(uint256 amount, address recipient) public override {
         uint64 lastRound = getLastRound();
+        require(amount <= stakes[msg.sender], 'LOW');
         require(submitters[lastRound - 2][msg.sender] == 0, 'L');
         require(submitters[lastRound - 1][msg.sender] == 0, 'L');
+
         uint manaToBurn = FixedPointMathLib.mulDivDown(
             amount,
             mana[msg.sender],
             stakes[msg.sender]
         );
 
-        debt[msg.sender] -= FixedPointMathLib.mulDivDown(
-            manaToBurn,
-            accBountyPerShare,
-            WAD
+        debt[msg.sender] -= int(
+            FixedPointMathLib.mulDivDown(manaToBurn, accBountyPerShare, WAD)
         );
 
         mana[msg.sender] -= manaToBurn;
@@ -293,57 +325,71 @@ contract Oracle is IOracle {
 
     /// @notice claim the bounties in the pools
     /// @param recipient the address that will receive the bounty
-    /// @return accumulatedBounty the amount of bounty accumulated by the user
-    function claim(
-        address recipient
-    ) public override returns (uint accumulatedBounty) {
-        accumulatedBounty = FixedPointMathLib.mulDivDown(
-            mana[msg.sender],
-            accBountyPerShare,
-            WAD
-        );
+    /// @return rewards the amount of rewards accumulated by the user
+    function claim(address recipient) public override returns (uint rewards) {
+        rewards = getAccumulatedRewards(msg.sender);
 
-        TransferHelper.safeTransferETH(
-            recipient,
-            accumulatedBounty - debt[msg.sender]
-        );
+        TransferHelper.safeTransferETH(recipient, rewards);
 
-        debt[msg.sender] = FixedPointMathLib.mulDivDown(
-            mana[msg.sender],
-            accBountyPerShare,
-            WAD
+        debt[msg.sender] = int(
+            FixedPointMathLib.mulDivDown(
+                mana[msg.sender],
+                accBountyPerShare,
+                WAD
+            )
         );
     }
 
-    // function liquidate(address user, uint64 round) public {
-    //     require(round != 0, 'OB');
+    function liquidate(address user, uint64 round, uint8 slot) public onlyEOA {
+        require(round != 0, 'OB');
+        require(msg.sender != user, 'OBU');
 
-    //     uint deviation = FixedPointMathLib.mulDivDown(
-    //         priceSubmitted[i] > bestPrice
-    //             ? priceSubmitted[i] - bestPrice
-    //             : bestPrice - priceSubmitted[i],
-    //         1e4,
-    //         bestPrice
-    //     );
-    //     // slash the price, passing the price deviation as argument
-    //     slash(submitters[i], uint24(deviation > 1e4 ? 1e4 : deviation));
-    // }
+        // you cannot liquidate for a price that is not yet settled
+        require(round != getCurrentRound(), 'OBC');
+
+        // find the data submitted by the user
+        uint256 userData = submitters[round][user];
+        require(userData != 0, 'UD0');
+
+        // find the actual data used for this round
+        uint256 data = lastPrices[round];
+        require(data != 0, 'D0');
+
+        // get the actual price at the given slot
+        uint64 userPrice = uint32(getSlots(userData)[slot]);
+        uint64 price = uint32(getSlots(data)[slot]);
+
+        require(userPrice != price, 'P0');
+
+        uint deviation = FixedPointMathLib.mulDivDown(
+            uint(userPrice > price ? userPrice - price : price - userPrice),
+            1e4,
+            price
+        );
+        // slash the price, passing the price deviation as argument
+        uint amountSlashed = slash(
+            user,
+            uint24(deviation > 1e4 ? 1e4 : deviation)
+        );
+
+        // send the amount slashed to the liquidator
+        TransferHelper.safeTransferETH(msg.sender, amountSlashed);
+    }
 
     /// @notice slashing is called by the liquidator function, for any submitter that is outside the accepted price
     /// MANA gets back to 0, the stake is slashed pro-rata to the price deviation
     /// the amount slashed is distributed as a bounty for the other data providers
     /// the pending rewards of the slashee is distributed to the other data providers
     /// the amount slashed will go to the liquidator, the bounty unclaimed will be distributed to the other data provider
-    function slash(address user, uint24 divergeance) internal {
-        uint accumulatedBounty = FixedPointMathLib.mulDivDown(
-            mana[user],
-            accBountyPerShare,
-            WAD
-        );
+    function slash(
+        address user,
+        uint24 divergeance
+    ) internal returns (uint amountSlashed) {
+        uint rewards = getAccumulatedRewards(user);
         totalMana -= mana[user];
         mana[user] = 0;
 
-        uint amountSlashed = FixedPointMathLib.mulDivDown(
+        amountSlashed = FixedPointMathLib.mulDivDown(
             stakes[user],
             divergeance,
             1e4
@@ -352,12 +398,12 @@ contract Oracle is IOracle {
         stakes[user] -= amountSlashed;
         totalStakes -= amountSlashed;
 
-        if (totalStakes > 0) {
-            // send the bounty and the amountSlashed to all the stakers
+        if (totalMana > 0) {
+            // send the bounty unclaimed to all the stakers
             accBountyPerShare += FixedPointMathLib.mulDivDown(
-                accumulatedBounty + amountSlashed - debt[user],
+                rewards,
                 WAD,
-                totalStakes
+                totalMana
             );
         }
 
@@ -365,13 +411,12 @@ contract Oracle is IOracle {
     }
 
     receive() external payable {
-        if (totalStakes > 0) {
-            // increase the total bounty tracking of the oracle
-            accBountyPerShare += FixedPointMathLib.mulDivDown(
-                msg.value,
-                WAD,
-                totalMana
-            );
-        }
+        require(totalMana > 0, 'OIN');
+        // increase the total bounty tracking of the oracle
+        accBountyPerShare += FixedPointMathLib.mulDivDown(
+            msg.value,
+            WAD,
+            totalMana
+        );
     }
 }

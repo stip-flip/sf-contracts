@@ -133,8 +133,10 @@ library Tick {
             .mulDivDown(info.netShares, sharesRatio, RAY)
             .u96();
         liquidity0 = FixedPointMathLib
-            .mulDivUp(liquidity, tickRatio, RAY)
+            .mulDivDown(liquidity, tickRatio, RAY)
             .u96();
+        // liquidity = uint96((uint(info.netShares) * uint(sharesRatio)) / RAY);
+        // liquidity0 = uint96((uint(liquidity) * uint(tickRatio)) / RAY);
         liquidity1 = liquidity - liquidity0;
     }
 

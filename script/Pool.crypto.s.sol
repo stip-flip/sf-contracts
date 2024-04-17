@@ -4,7 +4,6 @@ pragma solidity >=0.8.6;
 import '../src/PoolFactory.sol';
 import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
-import '../src/chainlink/PriceConsumer.sol';
 
 import '../src/interfaces/IOracleView.sol';
 import './lib/Strings.sol';
@@ -152,6 +151,7 @@ contract PoolScript is Script {
             true,
             IOracleView.Leverage.NONE
         );
+        vm.writeLine(path, 'BNB: ');
         vm.writeLine(path, addressToString(address(bnb)));
 
         address ada = factory.createSynth(

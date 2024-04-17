@@ -115,7 +115,6 @@ library PositionLogic {
         uint128 netShares = FixedPointMathLib
             .mulDivDown(params.liquidityDelta, RAY, sharesRatio)
             .u128();
-
         // update the netShares amount in that tick
         ticks.update(netShares, params.positionTick, true);
 

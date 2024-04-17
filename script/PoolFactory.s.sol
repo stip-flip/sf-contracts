@@ -4,7 +4,6 @@ pragma solidity >=0.8.6;
 import '../src/PoolFactory.sol';
 import '../src/Pool.sol';
 import '../src/test/MockERC20.sol';
-import '../src/chainlink/PriceConsumer.sol';
 
 import '../src/interfaces/IOracle.sol';
 import './lib/Strings.sol';

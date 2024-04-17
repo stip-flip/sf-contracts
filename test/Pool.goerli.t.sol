@@ -5,8 +5,6 @@ import '../src/periphery/Trader.sol';
 
 import '../src/ERC1967.sol';
 
-import '../src/chainlink/PriceConsumer.sol';
-
 import '../src/test/MockERC20.sol';
 
 import '../src/test/MockOracle.sol';
@@ -14,16 +12,21 @@ import '../src/oracles/Oracle.sol';
 
 import 'forge-std/Test.sol';
 
-address constant STIP_BTC = 0x4753a0819B727725388166d7BFEdf15Fc357308A;
-address constant FLIP_BTC = 0x0177Dd0b3abb9CB3ba24745648D1b5e44f8C8148;
-address constant STIP_ETH = 0x33466880D1F00bEAB339F24d8745A0CfcBAba536;
-address constant FLIP_ETH = 0xDDE8AC2857d9cfaAC501718E5aE26b4bf16B3dEB;
+address constant STIP_BTC = 0xe5733d523EdeA60a436690b5504F4Fa4dd336188;
+address constant FLIP_BTC = 0xB22116816A1ba29A0eEAB97b0FE9882e526724D1;
+address constant STIP_ETH = 0x019F644ED860908362998c9A4497F9c07404c13E;
+address constant FLIP_ETH = 0x8435ac813Bedf8db012C53fA6CA7991c90EB6A1b;
+address constant STIP_DOGE = 0x7C9a6197794E428bfFA85Af39fD2aE9F59fE2c4f;
+address constant STIP_XMR = 0x8eDFD48A5a9dD14251e917157fceac932E2F36D8;
+address constant STIP_SOL = 0x782c72750c59050668c4decFD8b5F4875857E3dA;
+address constant STIP_BNB = 0xfD0F063b3df0F6A91742F467F6dC9B68038B98dB;
+address constant STIP_ADA = 0x77df5538fd71B5D35654a48D20A61753a022ab17;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
 
-address constant STIP_USD = 0x77C586A371050f191Eb8cCaeAD118665Acf09921;
+address constant STIP_USD = 0x56bE8622ec81440Fe28Ea6A025a8Ff79B95b7931;
 
-address constant ORACLE = 0x2f767152AbDd4db790407DddAF33C6355167ea8d;
+address constant ORACLE = 0xC7Ac65B6441BC5014A18d98129AaaEed3C9F0222;
 
 address constant PERIPHERY = 0xEe9100bdf4822D7D386188dce6996Bb553A45CD0;
 
@@ -34,12 +37,16 @@ contract PoolGoerli is Test {
 
     IOracleView oracle = IOracleView(ORACLE);
 
-    Pool stipETH;
-    Pool stipBTC;
     Pool flipBTC;
 
-    Pool stipDGS1;
+    Pool stipBTC;
+    Pool stipETH;
     Pool stipUSD;
+    Pool stipDOGE;
+    Pool stipXMR;
+    Pool stipSOL;
+    Pool stipBNB;
+    Pool stipADA;
 
     uint64[] enters;
     address[] enterees;
@@ -48,24 +55,26 @@ contract PoolGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 10954385);
         uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
+        // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
-        // stipETH = Pool(STIP_ETH);
-        // stipBTC = Pool(STIP_BTC);
-        // flipBTC = Pool(FLIP_BTC);
-        // stipETH = Pool(STIP_ETH);
-        // stipDGS1 = Pool(STIP_DGS1);
-        stipUSD = Pool(STIP_USD);
         stipBTC = Pool(STIP_BTC);
+        flipBTC = Pool(FLIP_BTC);
+
+        stipETH = Pool(STIP_ETH);
+        stipUSD = Pool(STIP_USD);
+        stipDOGE = Pool(STIP_DOGE);
+        stipXMR = Pool(STIP_XMR);
+        stipSOL = Pool(STIP_SOL);
+        stipBNB = Pool(STIP_BNB);
+        stipADA = Pool(STIP_ADA);
 
         factory = new PoolFactory();
 
-        // ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
-        // ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
-        // ERC1967(payable(STIP_DGS1)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STIP_USD)).upgradeTo(address(new Pool()));
         ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
+        ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_USD)).upgradeTo(address(new Pool()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         // deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -116,36 +125,33 @@ contract PoolGoerli is Test {
     // }
 
     function testClean() public {
-        vm.startPrank(vm.envAddress('BOT_ADDRESS'));
+        // vm.startPrank(vm.envAddress('BOT_ADDRESS'));
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
         TraderPeriphery periphery = TraderPeriphery(payable(PERIPHERY));
 
-        // stipBTC.exit(
-        //     0,
-        //     vm.envAddress('DEPLOYER_ADDRESS'),
-        //     vm.envAddress('BOT_ADDRESS')
-        // );
-        Enter.PreviewResult memory prevBTC = stipBTC.previewEnter(0.1 ether);
+        console.log('sbtc', stipBTC.getPrice());
+        console.log('fbtc', flipBTC.getPrice());
 
-        console.logInt(prevBTC.swapOut);
-        console.logInt(prevBTC.frAfter);
-        console.log(prevBTC.feeAmount);
         // enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
-        Enter.PreviewResult memory prevUSD = stipUSD.previewEnter(0.1 ether);
-
-        console.logInt(prevUSD.swapOut);
-        console.logInt(prevUSD.frAfter);
-        console.log(prevUSD.feeAmount);
-
         // exitees.push(vm.envAddress('DEPLOYER_ADDRESS'));
 
-        // console.log(block.number);
+        // periphery.claimAllSwap(enterees, exitees, 118, FLIP_BTC);
 
-        // console.log('bef', getSlot1(stipBTC).tickRatio / 1e18);
-        // console.logInt(getSlot1(stipBTC).tick);
+        // console.log(
+        //     'balance',
+        //     flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
+        // );
+        // uint pv = flipBTC.positionValue(500, vm.envAddress('DEPLOYER_ADDRESS'));
+        uint b = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
+        console.log(b);
 
-        // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
-
+        // flipBTC.exit(b * 2, vm.envAddress('DEPLOYER_ADDRESS'), PERIPHERY);
+        Position.Info memory p = flipBTC.position(
+            500,
+            vm.envAddress('DEPLOYER_ADDRESS')
+        );
+        flipBTC.burn(500, p.shares - 1, PERIPHERY);
         // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
         // console.log('af', getSlot1(stipBTC).tickRatio / 1e18);
         // console.logInt(getSlot1(stipBTC).tick);

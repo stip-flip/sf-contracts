@@ -30,8 +30,6 @@ interface IPoolState {
         uint64 lastUpdate;
         // the last price the pool has been updated to, this has a 6 decimals precision
         uint64 lastPrice;
-        // whether the pool is locked
-        bool unlocked;
     }
 
     /// @notice The 0th storage slot in the pool stores many values, and is exposed as a single method to save gas
@@ -63,16 +61,10 @@ interface IPoolState {
     /// @return totalShares the liquidities being used by the traders in the pool
     /// lastUpdate the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
     /// lastPrice the last price the pool has been updated to, this has a 6 decimals precision
-    /// unlocked whether the pool is locked
-    // function slot2()
-    //     external
-    //     view
-    //     returns (
-    //         uint128 totalShares,
-    //         uint64 lastUpdate,
-    //         uint64 lastPrice,
-    //         bool unlocked
-    //     );
+    function slot2()
+        external
+        view
+        returns (uint128 totalShares, uint64 lastUpdate, uint64 lastPrice);
 
     /// @notice Look up information about a specific tick in the pool
     /// @param tick The tick to look up

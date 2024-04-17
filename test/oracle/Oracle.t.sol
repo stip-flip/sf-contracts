@@ -1,7 +1,8 @@
 pragma solidity ^0.8.6;
 
-import '../src/oracles/Oracle.sol';
-import '../script/lib/Date.sol';
+import '../../src/oracles/Oracle.sol';
+import '../../src/interfaces/IOracleView.sol';
+import '../../script/lib/Date.sol';
 
 import 'forge-std/Test.sol';
 
@@ -13,7 +14,7 @@ contract OracleTest is Test {
 
     function setUp() public {
         console.log('setup');
-        uint goerliFork = vm.createFork(vm.envString('RPC_GOERLI'));
+        uint goerliFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(goerliFork);
 
         uint8 weekDay = uint8(Date.getWeekday(block.timestamp));
@@ -38,7 +39,8 @@ contract OracleTest is Test {
         drops.push((7 + (7 - weekDay)) % 7);
 
         oracle = new Oracle(
-            [6, 6, 6, 6, 6, 6, 6, 6],
+            [3, 6, 6, 6, 6, 6, 6, 6],
+            [9, 12, 12, 10, 9, 9, 10, 12],
             drops,
             7,
             offset,
@@ -113,6 +115,7 @@ contract OracleTest is Test {
     function testCryptoOracle() public {
         Oracle cryptoOracle = new Oracle(
             [3, 3, 3, 8, 4, 4, 4, 8],
+            [3, 3, 3, 8, 4, 4, 4, 8],
             drops,
             0,
             0,
@@ -143,5 +146,29 @@ contract OracleTest is Test {
         vm.warp(block.timestamp + 30 seconds);
 
         console.log('round', block.timestamp, cryptoOracle.getCurrentRound());
+    }
+
+    function testFlip() public {
+        uint256 priceData = oracle.setSlots(
+            [
+                uint256(28390),
+                uint256(2051911),
+                uint256(103424),
+                uint256(582238),
+                uint256(37955),
+                uint256(51524),
+                uint256(168761),
+                uint256(1718631)
+            ]
+        );
+        vm.warp(block.timestamp + offset);
+        oracle.setPrices(priceData, 1);
+
+        // move after the round duration
+        vm.warp(block.timestamp + 1 hours);
+
+        uint64 p = oracle.lastPrice(1, false, IOracleView.Leverage.NONE);
+
+        console.log('price', p);
     }
 }

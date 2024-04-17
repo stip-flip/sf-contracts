@@ -1,11 +1,12 @@
 pragma solidity ^0.8.0;
 
-import 'forge-std/Test.sol';
-
 import '../src/ERC1967.sol';
 import '../src/PoolFactory.sol';
 import '../src/test/MockERC20.sol';
-import '../src/chainlink/PriceConsumer.sol';
+
+import '../src/test/MockOracle.sol';
+
+import 'forge-std/Test.sol';
 
 contract Dummy {
     function dumb() public pure returns (string memory) {
@@ -26,6 +27,7 @@ contract Dummy {
 // }
 
 contract ProxyTest is Test {
+    MockOracle mockOracle = new MockOracle();
     function setUp() public {
         uint forked = vm.createFork(vm.envString('RPC_GOERLI'));
         vm.selectFork(forked);
@@ -37,14 +39,8 @@ contract ProxyTest is Test {
 
         MockERC20 mockERC20 = new MockERC20('TST');
 
-        PriceConsumer btcConsumer = new PriceConsumer(
-            0xA39434A63A52E749F02807ae27335515BA4b07F7,
-            100, // 1%
-            [8, 0, 0, 0, 0, 0, 0, 0]
-        );
-
         address long = factory.createSynth(
-            btcConsumer,
+            mockOracle,
             1,
             'BTC',
             'BTC',
@@ -79,7 +75,5 @@ contract ProxyTest is Test {
         price = dummy.getPrice();
 
         console.log('result', result, price);
-
-        // console.log(result);
     }
 }

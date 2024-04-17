@@ -14,7 +14,7 @@ library Pack {
         uint256 int24AsUint = uint24(_int24) & MAX_UINT24;
         if (_int24 < 0) {
             // If the int24 is negative, extend the sign to the full uint256.
-            int24AsUint |= ~uint256(MAX_UINT24);
+            int24AsUint |= uint256(uint24(MAX_INT24)) << 24;
         }
         return (bytes32(uint256(_uint96) << 96)) | bytes32(int24AsUint);
     }
@@ -37,7 +37,7 @@ library Pack {
         uint256 int24AsUint = uint24(_int24) & MAX_UINT24;
         if (_int24 < 0) {
             // If the int24 is negative, extend the sign to the full uint256.
-            int24AsUint |= ~uint256(MAX_UINT24);
+            int24AsUint |= uint256(uint24(MAX_UINT24)) << 24;
         }
         return (bytes32(uint256(_uint128) << 128)) | bytes32(int24AsUint);
     }

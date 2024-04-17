@@ -177,7 +177,6 @@ library Exit {
             liquidityProviderPnL,
             slot0.totalLiquidities
         );
-
         ticks[slot1.tick].ratioInside = Shares.computeRatioWithPnL(
             ticks[slot1.tick].ratioInside,
             FixedPointMathLib

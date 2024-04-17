@@ -26,7 +26,7 @@ interface IPoolActions {
 
     function claimBurn(uint64 round, address recipient) external;
 
-    function claimBurnFrom(uint64 round, address from) external;
+    // function claimBurnFrom(uint64 round, address from) external;
 
     function claimAllPosition(
         uint64[] calldata mints_,
@@ -58,9 +58,9 @@ interface IPoolActions {
 
     function claimEnter(uint64 round, address recipient) external;
 
-    function claimEnterFrom(uint64 round, address from) external;
+    // function claimEnterFrom(uint64 round, address from) external;
 
-    function exit(uint amount, address recipient, address claimer) external;
+    function exit(uint amount, address claimer) external;
 
     function claimExit(uint64 round, address recipient) external;
 

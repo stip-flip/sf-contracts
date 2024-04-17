@@ -69,7 +69,6 @@ library ClaimLogic {
         MintParams memory p
     ) external returns (ClaimPositionState memory) {
         (int24 positionTick, uint96 amountSent) = p.mint.unpackMint();
-
         if (amountSent == 0) return state;
 
         if (amountSent < p.claimFee) {
@@ -185,6 +184,7 @@ library ClaimLogic {
     struct EnterParams {
         uint64 round;
         address from;
+        address recipient;
         uint96 amountSent;
         uint96 totalLiquidities;
         uint128 totalShares;
@@ -269,9 +269,6 @@ library ClaimLogic {
         // amount to swap is the amountSent minus the fees, minus the swapFees that will coumpound in the previous liquidity
         amountToSwap += int96(p.amountSent) - int96(swapFees);
 
-        // state.swapFees += swapFees_;
-        // state.oracleFees += oracleFees_;
-
         if (p.totalShares == 0) {
             sharesMinted = p.amountSent;
         } else {
@@ -283,14 +280,15 @@ library ClaimLogic {
                 )
                 .u128();
         }
-        averageSharesValue[p.from] = averageSharesValueOnEnter(
+        averageSharesValue[p.recipient] = averageSharesValueOnEnter(
             shares,
             averageSharesValue,
             p.from,
             sharesMinted,
             p.amountSent
         );
-        shares[p.from] += sharesMinted;
+
+        shares[p.recipient] += sharesMinted;
 
         delete entries[p.round][p.from];
     }
@@ -387,8 +385,7 @@ library ClaimLogic {
                 p.totalLiquidities + p.poolDebt
             )
             .i96();
-
-        // apply the debt to the shares value
+        // apply the pool debt to the shares value
         uint96 svWithDebt = FixedPointMathLib
             .mulDivDown(
                 p.sv,
@@ -405,11 +402,14 @@ library ClaimLogic {
 
         totalEarned = uint96(int96(p.asv) + traderPnL - int96(swapFees));
 
+        console.log('totalEarned', totalEarned, swapFees);
+        console.logInt(traderPnL);
+
         swapFees -= oracleFees;
 
         // amountToSwap is equal to the shares value (with debt), minus the swapFees (accumulated in the liquidities prior to the swap),
         // minus the traderPnL (also substracted from the liquidities prior to the swap)
-        amountToSwap = int96(svWithDebt) + int96(swapFees) - traderPnL;
+        amountToSwap = int96(p.sv) + int96(swapFees) - traderPnL;
 
         delete exits[p.round][p.from];
     }

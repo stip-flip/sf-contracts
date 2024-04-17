@@ -94,15 +94,14 @@ interface IPoolEvents {
     );
 
     event Exited(
-        address indexed sender,
-        address indexed recipient,
+        address indexed exitee,
         uint64 indexed round,
         address claimer,
         uint128 sharesLocked
     );
 
     event ClaimedExit(
-        address indexed sender,
+        address indexed exitee,
         address indexed recipient,
         uint64 indexed round
     );
