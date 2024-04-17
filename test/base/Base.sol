@@ -42,6 +42,18 @@ abstract contract Base is Test {
         return IPoolState.Slot2(totalShares, lastUpdate, lastPrice);
     }
 
+    function swapFees(uint amount) public view returns (uint) {
+        return (amount * pool.fee()) / 1e4;
+    }
+
+    function oracleFee(uint amount) public view returns (uint) {
+        return (swapFees(amount) * pool.ORACLE_FEE()) / 1e4;
+    }
+
+    function mintFees(uint amount) public view returns (uint) {
+        return (swapFees(amount) * (1e4 - pool.ORACLE_FEE())) / 1e4;
+    }
+
     function enterAndClaim(uint amount, address from) public {
         delete enterees;
         delete exitees;

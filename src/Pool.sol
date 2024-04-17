@@ -85,8 +85,6 @@ contract Pool is IPool, IERC20 {
 
     IOracleView.Leverage public leverage;
 
-    uint24 public oracleFee;
-
     uint24 public fee;
 
     int24 internal constant tickSpacing = 10; // tickSpacing is always 0.1% on all markets
@@ -103,7 +101,9 @@ contract Pool is IPool, IERC20 {
 
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
-    uint public constant FR_TIME_BASIS = 365 days; // a year
+    uint64 public constant FR_TIME_BASIS = 365 days; // a year
+
+    uint24 public constant ORACLE_FEE = 3000; // 30% of the swap fees goes to the data providers
 
     function initialize(
         uint24 fee_,
@@ -497,7 +497,7 @@ contract Pool is IPool, IERC20 {
                     totalShares: slot2.totalShares,
                     poolDebt: poolDebt,
                     fee: fee,
-                    oracleFee: oracleFee
+                    oracleFee: ORACLE_FEE
                 }),
                 claimFee
             );
@@ -524,7 +524,7 @@ contract Pool is IPool, IERC20 {
                     totalLiquidities: slot0.totalLiquidities,
                     poolDebt: poolDebt,
                     fee: fee,
-                    oracleFee: oracleFee
+                    oracleFee: ORACLE_FEE
                 }),
                 claimFee
             );
@@ -642,7 +642,7 @@ contract Pool is IPool, IERC20 {
                     totalShares: slot2.totalShares,
                     poolDebt: poolDebt,
                     fee: fee,
-                    oracleFee: oracleFee
+                    oracleFee: ORACLE_FEE
                 })
             );
         unchecked {
@@ -770,7 +770,7 @@ contract Pool is IPool, IERC20 {
                     totalLiquidities: slot0.totalLiquidities,
                     poolDebt: poolDebt,
                     fee: fee,
-                    oracleFee: oracleFee
+                    oracleFee: ORACLE_FEE
                 })
             );
         int96 liquidityProviderPnL = int96(swapFees) - traderPnL;

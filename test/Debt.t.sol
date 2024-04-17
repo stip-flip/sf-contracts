@@ -24,12 +24,14 @@ contract DebtTest is Base {
         // just make sure this does not revert
         enterAndClaim(1 ether, vm.addr(1));
 
-        uint swapFees = (1 ether * 50) / 1e4;
-
         (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
         assertEq(totalLiquidities, 0, 'ttl = 0');
 
-        assertEq(pool.poolDebt(), 1 ether - (2 * swapFees), 'pool debt = 0');
+        assertEq(
+            pool.poolDebt(),
+            1 ether - swapFees(1 ether) - mintFees(1 ether),
+            'pool debt = 0'
+        );
 
         exitAndClaim(0, vm.addr(1));
 
@@ -39,7 +41,7 @@ contract DebtTest is Base {
 
         // there should be the entry swap fees that accumulated in the pool
         // no one can actually claim them since no liquidities or ticks were filled at entry, that's ok
-        assertEq(address(pool).balance, swapFees, 'pool balance > 0');
+        assertEq(address(pool).balance, mintFees(1 ether), 'pool balance > 0');
     }
 
     function testDebtIncreaseDecrease() public {
@@ -109,13 +111,13 @@ contract DebtTest is Base {
         assertEq(pool.poolDebt(), 0, 'pool debt 0');
         assertEq(
             getSlot0().totalLiquidities,
-            (1 ether * (1e4 - 50)) / 1e4,
+            1 ether - swapFees(1 ether),
             'total liquidities 0'
         );
 
         assertEq(
             pool.positionValue(100, vm.addr(1)),
-            1 ether + (1 ether * 50) / 1e4,
+            1 ether + mintFees(1 ether),
             'position value 0'
         );
 
@@ -126,7 +128,7 @@ contract DebtTest is Base {
         // since we burn half the shares, position value should be halved
         assertEq(
             pool.positionValue(100, vm.addr(1)),
-            0.5 ether + (0.5 ether * 50) / 1e4,
+            0.5 ether + mintFees(0.5 ether),
             'position value 1'
         );
 

@@ -85,4 +85,6 @@ contract MockOracle is IOracle {
     function claim(
         address recipient
     ) external override returns (uint accumulatedBounty) {}
+
+    receive() external payable {}
 }
