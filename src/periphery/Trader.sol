@@ -33,22 +33,22 @@ contract TraderPeriphery is Ownable {
     /// @notice Aggregate all the position claim (exit and entry) in one call
     /// these claims previously gave this contract allowance to claim on their behalf
     /// a fee is taken relative to the gasPrice and the gasLimit of the transaction
-    /// @param enterees the addresses for which to claim the position minted
-    /// @param exitees the addresses for which to claim the position burned
+    /// @param mintees the addresses for which to claim the position minted
+    /// @param burnees the addresses for which to claim the position burned
     /// @param round the round for which to claim
     /// @param pool the address of the pool
     function claimAllPosition(
-        address[] calldata enterees,
-        address[] calldata exitees,
+        bytes32[] calldata mintees,
+        bytes32[] calldata burnees,
         uint64 round,
         address pool
     ) public onlyOwner {
         // compute the claim fee per user depending on the gasPrice and the gasLimit
         uint96 claimFee = uint96(
-            (tx.gasprice * gasleft()) / (enterees.length + exitees.length)
+            (tx.gasprice * gasleft()) / (mintees.length + burnees.length)
         );
 
-        IPoolActions(pool).claimAllPosition(enterees, exitees, round, claimFee);
+        IPoolActions(pool).claimAllPosition(mintees, burnees, round, claimFee);
     }
 
     function harvest(address recipient) public onlyOwner {

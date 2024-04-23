@@ -39,7 +39,6 @@ library SwapLogic {
     struct SwapParams {
         int96 amountToSwap;
         int80 frLimit;
-        int24 tickSpacing;
     }
 
     function swap(
@@ -94,7 +93,6 @@ library SwapLogic {
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     enter ? state.tick : state.tick - 1,
-                    params.tickSpacing,
                     !enter
                 );
 
@@ -227,7 +225,6 @@ library SwapLogic {
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
-                    params.tickSpacing,
                     !enter
                 );
 

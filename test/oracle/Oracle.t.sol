@@ -40,7 +40,7 @@ contract OracleTest is Test {
 
         oracle = new Oracle(
             [3, 6, 6, 6, 6, 6, 6, 6],
-            [9, 12, 12, 10, 9, 9, 10, 12],
+            [9, 16, 12, 10, 9, 9, 10, 12],
             drops,
             7,
             offset,
@@ -152,7 +152,7 @@ contract OracleTest is Test {
         uint256 priceData = oracle.setSlots(
             [
                 uint256(28390),
-                uint256(2051911),
+                uint256(34138310),
                 uint256(103424),
                 uint256(582238),
                 uint256(37955),
@@ -168,6 +168,20 @@ contract OracleTest is Test {
         vm.warp(block.timestamp + 1 hours);
 
         uint64 p = oracle.lastPrice(1, false, IOracleView.Leverage.NONE);
+
+        assertGt(p, 0, 'flip price != 0');
+
+        console.log('price', p);
+
+        p = oracle.lastPrice(1, false, IOracleView.Leverage.SQUARED);
+
+        assertGt(p, 0, 'flip^2 price != 0');
+
+        console.log('price', p);
+
+        p = oracle.lastPrice(1, false, IOracleView.Leverage.CUBED);
+
+        assertGt(p, 0, 'flip^3 price != 0');
 
         console.log('price', p);
     }

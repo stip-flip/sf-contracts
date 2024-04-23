@@ -9,6 +9,7 @@ import './libraries/Position.sol';
 import './libraries/TransferHelper.sol';
 import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
+import './libraries/Permit.sol';
 import './interfaces/IOracleView.sol';
 import './interfaces/IERC20.sol';
 
@@ -49,19 +50,18 @@ contract Pool is IPool, IERC20 {
     /// @notice on exit, keep a track of the shares burned
     mapping(uint64 => mapping(address => uint128)) internal exits;
 
-    /// @notice on mint, keep track of the amount locked and the tick: round => minter => amount locked
-    mapping(uint64 => mapping(address => bytes32)) internal mints;
+    /// @notice on mint, keep track of the amount locked and the tick: round => tickAndOwner => amount locked
+    mapping(uint64 => mapping(bytes32 => uint96)) internal mints;
 
-    /// @notice on burn, keep track of the amount burnt and the tick: round => burner => shares burned
-    mapping(uint64 => mapping(address => bytes32)) internal burns;
+    /// @notice on burn, keep track of the amount burnt and the tick: round => tickAndOwner => shares burned
+    mapping(uint64 => mapping(bytes32 => uint128)) internal burns;
 
     mapping(address => uint) public shares;
 
     mapping(address => mapping(address => uint)) public override allowance;
 
     /// @notice the allowance for a claimer to claim the funds for a given user, only valid for one round
-    mapping(address => mapping(address => uint)) internal swapAllowance;
-    mapping(address => mapping(address => uint)) internal positionAllowance;
+    mapping(bytes32 => mapping(address => uint)) internal claimAllowance;
 
     // for each user, we keep track of the average value of their shares
     // this let us compute their PnL easily.
@@ -87,8 +87,6 @@ contract Pool is IPool, IERC20 {
 
     uint24 public fee;
 
-    int24 internal constant tickSpacing = 10; // tickSpacing is always 0.1% on all markets
-
     string public name;
 
     string public symbol;
@@ -97,13 +95,11 @@ contract Pool is IPool, IERC20 {
 
     uint8 public decimals;
 
-    uint internal INITIAL_CHAIN_ID;
-
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
     uint64 public constant FR_TIME_BASIS = 365 days; // a year
 
-    uint24 public constant ORACLE_FEE = 3000; // 30% of the swap fees goes to the data providers
+    uint24 public constant ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
 
     function initialize(
         uint24 fee_,
@@ -144,8 +140,7 @@ contract Pool is IPool, IERC20 {
 
         description = description_;
 
-        INITIAL_CHAIN_ID = block.chainid;
-        INITIAL_DOMAIN_SEPARATOR = computeDomainSeparator();
+        INITIAL_DOMAIN_SEPARATOR = Permit.DOMAIN_SEPARATOR(name);
     }
 
     /// @notice get the last updated price submitted to the oracle, (not the last price of the pool)
@@ -181,33 +176,36 @@ contract Pool is IPool, IERC20 {
 
     function claimAllPosition(
         uint64[] calldata mints_,
+        int24[] calldata mintTicks,
         uint64[] calldata burns_,
+        int24[] calldata burnTicks,
         address recipient
     ) external override {
         for (uint i = 0; i < mints_.length; i++) {
-            claimMint(mints_[i], recipient);
+            claimMint(mints_[i], mintTicks[i].pack(msg.sender), recipient);
         }
         for (uint i = 0; i < burns_.length; i++) {
-            claimBurn(burns_[i], recipient);
+            claimBurn(burns_[i], burnTicks[i].pack(msg.sender), recipient);
         }
     }
 
     function claimAllPosition(
-        address[] calldata enterees,
-        address[] calldata exitees,
+        bytes32[] calldata mintees,
+        bytes32[] calldata burnees,
         uint64 round,
         uint96 claimFee
-    ) external override {
+    ) external override returns (ClaimLogic.ClaimPositionState memory state) {
         rebalance();
 
-        ClaimLogic.ClaimPositionState memory state;
         state.lastRound = oracle.getLastRound();
+        state.round = round;
 
-        if (state.lastRound <= round) return;
+        if (state.lastRound <= state.round) return state;
 
-        for (uint i = 0; i < enterees.length; i++) {
-            state.from = enterees[i];
-            if (round != positionAllowance[state.from][msg.sender]) continue;
+        for (uint i = 0; i < mintees.length; i++) {
+            state.tickAndOwner = mintees[i];
+            if (state.round != claimAllowance[state.tickAndOwner][msg.sender])
+                continue;
 
             state = ClaimLogic.mint(
                 slot0,
@@ -217,19 +215,19 @@ contract Pool is IPool, IERC20 {
                 tickBitmap,
                 state,
                 ClaimLogic.MintParams({
-                    mint: mints[round][state.from],
-                    round: round,
-                    // from: from,
+                    amountSent: mints[round][state.tickAndOwner],
                     claimFee: claimFee
                 })
             );
             // delete the mints to avoid double claiming
-            delete mints[round][state.from];
+            delete mints[state.round][state.tickAndOwner];
         }
 
-        for (uint i = 0; i < exitees.length; i++) {
-            state.from = exitees[i];
-            if (round != positionAllowance[state.from][msg.sender]) continue;
+        for (uint i = 0; i < burnees.length; i++) {
+            state.tickAndOwner = burnees[i];
+            if (round != claimAllowance[state.tickAndOwner][msg.sender])
+                continue;
+
             state = ClaimLogic.burn(
                 slot0,
                 slot1,
@@ -238,14 +236,13 @@ contract Pool is IPool, IERC20 {
                 tickBitmap,
                 state,
                 ClaimLogic.BurnParams({
-                    burn: burns[round][state.from],
-                    round: round,
+                    shares: burns[round][state.tickAndOwner],
                     claimFee: claimFee
                 })
             );
 
             // delete the burns to avoid double claiming
-            delete burns[round][state.from];
+            delete burns[round][state.tickAndOwner];
         }
 
         slot0.totalLiquidities = uint96(
@@ -269,11 +266,13 @@ contract Pool is IPool, IERC20 {
 
         uint64 oracleLastRound = oracle.getLastRound();
 
+        bytes32 packed = positionTick.pack(msg.sender);
+
         // lock the amount sent
-        mints[oracleLastRound][msg.sender] = positionTick.packMint(amountSent);
+        mints[oracleLastRound][packed] = amountSent;
 
         if (claimer != msg.sender) {
-            positionAllowance[msg.sender][claimer] = oracleLastRound;
+            claimAllowance[packed][claimer] = oracleLastRound;
         }
 
         emit Mint(
@@ -285,36 +284,19 @@ contract Pool is IPool, IERC20 {
         );
     }
 
-    function claimMint(uint64 round, address recipient) public override {
-        (int24 positionTick, uint96 amountSent) = mints[round][msg.sender]
-            .unpackMint();
+    function claimMint(
+        uint64 round,
+        bytes32 tickAndFrom,
+        address recipient
+    ) public override {
+        (int24 positionTick, address from) = tickAndFrom.unpack();
+        if (from != msg.sender) {
+            uint roundAllowed = claimAllowance[tickAndFrom][msg.sender];
+            require(roundAllowed == round, 'NAR');
+        }
+        uint96 amountSent = mints[round][tickAndFrom];
         require(amountSent > 0, 'NES');
 
-        _claimMint(positionTick, amountSent, round, msg.sender, recipient);
-
-        emit ClaimedMint(msg.sender, positionTick, round, recipient);
-    }
-
-    // function claimMintFrom(uint64 round, address from) external override {
-    //     uint roundAllowed = positionAllowance[from][msg.sender];
-    //     require(roundAllowed == round, 'NAR');
-
-    //     (int24 positionTick, uint96 amountSent) = mints[round][from]
-    //         .unpackMint();
-    //     require(amountSent > 0, 'NES');
-
-    //     _claimMint(positionTick, amountSent, round, from, from);
-
-    //     emit ClaimedMint(from, positionTick, round, from);
-    // }
-
-    function _claimMint(
-        int24 positionTick,
-        uint96 amountSent,
-        uint64 round,
-        address from,
-        address recipient
-    ) internal {
         uint64 lastRound = oracle.getLastRound();
 
         require(lastRound > round, 'NPR');
@@ -323,7 +305,7 @@ contract Pool is IPool, IERC20 {
             // pay back the locked eth
             TransferHelper.safeTransferETH(recipient, amountSent);
             // delete the mints to avoid double claiming
-            delete mints[round][from];
+            delete mints[round][tickAndFrom];
             return;
         }
 
@@ -340,7 +322,6 @@ contract Pool is IPool, IERC20 {
             PositionLogic.MintPositionParams({
                 owner: recipient,
                 positionTick: positionTick,
-                tickSpacing: tickSpacing,
                 liquidityDelta: amountSent
             })
         );
@@ -350,6 +331,8 @@ contract Pool is IPool, IERC20 {
 
         // ...that will in turn be decreased by the swap
         _swapWithDebt(int96(poolDebt) - liquidityActive);
+
+        emit ClaimedMint(msg.sender, positionTick, round, recipient);
     }
 
     function burn(
@@ -362,19 +345,28 @@ contract Pool is IPool, IERC20 {
         Position.Info memory position = positions.get(msg.sender, positionTick);
         if (shares_ == 0) shares_ = position.shares;
         require(position.shares >= shares_, 'NES');
+        bytes32 packed = positionTick.pack(msg.sender);
         // lock the amount sent
-        burns[oracleLastRound][msg.sender] = positionTick.packBurn(shares_);
+        burns[oracleLastRound][packed] = shares_;
 
         if (claimer != msg.sender) {
-            positionAllowance[msg.sender][claimer] = oracleLastRound;
+            claimAllowance[packed][claimer] = oracleLastRound;
         }
 
         emit Burn(msg.sender, positionTick, oracleLastRound, claimer, shares_);
     }
 
-    function claimBurn(uint64 round, address recipient) public override {
-        (int24 positionTick, uint128 shares_) = burns[round][msg.sender]
-            .unpackBurn();
+    function claimBurn(
+        uint64 round,
+        bytes32 tickAndFrom,
+        address recipient
+    ) public override {
+        (int24 positionTick, address from) = tickAndFrom.unpack();
+        if (from != msg.sender) {
+            uint roundAllowed = claimAllowance[tickAndFrom][msg.sender];
+            require(roundAllowed == round, 'NAR');
+        }
+        uint128 shares_ = burns[round][tickAndFrom];
         require(shares_ > 0, 'NES');
 
         uint64 lastRound = oracle.getLastRound();
@@ -382,7 +374,7 @@ contract Pool is IPool, IERC20 {
         require(lastRound > round, 'NPR');
 
         if (lastRound != (round + 1)) {
-            delete burns[round][msg.sender];
+            delete burns[round][tickAndFrom];
             return;
         }
 
@@ -400,7 +392,6 @@ contract Pool is IPool, IERC20 {
                 PositionLogic.BurnPositionParams({
                     owner: msg.sender,
                     positionTick: positionTick,
-                    tickSpacing: tickSpacing,
                     shares: shares_
                 })
             );
@@ -424,28 +415,8 @@ contract Pool is IPool, IERC20 {
             uint96(-liquidityInactive) + uint96(-liquidityActive)
         );
 
-        emit ClaimedBurn(msg.sender, positionTick, round, recipient);
+        emit ClaimedBurn(from, positionTick, round, recipient);
     }
-
-    // function claimBurnFrom(uint64 round, address from) external override {
-    //     uint roundAllowed = positionAllowance[from][msg.sender];
-    //     require(roundAllowed == round, 'NAR');
-
-    //     (
-    //         int24 positionTick,
-    //         uint128 shares_,
-    //         uint64 lastRound
-    //     ) = _claimBurnChecks(round, from);
-
-    //     if (lastRound != (round + 1)) {
-    //         delete burns[round][from];
-    //         return;
-    //     }
-
-    //     _claimBurn(positionTick, shares_, round, from, from);
-
-    //     emit ClaimedBurn(from, positionTick, round, from);
-    // }
 
     function claimAllSwap(
         uint64[] calldata entries_,
@@ -482,7 +453,7 @@ contract Pool is IPool, IERC20 {
 
         for (uint i = 0; i < enterees.length; i++) {
             address from = enterees[i];
-            if (swapAllowance[from][msg.sender] != round) return;
+            if (claimAllowance[bytes20(from)][msg.sender] != round) return;
             state = ClaimLogic.enter(
                 entries,
                 shares,
@@ -504,7 +475,7 @@ contract Pool is IPool, IERC20 {
         }
         for (uint i = 0; i < exitees.length; i++) {
             address from = exitees[i];
-            if (swapAllowance[from][msg.sender] != round) return;
+            if (claimAllowance[bytes20(from)][msg.sender] != round) return;
 
             uint128 shares_ = exits[round][from];
             uint96 sv = uint96(sharesValue(shares_));
@@ -529,6 +500,7 @@ contract Pool is IPool, IERC20 {
                 claimFee
             );
         }
+
         if (state.amountToSwap > 0) {
             _swapWithDebt(int96(poolDebt) + state.amountToSwap);
             Exit.accumulatePnL(
@@ -544,6 +516,7 @@ contract Pool is IPool, IERC20 {
                 ticks,
                 state.lpPnL + int96(state.swapFees)
             );
+
             _swapWithDebt(int96(poolDebt) + state.amountToSwap);
         }
         if (state.sharesDiff > 0) {
@@ -581,7 +554,6 @@ contract Pool is IPool, IERC20 {
                     swapIn: swapIn,
                     decimals: oracle.getDecimals(oracleSlot),
                     fee: fee,
-                    tickSpacing: tickSpacing,
                     accFR: _accumulatedFR(),
                     price: getPrice(),
                     lastPrice: slot2.lastPrice
@@ -599,7 +571,7 @@ contract Pool is IPool, IERC20 {
         entries[oracleLastRound][msg.sender] += amountSent;
 
         if (claimer != msg.sender) {
-            swapAllowance[msg.sender][claimer] = oracleLastRound;
+            claimAllowance[bytes20(msg.sender)][claimer] = oracleLastRound;
         }
         emit Entered(msg.sender, oracleLastRound, claimer, amountSent);
     }
@@ -661,17 +633,6 @@ contract Pool is IPool, IERC20 {
         emit ClaimedEnter(msg.sender, recipient, round);
     }
 
-    // function claimEnterFrom(uint64 round, address from) external override {
-    //     uint roundAllowed = swapAllowance[from][msg.sender];
-    //     require(roundAllowed == round, 'NAR');
-
-    //     uint96 amountSent = entries[round][from];
-
-    //     require(amountSent > 0, 'NES');
-    //     // don't make use of recipient, set it to from
-    //     _claimEnter(amountSent, round, from, from);
-    // }
-
     /// @notice preview the impact of an exit on the pool for the trader, and how much liquidity/derivative they will burn/receive
     /// @param swapIn the amount of token to swap, if positive we swap the derivative in else we swap the liquidities in
     function previewExit(
@@ -725,7 +686,7 @@ contract Pool is IPool, IERC20 {
         exits[oracleLastRound][msg.sender] += shares_;
 
         if (claimer != msg.sender) {
-            swapAllowance[msg.sender][claimer] = oracleLastRound;
+            claimAllowance[bytes20(msg.sender)][claimer] = oracleLastRound;
         }
 
         emit Exited(msg.sender, oracleLastRound, claimer, shares_);
@@ -774,6 +735,7 @@ contract Pool is IPool, IERC20 {
                 })
             );
         int96 liquidityProviderPnL = int96(swapFees) - traderPnL;
+
         // accumulate the trader PnL resulting from the price change
         Exit.accumulatePnL(slot0, slot1, ticks, liquidityProviderPnL);
 
@@ -872,8 +834,7 @@ contract Pool is IPool, IERC20 {
                 tickBitmap,
                 SwapLogic.SwapParams({
                     amountToSwap: amountToSwap,
-                    frLimit: slot1.rightMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing
+                    frLimit: slot1.rightMostInitializedTick.iToFR()
                 })
             );
 
@@ -896,10 +857,10 @@ contract Pool is IPool, IERC20 {
                 tickBitmap,
                 SwapLogic.SwapParams({
                     amountToSwap: amountToSwap,
-                    frLimit: slot1.leftMostInitializedTick.iToFR(),
-                    tickSpacing: tickSpacing
+                    frLimit: slot1.leftMostInitializedTick.iToFR()
                 })
             );
+            slot0.totalLiquidities -= liquidityMoved;
         }
     }
 
@@ -1082,28 +1043,6 @@ contract Pool is IPool, IERC20 {
         }
     }
 
-    function DOMAIN_SEPARATOR() public view virtual returns (bytes32) {
-        return
-            block.chainid == INITIAL_CHAIN_ID
-                ? INITIAL_DOMAIN_SEPARATOR
-                : computeDomainSeparator();
-    }
-
-    function computeDomainSeparator() internal view virtual returns (bytes32) {
-        return
-            keccak256(
-                abi.encode(
-                    keccak256(
-                        'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
-                    ),
-                    keccak256(bytes(name)),
-                    keccak256('1'),
-                    block.chainid,
-                    address(this)
-                )
-            );
-    }
-
     function permit(
         address owner,
         address spender,
@@ -1113,43 +1052,38 @@ contract Pool is IPool, IERC20 {
         bytes32 r,
         bytes32 s
     ) public virtual {
-        require(deadline >= block.timestamp, 'PERMIT_DEADLINE_EXPIRED');
+        Permit.permit(
+            Permit.PermitParams({
+                owner: owner,
+                spender: spender,
+                value: value,
+                deadline: deadline,
+                v: v,
+                r: r,
+                s: s,
+                domainSeparator: INITIAL_DOMAIN_SEPARATOR
+            }),
+            nonces,
+            allowance
+        );
+    }
 
-        // Unchecked because the only math done is incrementing
-        // the owner's nonce which cannot realistically overflow.
-        unchecked {
-            address recoveredAddress = ecrecover(
-                keccak256(
-                    abi.encodePacked(
-                        '\x19\x01',
-                        DOMAIN_SEPARATOR(),
-                        keccak256(
-                            abi.encode(
-                                keccak256(
-                                    'Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)'
-                                ),
-                                owner,
-                                spender,
-                                value,
-                                nonces[owner]++,
-                                deadline
-                            )
-                        )
-                    )
-                ),
-                v,
-                r,
-                s
-            );
+    function mulDivDown(
+        uint256 x,
+        uint256 y,
+        uint256 denominator
+    ) internal pure returns (uint256 z) {
+        /// @solidity memory-safe-assembly
+        assembly {
+            // Equivalent to require(denominator != 0 && (y == 0 || x <= type(uint256).max / y))
+            if iszero(
+                mul(denominator, iszero(mul(y, gt(x, div(MAX_UINT256, y)))))
+            ) {
+                revert(0, 0)
+            }
 
-            require(
-                recoveredAddress != address(0) && recoveredAddress == owner,
-                'INVALID_SIGNER'
-            );
-
-            allowance[recoveredAddress][spender] = value;
+            // Divide x * y by the denominator.
+            z := div(mul(x, y), denominator)
         }
-
-        emit Approval(owner, spender, value);
     }
 }

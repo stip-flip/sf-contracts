@@ -7,7 +7,7 @@ import '../libraries/TransferHelper.sol';
 import '../libraries/Position.sol';
 import '../libraries/Pack.sol';
 
-import '../interfaces/IPool.sol';
+import '../interfaces/pool/IPoolState.sol';
 
 import './Position.sol';
 
@@ -49,42 +49,42 @@ library ClaimLogic {
     struct ClaimPositionState {
         int96 amountToSwap;
         uint96 botFees;
-        address from;
+        bytes32 tickAndOwner;
         uint64 lastRound;
+        uint64 round;
     }
 
     struct MintParams {
-        bytes32 mint;
-        uint64 round;
+        uint96 amountSent;
         uint96 claimFee;
     }
 
     function mint(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        IPoolState.Slot0 storage slot0,
+        IPoolState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         ClaimPositionState memory state,
         MintParams memory p
     ) external returns (ClaimPositionState memory) {
-        (int24 positionTick, uint96 amountSent) = p.mint.unpackMint();
-        if (amountSent == 0) return state;
+        (int24 tick, address owner) = state.tickAndOwner.unpack();
+        if (p.amountSent == 0) return state;
 
-        if (amountSent < p.claimFee) {
-            state.botFees += amountSent;
+        if (p.amountSent < p.claimFee) {
+            state.botFees += p.amountSent;
             return state;
         } else {
-            amountSent -= p.claimFee;
+            p.amountSent -= p.claimFee;
             state.botFees += p.claimFee;
         }
 
         // if the current round is higher than the entered round + 1,
         // it's a canceling
         // refund and cancel the mint
-        if (state.lastRound != (p.round + 1)) {
-            TransferHelper.safeTransferETH(state.from, amountSent);
-            emit ClaimedMint(state.from, positionTick, p.round, state.from);
+        if (state.lastRound != (state.round + 1)) {
+            TransferHelper.safeTransferETH(owner, p.amountSent);
+            emit ClaimedMint(owner, tick, state.round, owner);
             return state;
         }
         // if we deposited in the active range, liquidityActive is positive, 0 otherwise
@@ -95,43 +95,39 @@ library ClaimLogic {
             ticks,
             tickBitmap,
             PositionLogic.MintPositionParams({
-                owner: state.from,
-                positionTick: positionTick,
-                tickSpacing: 10,
-                liquidityDelta: amountSent
+                owner: owner,
+                positionTick: tick,
+                liquidityDelta: p.amountSent
             })
         );
 
         state.amountToSwap -= liquidityActive;
 
-        emit ClaimedMint(state.from, positionTick, p.round, state.from);
+        emit ClaimedMint(owner, tick, state.round, owner);
 
         return state;
     }
 
     struct BurnParams {
-        bytes32 burn;
-        uint64 round;
-        // uint64 roundAllowed;
-        // address from;
+        uint128 shares;
         uint96 claimFee;
     }
 
     function burn(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        IPoolState.Slot0 storage slot0,
+        IPoolState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         ClaimPositionState memory state,
         BurnParams memory p
     ) external returns (ClaimPositionState memory) {
-        (int24 positionTick, uint128 sharesBurned) = p.burn.unpackBurn();
+        (int24 tick, address owner) = state.tickAndOwner.unpack();
 
-        if (sharesBurned == 0) return state;
+        if (p.shares == 0) return state;
 
-        if (state.lastRound != (p.round + 1)) {
-            emit ClaimedBurn(state.from, positionTick, p.round, state.from);
+        if (state.lastRound != (state.round + 1)) {
+            emit ClaimedBurn(owner, tick, state.round, owner);
             return state;
         }
 
@@ -143,10 +139,9 @@ library ClaimLogic {
                 ticks,
                 tickBitmap,
                 PositionLogic.BurnPositionParams({
-                    owner: state.from,
-                    positionTick: positionTick,
-                    tickSpacing: 10,
-                    shares: sharesBurned
+                    owner: owner,
+                    positionTick: tick,
+                    shares: p.shares
                 })
             );
 
@@ -155,16 +150,13 @@ library ClaimLogic {
         state.amountToSwap -= liquidityActive;
 
         if (totalEarned > p.claimFee) {
-            TransferHelper.safeTransferETH(
-                state.from,
-                totalEarned - p.claimFee
-            );
+            TransferHelper.safeTransferETH(owner, totalEarned - p.claimFee);
             state.botFees += p.claimFee;
         } else {
             state.botFees += totalEarned;
         }
 
-        emit ClaimedBurn(state.from, positionTick, p.round, state.from);
+        emit ClaimedBurn(owner, tick, state.round, owner);
 
         return state;
     }
@@ -401,9 +393,6 @@ library ClaimLogic {
             .u96();
 
         totalEarned = uint96(int96(p.asv) + traderPnL - int96(swapFees));
-
-        console.log('totalEarned', totalEarned, swapFees);
-        console.logInt(traderPnL);
 
         swapFees -= oracleFees;
 

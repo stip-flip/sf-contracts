@@ -114,7 +114,6 @@ library Exit {
                 // we need to get to the next tick
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick - 1,
-                    params.tickSpacing,
                     true
                 );
 
@@ -211,7 +210,13 @@ library Exit {
             )
             .i96();
 
+        // once the pnl is settled, we report that pnl to the total liquidities
+        slot0.totalLiquidities = uint96(
+            int96(slot0.totalLiquidities) + liquidityProviderPnL
+        );
+
         if (upperTickFees == 0) return;
+
         // move the tick ratio
         if (upperTickFees > 0) {
             slot1.tickRatio = ticks.newTickRatio(
@@ -230,11 +235,6 @@ library Exit {
                 false
             );
         }
-
-        // once the pnl is settled, we report that pnl to the total liquidities
-        slot0.totalLiquidities = uint96(
-            int96(slot0.totalLiquidities) + liquidityProviderPnL
-        );
     }
 
     struct PreviewParams {

@@ -9,6 +9,8 @@ import '../libraries/FixedPointMathLib.sol';
 import '../libraries/TransferHelper.sol';
 import '../libraries/Constants.sol';
 
+import 'forge-std/console.sol';
+
 /// @notice Oracle contract, price are submitted on every block, by anyone
 contract Oracle is IOracle {
     uint internal constant SLOT_0_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000; // prettier-ignore
@@ -187,17 +189,19 @@ contract Oracle is IOracle {
         uint8 slot,
         bool long,
         Leverage leverage
-    ) public view override returns (uint64 p) {
-        p = lastPrice(slot);
+    ) public view override returns (uint64 price) {
+        price = lastPrice(slot);
+        // useful one off casting for calculations
+        uint p = uint(price);
         uint8 decimals = _decimals[slot];
         if (leverage == Leverage.SQUARED) {
-            p = uint64((p * p) / 10 ** decimals);
+            price = uint64((p * p) / 10 ** decimals);
         }
         if (leverage == Leverage.CUBED) {
-            p = uint64((p * p * p) / 10 ** (decimals * 2));
+            price = uint64((p * p * p) / 10 ** (decimals * 2));
         }
         if (!long) {
-            p = uint64(10 ** (_flipDecimals[slot]) / uint(p));
+            price = uint64(10 ** (_flipDecimals[slot]) / uint(price));
         }
     }
 

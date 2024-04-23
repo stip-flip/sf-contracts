@@ -185,7 +185,6 @@ library Tick {
 
     struct InitializeParams {
         uint128 pnl;
-        int24 tickSpacing;
         int24 currentTick;
         int24 positionTick;
         int24 rightMostInitializedTick;
@@ -201,11 +200,7 @@ library Tick {
 
         int24 nextTick = params.positionTick >= params.rightMostInitializedTick
             ? TickMath.MAX_TICK
-            : tickBitmap.nextInitializedTick(
-                params.positionTick,
-                params.tickSpacing,
-                false
-            );
+            : tickBitmap.nextInitializedTick(params.positionTick, false);
         if (params.positionTick >= params.currentTick) {
             // if the tick is above the active tick, we take the ratioInside of the next tick
             // the ratioOutside does not matter and can remain at 0 as it will be updated in the cross that will eventually activate that tick

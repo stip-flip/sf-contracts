@@ -14,27 +14,8 @@ function addressToString(address a) pure returns (string memory) {
 }
 
 contract PoolScript is Script {
-    // function fillMarket(address pool) public {
-    //     Pool(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);
-    // }
-
-    function run() public {
-        string memory path = string(
-            abi.encodePacked(
-                './addresses/',
-                Strings.toString(block.chainid),
-                '/pool'
-            )
-        );
-
-        vm.startBroadcast();
-        // PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
-        PoolFactory factory = new PoolFactory();
-
-        vm.writeLine(path, 'POOL_FACTORY: ');
-        vm.writeLine(path, addressToString(address(factory)));
-
-        IOracleView cryptoOracle = IOracleView(
+    IOracleView cryptoOracle =
+        IOracleView(
             vm.envAddress(
                 string(
                     abi.encodePacked(
@@ -45,126 +26,105 @@ contract PoolScript is Script {
             )
         );
 
+    string path =
+        string(
+            abi.encodePacked(
+                './addresses/',
+                Strings.toString(block.chainid),
+                '/pool'
+            )
+        );
+
+    PoolFactory factory = new PoolFactory();
+
+    function fillMarket(address pool) public {
+        // Pool(pool).mint{value: 1 ether}(300, vm.envAddress('BOT_ADDRESS'));
+        // Pool(pool).mint{value: 2 ether}(350, vm.envAddress('BOT_ADDRESS'));
+        // Pool(pool).mint{value: 3 ether}(400, vm.envAddress('BOT_ADDRESS'));
+        // Pool(pool).mint{value: 5 ether}(600, vm.envAddress('BOT_ADDRESS'));
+    }
+
+    function createSynth(
+        uint8 slot,
+        bool long,
+        bool leveraged,
+        string memory name,
+        string memory description
+    ) public {
+        address synth = factory.createSynth(
+            cryptoOracle,
+            slot,
+            name,
+            description,
+            30,
+            long,
+            IOracleView.Leverage.NONE
+        );
+
+        vm.writeLine(path, string(abi.encodePacked(name, ': ')));
+        vm.writeLine(path, addressToString(address(synth)));
+
+        if (!leveraged) return;
+        // create it again squared
+        address synthSquared = factory.createSynth(
+            cryptoOracle,
+            slot,
+            name,
+            string(abi.encodePacked(description, ' Squared')),
+            30,
+            long,
+            IOracleView.Leverage.SQUARED
+        );
+
+        vm.writeLine(path, string(abi.encodePacked(name, '^2: ')));
+        vm.writeLine(path, addressToString(address(synthSquared)));
+
+        // create it again cubed
+
+        address synthCubed = factory.createSynth(
+            cryptoOracle,
+            slot,
+            name,
+            string(abi.encodePacked(description, ' Cubed')),
+            30,
+            long,
+            IOracleView.Leverage.CUBED
+        );
+
+        vm.writeLine(path, string(abi.encodePacked(name, '^3: ')));
+        vm.writeLine(path, addressToString(address(synthCubed)));
+    }
+
+    function run() public {
+        vm.startBroadcast();
+        // PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+
+        vm.writeLine(path, 'POOL_FACTORY: ');
+        vm.writeLine(path, addressToString(address(factory)));
+
         console.log('Oracle address: ', addressToString(address(cryptoOracle)));
 
-        address usd = factory.createSynth(
-            cryptoOracle,
-            0,
-            'USD',
-            'Synthetic USD',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'USD: ');
-        vm.writeLine(path, addressToString(address(usd)));
+        createSynth(0, true, false, 'USD', 'Synthetic USD');
 
-        address bitcoin = factory.createSynth(
-            cryptoOracle,
-            1,
-            'BTC',
-            'Synthetic Bitcoin',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'BTC: ');
-        vm.writeLine(path, addressToString(address(bitcoin)));
+        createSynth(1, true, true, 'BTC', 'Synthetic Bitcoin');
 
-        address flipBitcoin = factory.createSynth(
-            cryptoOracle,
-            1,
-            'BTC',
-            'Flip Synthetic Bitcoin',
-            30,
-            false,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'FBTC: ');
-        vm.writeLine(path, addressToString(address(flipBitcoin)));
+        createSynth(1, false, true, 'BTC', 'Flip Synthetic Bitcoin');
 
-        address eth = factory.createSynth(
-            cryptoOracle,
-            2,
-            'ETH',
-            'Synthetic Ether',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'ETH: ');
-        vm.writeLine(path, addressToString(address(eth)));
-        address flipEth = factory.createSynth(
-            cryptoOracle,
-            2,
-            'ETH',
-            'Flip Synthetic Ether',
-            30,
-            false,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'FETH: ');
-        vm.writeLine(path, addressToString(address(flipEth)));
+        createSynth(2, true, true, 'ETH', 'Synthetic Ether');
 
-        address doge = factory.createSynth(
-            cryptoOracle,
-            3,
-            'DOGE',
-            'Synthetic Doge',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'DOGE: ');
-        vm.writeLine(path, addressToString(address(doge)));
+        createSynth(2, false, true, 'ETH', 'Flip Synthetic Ether');
 
-        address xmr = factory.createSynth(
-            cryptoOracle,
-            4,
-            'XMR',
-            'Synthetic Monero',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'XMR: ');
-        vm.writeLine(path, addressToString(address(xmr)));
+        createSynth(3, true, true, 'DOGE', 'Synthetic Doge');
 
-        address sol = factory.createSynth(
-            cryptoOracle,
-            5,
-            'SOL',
-            'Synthetic Solana',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'SOL: ');
-        vm.writeLine(path, addressToString(address(sol)));
+        createSynth(3, false, true, 'DOGE', 'Flip Synthetic Doge');
 
-        address bnb = factory.createSynth(
-            cryptoOracle,
-            6,
-            'BNB',
-            'Synthetic Binance Coin',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'BNB: ');
-        vm.writeLine(path, addressToString(address(bnb)));
+        createSynth(4, true, true, 'XMR', 'Synthetic Monero');
 
-        address ada = factory.createSynth(
-            cryptoOracle,
-            7,
-            'ADA',
-            'Synthetic Cardano',
-            30,
-            true,
-            IOracleView.Leverage.NONE
-        );
-        vm.writeLine(path, 'ADA: ');
-        vm.writeLine(path, addressToString(address(ada)));
+        createSynth(5, true, true, 'SOL', 'Synthetic Solana');
+
+        createSynth(6, true, true, 'BNB', 'Synthetic Binance Coin');
+
+        createSynth(7, true, true, 'ADA', 'Synthetic Cardano');
 
         vm.stopBroadcast();
     }

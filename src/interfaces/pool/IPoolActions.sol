@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0;
 
+import '../../logic/Claim.sol';
+
 /// @title Permissionless pool actions
 /// @notice Contains pool methods that can be called by anyone
 interface IPoolActions {
@@ -9,7 +11,11 @@ interface IPoolActions {
     /// @param claimer The address that will be able to claim the mint at the next round
     function mint(int24 positionTick, address claimer) external payable;
 
-    function claimMint(uint64 round, address recipient) external;
+    function claimMint(
+        uint64 round,
+        bytes32 tickAndFrom,
+        address recipient
+    ) external;
 
     // function claimMintFrom(uint64 round, address from) external;
 
@@ -24,22 +30,28 @@ interface IPoolActions {
         address claimer
     ) external;
 
-    function claimBurn(uint64 round, address recipient) external;
+    function claimBurn(
+        uint64 round,
+        bytes32 tickAndFrom,
+        address recipient
+    ) external;
 
     // function claimBurnFrom(uint64 round, address from) external;
 
     function claimAllPosition(
         uint64[] calldata mints_,
+        int24[] calldata mintTicks,
         uint64[] calldata burns_,
+        int24[] calldata burnTicks,
         address recipient
     ) external;
 
     function claimAllPosition(
-        address[] calldata enterees,
-        address[] calldata exitees,
+        bytes32[] calldata enterees,
+        bytes32[] calldata exitees,
         uint64 round,
         uint96 claimFee
-    ) external;
+    ) external returns (ClaimLogic.ClaimPositionState memory);
 
     function claimAllSwap(
         uint64[] calldata entries_,

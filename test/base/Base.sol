@@ -7,11 +7,15 @@ import '../../src/test/MockOracle.sol';
 import 'forge-std/Test.sol';
 
 abstract contract Base is Test {
+    using Pack for int24;
+
     MockOracle mockOracle = new MockOracle();
     Pool public pool = new Pool();
 
     address[] public enterees;
+    bytes32[] public mintees;
     address[] public exitees;
+    bytes32[] public burnees;
 
     address public periphery = vm.addr(9);
 
@@ -88,25 +92,25 @@ abstract contract Base is Test {
     }
 
     function mintAndClaim(uint amount, int24 tick, address from) public {
-        delete enterees;
-        delete exitees;
+        delete mintees;
+        delete burnees;
         vm.startPrank(from);
         uint64 r = mockOracle.getCurrentRound();
         pool.mint{value: amount}(tick, periphery);
         mockOracle.incrementRound();
 
-        enterees.push(from);
+        mintees.push(tick.pack(from));
 
         vm.startPrank(periphery);
 
-        pool.claimAllPosition(enterees, exitees, r - 1, 0);
+        pool.claimAllPosition(mintees, burnees, r - 1, 0);
 
         vm.stopPrank();
     }
 
     function burnAndClaim(uint128 shares, int24 tick, address from) public {
-        delete enterees;
-        delete exitees;
+        delete mintees;
+        delete burnees;
         vm.startPrank(from);
 
         uint64 r = mockOracle.getCurrentRound();
@@ -115,11 +119,11 @@ abstract contract Base is Test {
 
         mockOracle.incrementRound();
 
-        exitees.push(from);
+        burnees.push(tick.pack(from));
 
         vm.startPrank(periphery);
 
-        pool.claimAllPosition(enterees, exitees, r - 1, 0);
+        pool.claimAllPosition(mintees, burnees, r - 1, 0);
 
         vm.stopPrank();
     }

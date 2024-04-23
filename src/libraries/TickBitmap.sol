@@ -10,6 +10,7 @@ import 'forge-std/console.sol';
 /// @notice Stores a packed mapping of tick index to its initialized state
 /// @dev The mapping uses int16 for keys since ticks are represented as int24 and there are 256 (2^8) values per word.
 library TickBitmap {
+    int24 internal constant tickSpacing = 10;
     /// @notice Computes the position in the mapping where the initialized bit for a tick lives
     /// @param tick The tick for which to compute the position
     /// @return wordPos The key in the mapping containing the word in which the bit is stored
@@ -24,11 +25,9 @@ library TickBitmap {
     /// @notice Flips the initialized state for a given tick from false to true, or vice versa
     /// @param self The mapping in which to flip the tick
     /// @param tick The tick to flip
-    /// @param tickSpacing The spacing between usable ticks
     function flipTick(
         mapping(int16 => uint) storage self,
-        int24 tick,
-        int24 tickSpacing
+        int24 tick
     ) internal {
         require(tick % tickSpacing == 0); // ensure that the tick is spaced
         (int16 wordPos, uint8 bitPos) = position(tick / tickSpacing);
@@ -40,14 +39,12 @@ library TickBitmap {
     /// to the left (less than or equal to) or right (greater than) of the given tick
     /// @param self The mapping in which to compute the next initialized tick
     /// @param tick The starting tick
-    /// @param tickSpacing The spacing between usable ticks
     /// @param lte Whether to search for the next initialized tick to the left (less than or equal to the starting tick)
     /// @return next The next initialized or uninitialized tick up to 256 ticks away from the current tick
     /// @return initialized Whether the next tick is initialized, as the function only searches within up to 256 ticks
     function nextInitializedTickWithinOneWord(
         mapping(int16 => uint) storage self,
         int24 tick,
-        int24 tickSpacing,
         bool lte
     ) internal view returns (int24 next, bool initialized) {
         int24 compressed = tick / tickSpacing;
@@ -92,7 +89,6 @@ library TickBitmap {
     function nextInitializedTick(
         mapping(int16 => uint) storage self,
         int24 tick,
-        int24 tickSpacing,
         bool lte
     ) internal view returns (int24 nextTick) {
         bool initialized = false;
@@ -101,7 +97,6 @@ library TickBitmap {
             (nextTick, initialized) = nextInitializedTickWithinOneWord(
                 self,
                 nextTick, // @todo debug that issue when going backward in the ticks,
-                tickSpacing,
                 lte
             );
             nextTick = lte && !initialized ? nextTick - 1 : nextTick;

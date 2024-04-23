@@ -108,7 +108,6 @@ library Enter {
             if (step.liquidityAvailable == 0) {
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
-                    params.tickSpacing,
                     false
                 );
 
@@ -161,7 +160,6 @@ library Enter {
 
                 int24 tickNext = tickBitmap.nextInitializedTick(
                     state.tick,
-                    params.tickSpacing,
                     false
                 );
 
@@ -209,7 +207,6 @@ library Enter {
         int swapIn;
         uint8 decimals;
         uint24 fee;
-        int24 tickSpacing;
         uint64 price;
         uint64 lastPrice;
         int96 accFR;

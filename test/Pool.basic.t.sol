@@ -4,6 +4,7 @@ import './base/Base.sol';
 
 /// @notice Pool contract used to test basic pool functionality and security checks
 contract PoolBasicTest is Base {
+    using Pack for int24;
     // total amount minted in the pool for testing
     uint96 public constant minted = 100 ether;
     function fillMarket(address minter) public {
@@ -118,7 +119,7 @@ contract PoolBasicTest is Base {
         mockOracle.incrementRound();
 
         vm.prank(vm.addr(1));
-        pool.claimMint(round, vm.addr(2));
+        pool.claimMint(round, int24(1200).pack(vm.addr(1)), vm.addr(2));
 
         assertEq(
             pool.position(1200, vm.addr(2)).shares,
@@ -146,7 +147,7 @@ contract PoolBasicTest is Base {
         uint balance2Before = vm.addr(2).balance;
 
         vm.prank(vm.addr(1));
-        pool.claimBurn(round, vm.addr(2));
+        pool.claimBurn(round, int24(1200).pack(vm.addr(1)), vm.addr(2));
 
         assertEq(vm.addr(1).balance - balance1Before, 0, 'balance1 = 0');
 

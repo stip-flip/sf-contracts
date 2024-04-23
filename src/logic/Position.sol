@@ -56,7 +56,6 @@ library PositionLogic {
         address owner;
         // the lower and upper tick of the position
         int24 positionTick;
-        int24 tickSpacing;
         /// @notice the amount of liquidity to add/remove
         uint96 liquidityDelta;
     }
@@ -91,12 +90,11 @@ library PositionLogic {
         uint128 sharesRatio;
         // flip the ticks if not initialized yet
         if (ticks[params.positionTick].netShares == 0) {
-            tickBitmap.flipTick(params.positionTick, params.tickSpacing);
+            tickBitmap.flipTick(params.positionTick);
             sharesRatio = ticks.initialize(
                 tickBitmap,
                 Tick.InitializeParams({
                     pnl: slot0.pnl,
-                    tickSpacing: params.tickSpacing,
                     currentTick: slot1.tick,
                     positionTick: params.positionTick,
                     rightMostInitializedTick: slot1.rightMostInitializedTick
@@ -141,7 +139,6 @@ library PositionLogic {
         address owner;
         // the tick of the position
         int24 positionTick;
-        int24 tickSpacing;
         /// @notice the amount of shares to remove
         uint128 shares;
     }
@@ -184,7 +181,7 @@ library PositionLogic {
 
         // if the tick has no more netShares, unflip it
         if (ticks[params.positionTick].netShares == 0) {
-            tickBitmap.flipTick(params.positionTick, params.tickSpacing);
+            tickBitmap.flipTick(params.positionTick);
         }
     }
 }

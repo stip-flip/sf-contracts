@@ -21,9 +21,8 @@ contract TickBitmapTest is Test {
     }
 
     function testTickBitMap() public {
-        int24 tickSpacing = 10;
-        tickBitmap.flipTick(-1200, tickSpacing);
-        tickBitmap.flipTick(1200, tickSpacing);
+        tickBitmap.flipTick(-1200);
+        tickBitmap.flipTick(1200);
 
         int24 startTick = 1201;
         // logInt(startTick);
@@ -34,11 +33,7 @@ contract TickBitmapTest is Test {
 
         while (currentTick > -3600) {
             (int24 next, bool ini) = tickBitmap
-                .nextInitializedTickWithinOneWord(
-                    currentTick,
-                    tickSpacing,
-                    true
-                );
+                .nextInitializedTickWithinOneWord(currentTick, true);
             console.log('currentTick');
             logInt(currentTick);
             console.log('nextTick', ' initialized: ', ini);
@@ -55,11 +50,7 @@ contract TickBitmapTest is Test {
 
         while (currentTick < 3600) {
             (int24 next, bool ini) = tickBitmap
-                .nextInitializedTickWithinOneWord(
-                    currentTick,
-                    tickSpacing,
-                    false
-                );
+                .nextInitializedTickWithinOneWord(currentTick, false);
             console.log('currentTick');
             logInt(currentTick);
             console.log('nextTick', ' initialized: ', ini);
@@ -72,9 +63,8 @@ contract TickBitmapTest is Test {
     }
 
     function testInitializedTickBitmap() public {
-        int24 tickSpacing = 10;
-        tickBitmap.flipTick(-1200, tickSpacing);
-        tickBitmap.flipTick(1200, tickSpacing);
+        tickBitmap.flipTick(-1200);
+        tickBitmap.flipTick(1200);
 
         int24 startTick = 1201;
         // logInt(startTick);
@@ -84,11 +74,7 @@ contract TickBitmapTest is Test {
         console.log('----------- to the left ------------');
 
         while (currentTick > -3600) {
-            int24 next = tickBitmap.nextInitializedTick(
-                currentTick,
-                tickSpacing,
-                true
-            );
+            int24 next = tickBitmap.nextInitializedTick(currentTick, true);
             console.log('currentTick');
             logInt(currentTick);
             console.log('nextTick');
@@ -104,11 +90,7 @@ contract TickBitmapTest is Test {
         currentTick = -1201;
 
         while (currentTick < 3600) {
-            int24 next = tickBitmap.nextInitializedTick(
-                currentTick,
-                tickSpacing,
-                false
-            );
+            int24 next = tickBitmap.nextInitializedTick(currentTick, false);
             console.log('currentTick');
             logInt(currentTick);
             console.log('nextTick');

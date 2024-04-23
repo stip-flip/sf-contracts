@@ -50,10 +50,22 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         IOracleView.Leverage leverage
     ) external override noDelegateCall returns (address pool) {
         bytes32 key = keccak256(
-            abi.encodePacked(address(oracle), oracleSlot, swapFees, long)
+            abi.encodePacked(
+                address(oracle),
+                oracleSlot,
+                swapFees,
+                long,
+                leverage
+            )
         );
 
         require(pools[key] == address(0), 'Pool already exists');
+
+        string memory exponent = '';
+        if (leverage == IOracleView.Leverage.SQUARED) exponent = '\u00B2';
+        if (leverage == IOracleView.Leverage.CUBED) exponent = '\u00B3';
+
+        name = string(abi.encodePacked(name, exponent));
 
         pool = address(
             new ERC1967(
