@@ -1,7 +1,7 @@
 pragma solidity >=0.8.6;
 
-import '../interfaces/pool/IPoolActions.sol';
-import '../interfaces/pool/IPoolState.sol';
+import '../interfaces/synth/ISynthActions.sol';
+import '../interfaces/synth/ISynthState.sol';
 
 import '../interfaces/IOracle.sol';
 
@@ -23,8 +23,6 @@ contract Oracle is IOracle {
     uint internal constant SLOT_7_MASK = 0x00000000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF; // prettier-ignore
 
     uint8[8] internal _decimals;
-    /// @notice flipDecimals are used to flip the price, if the flip decimals is 9, the price will be 1e9/price
-    uint8[8] internal _flipDecimals;
 
     /// @notice drops are used to drop some round, for example, if the frequency is daily, but saturday and sunday does not
     /// have any price, the drops 6 and 7 would be passed in, with a modulo of 7 (week)
@@ -73,7 +71,6 @@ contract Oracle is IOracle {
 
     constructor(
         uint8[8] memory decimals_,
-        uint8[8] memory flipDecimals_,
         uint8[] memory drops_,
         uint8 modulo_,
         uint24 offset,
@@ -83,7 +80,6 @@ contract Oracle is IOracle {
         string memory description_
     ) {
         _decimals = decimals_;
-        _flipDecimals = flipDecimals_;
         frequency = frequency_;
         _drops = drops_;
         _modulo = modulo_;
@@ -181,6 +177,7 @@ contract Oracle is IOracle {
         if (lastPrices[lastRound - i] == 0) return 0;
         return uint32(getSlots(p)[slot]);
     }
+
     /// @notice utility function that returns the last price submitted, with long/short and leverage applied
     /// @param slot the slot to get the price from
     /// @param long whether the price is for a long or short (stip or flip) position
@@ -195,13 +192,13 @@ contract Oracle is IOracle {
         uint p = uint(price);
         uint8 decimals = _decimals[slot];
         if (leverage == Leverage.SQUARED) {
-            price = uint64((p * p) / 10 ** decimals);
+            price = uint64((p * p) / 10 ** (12 - decimals));
         }
         if (leverage == Leverage.CUBED) {
-            price = uint64((p * p * p) / 10 ** (decimals * 2));
+            price = uint64((p * p * p) / 10 ** ((12 - decimals) * 2));
         }
         if (!long) {
-            price = uint64(10 ** (_flipDecimals[slot]) / uint(price));
+            price = uint64(10 ** (18 - decimals) / uint(price));
         }
     }
 
@@ -253,7 +250,7 @@ contract Oracle is IOracle {
     }
 
     /// @notice set the price for a given round, the round argument is used to avoid having the transaction
-    /// stuck in the pool for too long, if it is the case, the setPrices would revert rather
+    /// stuck in the synth for too long, if it is the case, the setPrices would revert rather
     /// than submitting a wrong price at the wrong round
     function setPrices(uint256 prices_, uint64 round) public override {
         // make sure the transaction was not late, revert otherwise
@@ -327,7 +324,7 @@ contract Oracle is IOracle {
         TransferHelper.safeTransferETH(recipient, amount);
     }
 
-    /// @notice claim the bounties in the pools
+    /// @notice claim the bounties in the synths
     /// @param recipient the address that will receive the bounty
     /// @return rewards the amount of rewards accumulated by the user
     function claim(address recipient) public override returns (uint rewards) {

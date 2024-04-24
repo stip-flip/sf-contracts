@@ -8,7 +8,7 @@ contract DebtTest is Base {
 
         deal(vm.addr(1), 100 ether);
 
-        pool.initialize(
+        synth.initialize(
             50,
             address(mockOracle),
             1,
@@ -20,28 +20,32 @@ contract DebtTest is Base {
     }
 
     function testEmptyPoolEntryAndExit() public {
-        // verify that the pool has zero liquidity
+        // verify that the synth has zero liquidity
         // just make sure this does not revert
         enterAndClaim(1 ether, vm.addr(1));
 
-        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
+        (uint128 pnl, uint96 totalLiquidities) = synth.slot0();
         assertEq(totalLiquidities, 0, 'ttl = 0');
 
         assertEq(
-            pool.poolDebt(),
+            synth.poolDebt(),
             1 ether - swapFees(1 ether) - mintFees(1 ether),
-            'pool debt = 0'
+            'synth debt = 0'
         );
 
         exitAndClaim(0, vm.addr(1));
 
-        assertEq(pool.poolDebt(), 0, 'pool debt == 0 | 1');
-        assertEq(pool.shares(vm.addr(1)), 0, 'shares == 0');
-        assertEq(pool.balanceOf(vm.addr(1)), 0, 'balance == 0');
+        assertEq(synth.poolDebt(), 0, 'synth debt == 0 | 1');
+        assertEq(synth.shares(vm.addr(1)), 0, 'shares == 0');
+        assertEq(synth.balanceOf(vm.addr(1)), 0, 'balance == 0');
 
-        // there should be the entry swap fees that accumulated in the pool
+        // there should be the entry swap fees that accumulated in the synth
         // no one can actually claim them since no liquidities or ticks were filled at entry, that's ok
-        assertEq(address(pool).balance, mintFees(1 ether), 'pool balance > 0');
+        assertEq(
+            address(synth).balance,
+            mintFees(1 ether),
+            'synth balance > 0'
+        );
     }
 
     function testDebtIncreaseDecrease() public {
@@ -51,27 +55,27 @@ contract DebtTest is Base {
 
         console.log('total liquidities', getSlot0().totalLiquidities);
 
-        assertEq(pool.poolDebt(), 0, 'pool debt 0');
+        assertEq(synth.poolDebt(), 0, 'synth debt 0');
 
         // // simulate a 10% price increase, the trader should be able to exit with a profit
         mockOracle.setPrice(1.1 * 1e6);
         // move up in time so that the rebalance does not ignore the price change
         vm.warp(block.timestamp + 1 days);
 
-        pool.rebalance();
+        synth.rebalance();
 
-        console.log('pool debt', pool.poolDebt());
-        assertGt(pool.poolDebt(), 0, 'pool debt 1');
+        console.log('synth debt', synth.poolDebt());
+        assertGt(synth.poolDebt(), 0, 'synth debt 1');
         // set the price back to 1e6
         mockOracle.setPrice(1e6);
         // move up in time so that the rebalance does not ignore the price change
         vm.warp(block.timestamp + 1 days);
 
-        pool.rebalance();
+        synth.rebalance();
 
-        console.log('pool debt', pool.poolDebt());
+        console.log('synth debt', synth.poolDebt());
 
-        assertEq(pool.poolDebt(), 0, 'pool debt 2');
+        assertEq(synth.poolDebt(), 0, 'synth debt 2');
 
         console.log('total liquidities', getSlot0().totalLiquidities);
 
@@ -91,8 +95,8 @@ contract DebtTest is Base {
 
         exitAndClaim(0, vm.addr(1));
 
-        console.log('pool debt', pool.poolDebt());
-        assertEq(pool.poolDebt(), 0, 'pool debt');
+        console.log('synth debt', synth.poolDebt());
+        assertEq(synth.poolDebt(), 0, 'synth debt');
 
         console.log('total liquidities', getSlot0().totalLiquidities);
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
@@ -106,9 +110,9 @@ contract DebtTest is Base {
         enterAndClaim(1 ether, vm.addr(1));
 
         console.log('ttl', getSlot0().totalLiquidities);
-        console.log('position value 0', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 0', synth.positionValue(100, vm.addr(1)));
 
-        assertEq(pool.poolDebt(), 0, 'pool debt 0');
+        assertEq(synth.poolDebt(), 0, 'synth debt 0');
         assertEq(
             getSlot0().totalLiquidities,
             1 ether - swapFees(1 ether),
@@ -116,40 +120,40 @@ contract DebtTest is Base {
         );
 
         assertEq(
-            pool.positionValue(100, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)),
             1 ether + mintFees(1 ether),
             'position value 0'
         );
 
         burnAndClaim(0.5 ether, 100, vm.addr(1));
 
-        console.log('position value 1', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 1', synth.positionValue(100, vm.addr(1)));
 
         // since we burn half the shares, position value should be halved
         assertEq(
-            pool.positionValue(100, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)),
             0.5 ether + mintFees(0.5 ether),
             'position value 1'
         );
 
         assertEq(
-            pool.poolDebt() + getSlot0().totalLiquidities,
+            synth.poolDebt() + getSlot0().totalLiquidities,
             (1 ether * (1e4 - 50)) / 1e4,
             'ttl + debt'
         );
 
-        assertGt(pool.poolDebt(), 0, 'pool debt > 0');
+        assertGt(synth.poolDebt(), 0, 'synth debt > 0');
 
         console.log('ttl', getSlot0().totalLiquidities);
-        console.log('pool debt', pool.poolDebt());
+        console.log('synth debt', synth.poolDebt());
 
         exitAndClaim(0, vm.addr(1));
 
-        assertEq(pool.poolDebt(), 0, 'poolDebt = 0 | 1');
+        assertEq(synth.poolDebt(), 0, 'poolDebt = 0 | 1');
 
-        console.log('pool balance', address(pool).balance);
+        console.log('synth balance', address(synth).balance);
 
-        console.log('position value 2', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 2', synth.positionValue(100, vm.addr(1)));
 
         console.log('ttl', getSlot0().totalLiquidities);
 

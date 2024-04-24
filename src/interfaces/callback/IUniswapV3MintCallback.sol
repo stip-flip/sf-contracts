@@ -4,7 +4,7 @@ pragma solidity >=0.5.0;
 /// @title Callback for IPoolActions#mint
 /// @notice Any contract that calls IPoolActions#mint must implement this interface
 interface IUniswapV3MintCallback {
-    /// @notice Called to `msg.sender` after minting liquidity to a position from Pool#mint.
+    /// @notice Called to `msg.sender` after minting liquidity to a position from Synth#mint.
     /// @dev In the implementation you must pay the pool tokens owed for the minted liquidity.
     /// The caller of this method must be checked to be a UniswapV3Pool deployed by the canonical UniswapV3Factory.
     /// @param amount0Owed The amount of token0 due to the pool for the minted liquidity

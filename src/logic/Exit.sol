@@ -2,7 +2,7 @@ pragma solidity ^0.8.0;
 
 import '../libraries/Tick.sol';
 import '../libraries/Shares.sol';
-import '../interfaces/IPool.sol';
+import '../interfaces/ISynth.sol';
 import '../libraries/Constants.sol';
 
 import './Swap.sol';
@@ -56,8 +56,8 @@ library Exit {
     }
 
     function swap(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        ISynth.Slot0 storage slot0,
+        ISynth.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params
@@ -157,8 +157,8 @@ library Exit {
     /// @notice accumulate fees in the pool once and for all
     /// slot0.totoLiquidities will be updated accordingly, as the pnl is compounded into existing active liquidities
     function accumulatePnL(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        ISynth.Slot0 storage slot0,
+        ISynth.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         int96 liquidityProviderPnL
     ) internal {
@@ -258,8 +258,8 @@ library Exit {
     }
 
     function preview(
-        IPoolState.Slot1 storage slot1,
-        IPoolState.Slot2 storage slot2,
+        ISynthState.Slot1 storage slot1,
+        ISynthState.Slot2 storage slot2,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         PreviewParams memory params
@@ -312,7 +312,7 @@ library Exit {
 
     // @todo check if that function is a duplicate to SwapLogic.PreviewSwap
     function previewSwap(
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         PreviewParams memory params,
@@ -343,7 +343,7 @@ library Exit {
     }
 
     function _liquidities(
-        IPoolState.Slot2 storage slot2,
+        ISynthState.Slot2 storage slot2,
         PreviewParams memory params,
         bool derivative
     ) internal view returns (int liquidities) {
@@ -369,7 +369,7 @@ library Exit {
 
     /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
     function sharesValueWithRebalance(
-        IPoolState.Slot2 storage slot2,
+        ISynthState.Slot2 storage slot2,
         PreviewParams memory params,
         uint shares_
     ) internal view returns (uint) {

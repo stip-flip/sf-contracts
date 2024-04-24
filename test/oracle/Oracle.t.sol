@@ -11,6 +11,8 @@ contract OracleTest is Test {
     uint8[] public drops;
 
     uint24 offset;
+    //"EthereumClassic", "Bitcoin", "Ethereum", "Dogecoin", "Monero", "Solana", "Bnb", "Cardano"
+    uint8[8] public decimals = [6, 4, 5, 7, 6, 6, 5, 7];
 
     function setUp() public {
         console.log('setup');
@@ -39,15 +41,14 @@ contract OracleTest is Test {
         drops.push((7 + (7 - weekDay)) % 7);
 
         oracle = new Oracle(
-            [3, 6, 6, 6, 6, 6, 6, 6],
-            [9, 16, 12, 10, 9, 9, 10, 12],
+            decimals,
             drops,
             7,
             offset,
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
             0.1 ether,
-            'DGS1MO, DGS6MO, DGS1, DGS2, DGS5, DGS10, DGS20, DGS30, daily frequency, data coming from fred.stlouisfed.org/'
+            'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );
 
         console.log(drops[0], drops[1], drops[2]);
@@ -107,6 +108,46 @@ contract OracleTest is Test {
         oracle.setPrices(priceData, 1);
     }
 
+    function testSetRealPrice() public {
+        console.log('hooy');
+        uint256 priceData = oracle.setSlots(
+            [
+                uint(35799411 * (10 ** decimals[0])) / 1e9,
+                uint(2367542330095 * (10 ** decimals[1])) / 1e9,
+                uint(114216887371 * (10 ** decimals[2])) / 1e9,
+                uint(5670464 * (10 ** decimals[3])) / 1e9,
+                uint(4406433408 * (10 ** decimals[4])) / 1e9,
+                uint(5542511647 * (10 ** decimals[5])) / 1e9,
+                uint(21706807366 * (10 ** decimals[6])) / 1e9,
+                uint(18391314 * (10 ** decimals[7])) / 1e9
+            ]
+        );
+
+        uint256[8] memory slots = oracle.getSlots(priceData);
+
+        assertEq(slots[0], (35799411 * (10 ** decimals[0])) / 1e9);
+        assertEq(slots[1], (2367542330095 * (10 ** decimals[1])) / 1e9);
+        assertEq(slots[2], (114216887371 * (10 ** decimals[2])) / 1e9);
+        assertEq(slots[3], (5670464 * (10 ** decimals[3])) / 1e9);
+        assertEq(slots[4], (4406433408 * (10 ** decimals[4])) / 1e9);
+        assertEq(slots[5], (5542511647 * (10 ** decimals[5])) / 1e9);
+        assertEq(slots[6], (21706807366 * (10 ** decimals[6])) / 1e9);
+        assertEq(slots[7], (18391314 * (10 ** decimals[7])) / 1e9);
+
+        vm.warp(block.timestamp + offset);
+
+        oracle.setPrices(priceData, 1);
+
+        vm.warp(block.timestamp + 1 hours);
+
+        for (uint8 i = 0; i < 8; i++) {
+            console.log('------', i, '------');
+            uint64 p = oracle.lastPrice(i, true, IOracleView.Leverage.NONE);
+
+            console.log('price', p);
+        }
+    }
+
     function testGetPrice() public {
         vm.warp(block.timestamp + 24 hours);
         oracle.lastPrice(0);
@@ -114,7 +155,6 @@ contract OracleTest is Test {
 
     function testCryptoOracle() public {
         Oracle cryptoOracle = new Oracle(
-            [3, 3, 3, 8, 4, 4, 4, 8],
             [3, 3, 3, 8, 4, 4, 4, 8],
             drops,
             0,
@@ -151,38 +191,76 @@ contract OracleTest is Test {
     function testFlip() public {
         uint256 priceData = oracle.setSlots(
             [
-                uint256(28390),
-                uint256(34138310),
-                uint256(103424),
-                uint256(582238),
-                uint256(37955),
-                uint256(51524),
-                uint256(168761),
-                uint256(1718631)
+                uint(35799411 * (10 ** decimals[0])) / 1e9,
+                uint(2367542330095 * (10 ** decimals[1])) / 1e9,
+                uint(114216887371 * (10 ** decimals[2])) / 1e9,
+                uint(5670464 * (10 ** decimals[3])) / 1e9,
+                uint(4406433408 * (10 ** decimals[4])) / 1e9,
+                uint(5542511647 * (10 ** decimals[5])) / 1e9,
+                uint(21706807366 * (10 ** decimals[6])) / 1e9,
+                uint(18391314 * (10 ** decimals[7])) / 1e9
             ]
         );
+
         vm.warp(block.timestamp + offset);
+
         oracle.setPrices(priceData, 1);
 
         // move after the round duration
         vm.warp(block.timestamp + 1 hours);
 
-        uint64 p = oracle.lastPrice(1, false, IOracleView.Leverage.NONE);
+        for (uint8 i = 1; i < 8; i++) {
+            console.log('------', i, '------');
+            uint64 max32Price = uint64(2 ** 32) / 100;
+            uint64 max64Price = uint64(2 ** 64 - 1) / 100;
 
-        assertGt(p, 0, 'flip price != 0');
+            uint64 p = oracle.lastPrice(i, true, IOracleView.Leverage.NONE);
 
-        console.log('price', p);
+            assertGt(p, 10_000, 'stip price >= 1e4');
 
-        p = oracle.lastPrice(1, false, IOracleView.Leverage.SQUARED);
+            assertLt(p, max32Price, 'stip price < 2^32 / 100');
 
-        assertGt(p, 0, 'flip^2 price != 0');
+            console.log('stip price', p);
 
-        console.log('price', p);
+            p = oracle.lastPrice(i, true, IOracleView.Leverage.SQUARED);
 
-        p = oracle.lastPrice(1, false, IOracleView.Leverage.CUBED);
+            assertGt(p, 10_000, 'stip^2 price >= 1e4');
 
-        assertGt(p, 0, 'flip^3 price != 0');
+            assertLt(p, max64Price, 'stip^2 price < 2^64 / 100');
 
-        console.log('price', p);
+            console.log('stip^2 price', p);
+
+            p = oracle.lastPrice(i, true, IOracleView.Leverage.CUBED);
+
+            assertGt(p, 10_000, 'stip^3 price >= 1e4');
+
+            assertLt(p, max64Price, 'stip^3 price < 2^64 / 100');
+
+            console.log('stip^3 price', p);
+
+            p = oracle.lastPrice(i, false, IOracleView.Leverage.NONE);
+
+            assertGt(p, 10_000, 'flip price >= 1e4');
+
+            assertLt(p, max64Price, 'flip price < 2^64 / 100');
+
+            console.log('flip price', p);
+
+            p = oracle.lastPrice(i, false, IOracleView.Leverage.SQUARED);
+
+            assertGt(p, 10_000, 'flip^2 price >= 1e4');
+
+            assertLt(p, max64Price, 'flip^2 price < 2^64 / 100');
+
+            console.log('flip^2 price', p);
+
+            p = oracle.lastPrice(i, false, IOracleView.Leverage.CUBED);
+
+            assertGt(p, 1_000, 'flip^3 price >= 1e4');
+
+            assertLt(p, max64Price, 'flip^3 price < 2^64 / 100');
+
+            console.log('flip^3 price', p);
+        }
     }
 }

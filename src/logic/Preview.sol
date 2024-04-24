@@ -19,9 +19,9 @@ library Preview {
     }
 
     function Enter(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
-        IPoolState.Slot2 storage slot2,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
+        ISynthState.Slot2 storage slot2,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         EnterParams memory params

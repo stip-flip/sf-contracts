@@ -1,6 +1,6 @@
 pragma solidity ^0.8.0;
 
-import '../src/PoolFactory.sol';
+import '../src/SynthFactory.sol';
 import '../src/periphery/Trader.sol';
 
 import '../src/ERC1967.sol';
@@ -30,23 +30,23 @@ address constant ORACLE = 0xC7Ac65B6441BC5014A18d98129AaaEed3C9F0222;
 
 address constant PERIPHERY = 0xEe9100bdf4822D7D386188dce6996Bb553A45CD0;
 
-contract PoolGoerli is Test {
-    PoolFactory public factory;
+contract SynthGoerli is Test {
+    SynthFactory public factory;
     address mockERC20;
     MockOracle mockOracle = new MockOracle();
 
     IOracleView oracle = IOracleView(ORACLE);
 
-    Pool flipBTC;
+    Synth flipBTC;
 
-    Pool stipBTC;
-    Pool stipETH;
-    Pool stipUSD;
-    Pool stipDOGE;
-    Pool stipXMR;
-    Pool stipSOL;
-    Pool stipBNB;
-    Pool stipADA;
+    Synth stipBTC;
+    Synth stipETH;
+    Synth stipUSD;
+    Synth stipDOGE;
+    Synth stipXMR;
+    Synth stipSOL;
+    Synth stipBNB;
+    Synth stipADA;
 
     uint64[] enters;
     address[] enterees;
@@ -58,71 +58,53 @@ contract PoolGoerli is Test {
         uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
-        stipBTC = Pool(STIP_BTC);
-        flipBTC = Pool(FLIP_BTC);
+        stipBTC = Synth(STIP_BTC);
+        flipBTC = Synth(FLIP_BTC);
 
-        stipETH = Pool(STIP_ETH);
-        stipUSD = Pool(STIP_USD);
-        stipDOGE = Pool(STIP_DOGE);
-        stipXMR = Pool(STIP_XMR);
-        stipSOL = Pool(STIP_SOL);
-        stipBNB = Pool(STIP_BNB);
-        stipADA = Pool(STIP_ADA);
+        stipETH = Synth(STIP_ETH);
+        stipUSD = Synth(STIP_USD);
+        stipDOGE = Synth(STIP_DOGE);
+        stipXMR = Synth(STIP_XMR);
+        stipSOL = Synth(STIP_SOL);
+        stipBNB = Synth(STIP_BNB);
+        stipADA = Synth(STIP_ADA);
 
-        factory = new PoolFactory();
+        factory = new SynthFactory();
 
-        ERC1967(payable(STIP_BTC)).upgradeTo(address(new Pool()));
-        ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Pool()));
-        ERC1967(payable(STIP_USD)).upgradeTo(address(new Pool()));
+        ERC1967(payable(STIP_BTC)).upgradeTo(address(new Synth()));
+        ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Synth()));
+        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Synth()));
+        ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         // deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
         vm.stopPrank();
     }
 
-    function getSlot0(Pool pool) public view returns (IPoolState.Slot0 memory) {
-        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-        return IPoolState.Slot0(pnl, totalLiquidities);
+    function getSlot0(
+        Synth synth
+    ) public view returns (ISynthState.Slot0 memory) {
+        (uint128 pnl, uint96 totalLiquidities) = synth.slot0();
+        return ISynthState.Slot0(pnl, totalLiquidities);
     }
 
-    function getSlot1(Pool pool) public view returns (IPoolState.Slot1 memory) {
+    function getSlot1(
+        Synth synth
+    ) public view returns (ISynthState.Slot1 memory) {
         (
             uint128 tickRatio,
             int24 tick,
             int24 leftMostInitializedTick,
             int24 rightMostInitializedTick
-        ) = pool.slot1();
+        ) = synth.slot1();
         return
-            IPoolState.Slot1(
+            ISynthState.Slot1(
                 tickRatio,
                 tick,
                 leftMostInitializedTick,
                 rightMostInitializedTick
             );
     }
-
-    // function getSlot2(Pool pool) public view returns (IPoolState.Slot2 memory) {
-    //     (
-    //         uint128 totalShares,
-    //         uint64 lastUpdate,
-    //         uint64 lastPrice,
-    //         bool unlocked
-    //     ) = pool.slot2();
-    //     return IPoolState.Slot2(totalShares, lastUpdate, lastPrice, unlocked);
-    // }
-
-    // function testDeployment() public {
-    //     address usd = factory.createSynth(
-    //         oracle,
-    //         0,
-    //         'USD',
-    //         'Synthetic USD',
-    //         30,
-    //         true,
-    //         IOracleView.Leverage.NONE
-    //     );
-    // }
 
     function testClean() public {
         // vm.startPrank(vm.envAddress('BOT_ADDRESS'));

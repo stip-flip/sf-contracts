@@ -7,7 +7,7 @@ import '../libraries/TransferHelper.sol';
 import '../libraries/Position.sol';
 import '../libraries/Pack.sol';
 
-import '../interfaces/pool/IPoolState.sol';
+import '../interfaces/synth/ISynthState.sol';
 
 import './Position.sol';
 
@@ -60,8 +60,8 @@ library ClaimLogic {
     }
 
     function mint(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
@@ -114,8 +114,8 @@ library ClaimLogic {
     }
 
     function burn(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,

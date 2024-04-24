@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity >=0.8.6;
 
-import '../src/PoolFactory.sol';
-import '../src/Pool.sol';
+import '../src/SynthFactory.sol';
+import '../src/Synth.sol';
 import '../src/test/MockERC20.sol';
 
 import '../src/interfaces/IOracleView.sol';
@@ -14,12 +14,12 @@ function addressToString(address a) pure returns (string memory) {
 }
 
 contract PoolScript is Script {
-    PoolFactory public factory;
-    // Pool public pool;
+    SynthFactory public factory;
+    // Synth public pool;
     address mockERC20;
 
     // function fillMarket(address pool) public {
-    //     Pool(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);
+    //     Synth(pool).mint{value: 1 ether}(msg.sender, msg.sender, 300);
     // }
 
     function run() public {
@@ -32,7 +32,7 @@ contract PoolScript is Script {
         );
 
         vm.startBroadcast();
-        factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+        factory = SynthFactory(vm.envAddress('POOL_FACTORY'));
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
@@ -167,16 +167,16 @@ contract UpgradeScript is Script {
     function run() public {
         vm.startBroadcast();
         // deploy a new pool implementation
-        Pool pool = new Pool();
+        Synth synth = new Synth();
 
-        ERC1967(payable(DGS1MO)).upgradeTo(address(pool));
-        ERC1967(payable(DGS6MO)).upgradeTo(address(pool));
-        ERC1967(payable(DGS1)).upgradeTo(address(pool));
-        ERC1967(payable(DGS2)).upgradeTo(address(pool));
-        ERC1967(payable(DGS5)).upgradeTo(address(pool));
-        ERC1967(payable(DGS10)).upgradeTo(address(pool));
-        ERC1967(payable(DGS20)).upgradeTo(address(pool));
-        ERC1967(payable(DGS30)).upgradeTo(address(pool));
+        ERC1967(payable(DGS1MO)).upgradeTo(address(synth));
+        ERC1967(payable(DGS6MO)).upgradeTo(address(synth));
+        ERC1967(payable(DGS1)).upgradeTo(address(synth));
+        ERC1967(payable(DGS2)).upgradeTo(address(synth));
+        ERC1967(payable(DGS5)).upgradeTo(address(synth));
+        ERC1967(payable(DGS10)).upgradeTo(address(synth));
+        ERC1967(payable(DGS20)).upgradeTo(address(synth));
+        ERC1967(payable(DGS30)).upgradeTo(address(synth));
 
         vm.stopBroadcast();
     }

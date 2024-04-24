@@ -3,7 +3,7 @@ pragma solidity ^0.8.6;
 import './base/Base.sol';
 
 contract PoolFactoryTest is Base {
-    // total amount minted in the pool for testing
+    // total amount minted in the synth for testing
     uint96 public constant minted = 100 ether;
 
     // total amount to enter with
@@ -18,7 +18,7 @@ contract PoolFactoryTest is Base {
 
     function setUp() public {
         mockOracle.setPrice(1e6);
-        pool.initialize(
+        synth.initialize(
             500,
             address(mockOracle),
             1,
@@ -45,35 +45,35 @@ contract PoolFactoryTest is Base {
         );
         console.log(
             '1',
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(2))),
-            pool.balanceOf(vm.addr(2))
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(2))),
+            synth.balanceOf(vm.addr(2))
         );
         // set the price to half it's value
         mockOracle.setPrice(0.5 * 1e6);
 
-        // pool.rebalance();
+        // synth.rebalance();
 
         console.log(
             '2',
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(2))),
-            pool.balanceOf(vm.addr(2))
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(2))),
+            synth.balanceOf(vm.addr(2))
         );
 
-        // have someone else enter the pool
+        // have someone else enter the synth
         // vm.stopPrank();
 
         // vm.prank(vm.addr(3));
         enterAndClaim(entered, vm.addr(3));
         console.log(
             'aadr3',
-            pool.balanceOf(vm.addr(3)),
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(3)))
+            synth.balanceOf(vm.addr(3)),
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(3)))
         );
         vm.prank(vm.addr(2));
         console.log(
             'addr2',
-            pool.balanceOf(vm.addr(2)),
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(2)))
+            synth.balanceOf(vm.addr(2)),
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(2)))
         );
     }
 
@@ -91,12 +91,12 @@ contract PoolFactoryTest is Base {
             'ttl=trl'
         );
         assertEq(
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(2))),
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(2))),
             (entered * (1e4 - 500)) / 1e4,
             'shares value'
         );
         assertEq(
-            pool.balanceOf(vm.addr(2)),
+            synth.balanceOf(vm.addr(2)),
             (entered * (1e4 - 500)) / 1e4,
             'balance'
         );
@@ -105,8 +105,8 @@ contract PoolFactoryTest is Base {
         // go forward in time to accumulate one day worth of funding rate
         vm.warp(block.timestamp + 1 days);
 
-        // exit the pool pool
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        // exit the synth synth
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
         assertEq(getSlot2().totalShares, 0, 'trader liquidities');
@@ -126,7 +126,7 @@ contract PoolFactoryTest is Base {
 
         uint96 amountToEnter = 80 ether;
 
-        // enter the pool so that we get in the -500 tick
+        // enter the synth so that we get in the -500 tick
         enterAndClaim(amountToEnter, vm.addr(3));
         assertEq(
             getSlot0().totalLiquidities,
@@ -139,37 +139,37 @@ contract PoolFactoryTest is Base {
             'ttl=trl'
         );
         assertEq(
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(3))),
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(3))),
             (amountToEnter * (1e4 - 500)) / 1e4,
             'shares value'
         );
         assertEq(
-            pool.balanceOf(vm.addr(3)),
+            synth.balanceOf(vm.addr(3)),
             (amountToEnter * (1e4 - 500)) / 1e4,
             'balance'
         );
     }
 
     function testMintThenBurnOnly() public {
-        console.log('balance', address(pool).balance);
+        console.log('balance', address(synth).balance);
 
         enterAndClaim(exposed, vm.addr(2));
-        console.log('balance', address(pool).balance);
-        // swap fees should have accumulated in the pool pool
+        console.log('balance', address(synth).balance);
+        // swap fees should have accumulated in the synth synth
         assertEq(
-            pool.positionPnL(-1200, vm.addr(1)),
-            int96((exposed * 500) / 1e4),
+            positionPnL(-1200, vm.addr(1)),
+            int96(mintFees(exposed)),
             'pnl'
         );
-        uint traderBalanceBeforeExit = pool.balanceOf(vm.addr(2));
+        uint traderBalanceBeforeExit = synth.balanceOf(vm.addr(2));
 
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
-        console.log('balance', address(pool).balance);
+        console.log('balance', address(synth).balance);
         // vm.stopPrank();
         // swap fees should have accumulated again
         assertApproxEqAbs(
-            uint(pool.positionPnL(-1200, vm.addr(1))),
+            uint(positionPnL(-1200, vm.addr(1))),
             ((exposed * 500) / 1e4) + ((traderBalanceBeforeExit * 500) / 1e4),
             1,
             'pnl2'
@@ -182,7 +182,7 @@ contract PoolFactoryTest is Base {
         // burn the position
         burnAndClaim(0, -1200, vm.addr(1));
 
-        uint128 shares = pool.position(int24(-1200), vm.addr(1)).shares;
+        uint128 shares = synth.position(int24(-1200), vm.addr(1)).shares;
         uint enterAndExitFees = ((exposed * 500) / 1e4) +
             ((traderBalanceBeforeExit * 500) / 1e4);
         assertEq(shares, 0, 'shares');
@@ -209,47 +209,47 @@ contract PoolFactoryTest is Base {
         enterAndClaim(exposed, vm.addr(2));
 
         assertEq(vm.addr(2).balance, 920 ether, 'trader balance');
-        // swap fees should have accumulated in the pool pool
+        // swap fees should have accumulated in the synth synth
         assertEq(
-            pool.positionPnL(-1200, vm.addr(1)),
-            int96((exposed * 500) / 1e4),
+            positionPnL(-1200, vm.addr(1)),
+            int96(mintFees(exposed)),
             'position pnl'
         );
-        uint svBeforeAccFR = pool.sharesValueWithRebalance(
-            pool.shares(vm.addr(2))
+        uint svBeforeAccFR = synth.sharesValueWithRebalance(
+            synth.shares(vm.addr(2))
         );
 
         vm.warp(block.timestamp + 365 days);
 
-        uint svBeforePriceMove = pool.sharesValueWithRebalance(
-            pool.shares(vm.addr(2))
+        uint svBeforePriceMove = synth.sharesValueWithRebalance(
+            synth.shares(vm.addr(2))
         );
         // have a 10% decrease in price
         mockOracle.setPrice(0.9 * 1e6);
-        // move up in time so that the rebalance rebalance the pool
+        // move up in time so that the rebalance rebalance the synth
 
-        uint svBeforeExit = pool.sharesValueWithRebalance(
-            pool.shares(vm.addr(2))
+        uint svBeforeExit = synth.sharesValueWithRebalance(
+            synth.shares(vm.addr(2))
         );
 
-        uint positionPnlAfterExit = ((exposed * 500) / 1e4) + // entry swap fees
-            ((svBeforeExit * 500) / 1e4) + //exit swap fees
+        uint positionPnlAfterExit = mintFees(exposed) + // entry swap fees
+            mintFees(svBeforeExit) + //exit swap fees
             ((svBeforePriceMove * 10_00) / 1e4) - // price moves
             ((svBeforeAccFR * 12_00) / 1e4); // accumulated negative funding rate
 
         console.log('positionPnlAfterExit', positionPnlAfterExit);
-        console.log(((exposed * 500) / 1e4) + ((svBeforeExit * 500) / 1e4));
-        Exit.PreviewResult memory r = pool.previewExit(
-            -int(pool.balanceOf(vm.addr(2))) // by passing it as negative, we swap the derivative
+        Exit.PreviewResult memory r = synth.previewExit(
+            -int(synth.balanceOf(vm.addr(2))) // by passing it as negative, we swap the derivative
         );
         // console.log('liquidityMoved', liquidityMoved);
         console.log('feeAmount', r.feeAmount);
         console.log('frAfter', uint80(-r.frAfter));
         // console.log('pnl_', uint(-pnl_));
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
+        uint oracleBalanceAfterExit = address(mockOracle).balance;
         assertEq(
             vm.addr(2).balance,
-            (1000 ether) - positionPnlAfterExit,
+            (1000 ether) - positionPnlAfterExit - oracleBalanceAfterExit,
             'trader balance after exit'
         );
         console.log('positionPnlAfterExit', positionPnlAfterExit);
@@ -257,7 +257,7 @@ contract PoolFactoryTest is Base {
 
         // swap fees and trader pnl should have accumulated
         assertApproxEqAbs(
-            uint(pool.positionPnL(-1200, vm.addr(1))),
+            uint(positionPnL(-1200, vm.addr(1))),
             positionPnlAfterExit,
             1,
             'position pnl2'
@@ -268,9 +268,9 @@ contract PoolFactoryTest is Base {
         // burn the position
         burnAndClaim(0, -1200, vm.addr(1));
 
-        uint128 positionShares = pool.position(int24(-1200), vm.addr(1)).shares;
-        uint enterAndExitFees = ((exposed * 500) / 1e4) +
-            ((svBeforeExit * 500) / 1e4);
+        uint128 positionShares = synth
+            .position(int24(-1200), vm.addr(1))
+            .shares;
         assertEq(positionShares, 0, 'positionshares == 0');
         uint expectedTokensOwed = minted + positionPnlAfterExit; // 10% decrease in price;
 
@@ -291,8 +291,8 @@ contract PoolFactoryTest is Base {
         mintAndClaim(10 ether, -2200, vm.addr(3));
         assertEq(getSlot1().tick, -2200, 'tick');
 
-        // enter the pool pool with a 4X leverage, make sure the funding rate remains negative
-        // pool.enter{value: exposed}(type(int80).max, vm.addr(2));
+        // enter the synth synth with a 4X leverage, make sure the funding rate remains negative
+        // synth.enter{value: exposed}(type(int80).max, vm.addr(2));
         enterAndClaim(exposed, vm.addr(2));
         assertEq(
             getSlot0().totalLiquidities,
@@ -300,21 +300,21 @@ contract PoolFactoryTest is Base {
             'total liquidities'
         );
         console.log('ok');
-        console.logInt(pool.positionPnL(-2200, vm.addr(3)));
-        console.logInt(pool.positionPnL(-1200, vm.addr(1)));
+        console.logInt(positionPnL(-2200, vm.addr(3)));
+        console.logInt(positionPnL(-1200, vm.addr(1)));
 
-        uint swapFees = ((exposed * 500) / 1e4);
+        uint sf = swapFees(exposed);
         // swap fees should have accumulated accross that position
         assertEq(
-            uint(pool.positionPnL(-2200, vm.addr(3))),
-            (swapFees * 10 ether) / (exposed - 2 * swapFees),
+            uint(positionPnL(-2200, vm.addr(3))),
+            (sf * 10 ether) / (exposed - 2 * sf),
             'position pnl vm(3)'
         );
 
         // since we swapped through all liquidities of addr 3, the fee growth should have extended to vm(1) position
         assertApproxEqAbs(
-            uint(pool.positionPnL(-1200, vm.addr(1))),
-            swapFees - ((swapFees * 10 ether) / (exposed - 2 * swapFees)),
+            uint(positionPnL(-1200, vm.addr(1))),
+            sf - ((sf * 10 ether) / (exposed - 2 * sf)),
             1,
             'position pnl vm(1)'
         );
@@ -324,12 +324,12 @@ contract PoolFactoryTest is Base {
             'ttl=trl'
         );
         assertEq(
-            pool.sharesValueWithRebalance(pool.balanceOf(vm.addr(2))),
+            synth.sharesValueWithRebalance(synth.balanceOf(vm.addr(2))),
             (exposed * (1e4 - 500)) / 1e4,
             'shares value'
         );
         assertEq(
-            pool.balanceOf(vm.addr(2)),
+            synth.balanceOf(vm.addr(2)),
             (exposed * (1e4 - 500)) / 1e4,
             'balance'
         );
@@ -339,8 +339,8 @@ contract PoolFactoryTest is Base {
         // go forward in time to accumulate one day worth of funding rate
         vm.warp(block.timestamp + 1 days);
 
-        // exit the pool
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        // exit the synth
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
         assertEq(getSlot2().totalShares, 0, 'trader liquidities');
@@ -349,11 +349,11 @@ contract PoolFactoryTest is Base {
         mintAndClaim(10 ether, 0, vm.addr(1));
         console.log(
             'shares ratio at entry',
-            pool.position(0, vm.addr(1)).sharesRatio
+            synth.position(0, vm.addr(1)).sharesRatio
         );
 
         assertEq(
-            uint(pool.positionPnL(0, vm.addr(1))),
+            uint(positionPnL(0, vm.addr(1))),
             0,
             'just minted position pnl'
         );
@@ -376,21 +376,18 @@ contract PoolFactoryTest is Base {
 
         enterAndClaim(exposed, vm.addr(2));
 
-        console.log('before exit 1: ', pool.balanceOf(vm.addr(2)));
+        console.log('before exit 1: ', synth.balanceOf(vm.addr(2)));
 
-        console.log(
-            'position pnl 1: ',
-            uint(pool.positionPnL(-1200, vm.addr(1)))
-        );
+        console.log('position pnl 1: ', uint(positionPnL(-1200, vm.addr(1))));
 
         mockOracle.setPrice(0.99 * 1e6);
 
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities 0');
         assertEq(getSlot2().totalShares, 0, 'trader liquidities 0');
 
-        console.log('after exit 1: ', pool.balanceOf(vm.addr(2)));
+        console.log('after exit 1: ', synth.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
         vm.warp(block.timestamp + 10 days);
 
@@ -398,7 +395,7 @@ contract PoolFactoryTest is Base {
         console.log('balance before enter 2:', balanceBeforeEnter2);
 
         assertApproxEqAbs(
-            pool.positionPnL(-1200, vm.addr(1)),
+            positionPnL(-1200, vm.addr(1)),
             int(balanceBeforeEnter1) - int(balanceBeforeEnter2),
             1,
             'pnl 1'
@@ -406,19 +403,19 @@ contract PoolFactoryTest is Base {
 
         enterAndClaim(exposed, vm.addr(2));
 
-        console.log('before exit 2: ', pool.balanceOf(vm.addr(2)));
+        console.log('before exit 2: ', synth.balanceOf(vm.addr(2)));
 
         console.log('total liquidities: ', getSlot0().totalLiquidities);
         console.log('trader liquidities: ', getSlot2().totalShares);
 
         mockOracle.setPrice(1 * 1e6);
 
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities 1');
         assertEq(getSlot2().totalShares, 0, 'trader liquidities 1');
 
-        console.log('after exit 2: ', pool.balanceOf(vm.addr(2)));
+        console.log('after exit 2: ', synth.balanceOf(vm.addr(2)));
         // go forward in time to accumulate 10 days worth of funding rate, should be 0 since no liquidities are in there
         vm.warp(block.timestamp + 10 days);
 
@@ -426,7 +423,7 @@ contract PoolFactoryTest is Base {
         console.log('balance before enter 3:', balanceBeforeEnter3);
 
         assertApproxEqAbs(
-            pool.positionPnL(-1200, vm.addr(1)),
+            positionPnL(-1200, vm.addr(1)),
             int(balanceBeforeEnter1) - int(balanceBeforeEnter3),
             2,
             'pnl 2'
@@ -434,11 +431,11 @@ contract PoolFactoryTest is Base {
 
         enterAndClaim(exposed, vm.addr(2));
 
-        console.log('before exit 3: ', pool.balanceOf(vm.addr(2)));
+        console.log('before exit 3: ', synth.balanceOf(vm.addr(2)));
 
         vm.warp(block.timestamp + 1 days);
 
-        exitAndClaim(pool.balanceOf(vm.addr(2)), vm.addr(2));
+        exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
 
         assertEq(getSlot0().totalLiquidities, 0, 'total liquidities');
         assertEq(getSlot2().totalShares, 0, 'trader liquidities');

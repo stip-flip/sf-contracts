@@ -1,6 +1,6 @@
 pragma solidity ^0.8.6;
 
-import '../interfaces/pool/IPoolActions.sol';
+import '../interfaces/synth/ISynthActions.sol';
 import '../libraries/TransferHelper.sol';
 
 import '@openzeppelin/contracts/access/Ownable.sol';
@@ -15,19 +15,19 @@ contract TraderPeriphery is Ownable {
     /// @param enterees the addresses for which to claim enter trades
     /// @param exitees the addresses for which to claim exit trades
     /// @param round the round for which to claim
-    /// @param pool the address of the pool
+    /// @param synth the address of the synth
     function claimAllSwap(
         address[] calldata enterees,
         address[] calldata exitees,
         uint64 round,
-        address pool
+        address synth
     ) public onlyOwner {
         // compute the claim fee per user depending on the gasPrice and the gasLimit
         uint96 claimFee = uint96(
             (tx.gasprice * gasleft()) / (enterees.length + exitees.length)
         );
 
-        IPoolActions(pool).claimAllSwap(enterees, exitees, round, claimFee);
+        ISynthActions(synth).claimAllSwap(enterees, exitees, round, claimFee);
     }
 
     /// @notice Aggregate all the position claim (exit and entry) in one call
@@ -36,19 +36,24 @@ contract TraderPeriphery is Ownable {
     /// @param mintees the addresses for which to claim the position minted
     /// @param burnees the addresses for which to claim the position burned
     /// @param round the round for which to claim
-    /// @param pool the address of the pool
+    /// @param synth the address of the synth
     function claimAllPosition(
         bytes32[] calldata mintees,
         bytes32[] calldata burnees,
         uint64 round,
-        address pool
+        address synth
     ) public onlyOwner {
         // compute the claim fee per user depending on the gasPrice and the gasLimit
         uint96 claimFee = uint96(
             (tx.gasprice * gasleft()) / (mintees.length + burnees.length)
         );
 
-        IPoolActions(pool).claimAllPosition(mintees, burnees, round, claimFee);
+        ISynthActions(synth).claimAllPosition(
+            mintees,
+            burnees,
+            round,
+            claimFee
+        );
     }
 
     function harvest(address recipient) public onlyOwner {

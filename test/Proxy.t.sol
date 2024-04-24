@@ -1,7 +1,7 @@
 pragma solidity ^0.8.0;
 
 import '../src/ERC1967.sol';
-import '../src/PoolFactory.sol';
+import '../src/SynthFactory.sol';
 import '../src/test/MockERC20.sol';
 
 import '../src/test/MockOracle.sol';
@@ -35,7 +35,7 @@ contract ProxyTest is Test {
 
     function testProxy() public {
         // create the factory
-        PoolFactory factory = new PoolFactory();
+        SynthFactory factory = new SynthFactory();
 
         MockERC20 mockERC20 = new MockERC20('TST');
 
@@ -55,7 +55,7 @@ contract ProxyTest is Test {
         dummy.dumb();
 
         // and show that lastUpdate on the pool implementation will return
-        Pool(long).getPrice();
+        Synth(long).getPrice();
 
         Dummy dummyImplementation = new Dummy();
 
@@ -64,7 +64,7 @@ contract ProxyTest is Test {
         //change the implementation
         // factory.setPoolImplementation(address(new Dummy()));
         // vm.expectRevert();
-        uint price = Pool(long).getPrice();
+        uint price = Synth(long).getPrice();
 
         console.log('price', price);
 

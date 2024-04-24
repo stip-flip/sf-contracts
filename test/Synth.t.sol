@@ -1,24 +1,24 @@
 // pragma solidity ^0.8.6;
 
-// import '../src/Pool.sol';
-// import '../src/PoolFactory.sol';
+// import '../src/Synth.sol';
+// import '../src/SynthFactory.sol';
 // import '../src/test/MockERC20.sol';
 // import '../src/test/MockOracle.sol';
 // import 'forge-std/Test.sol';
 
 // contract PoolTest is Test {
-//     PoolFactory public factory;
-//     Pool public pool;
+//     SynthFactory public factory;
+//     Synth public pool;
 //     MockERC20 mockERC20 = new MockERC20('TST');
 //     MockOracle mockOracle = new MockOracle();
 
 //     function setUp() public {
 //         // @Todo, see how we could enable the fees
-//         factory = new PoolFactory();
+//         factory = new SynthFactory();
 
 //         mockOracle.setPrice(1 ether);
 
-//         pool = new Pool();
+//         pool = new Synth();
 
 //         pool.initialize(500, address(mockOracle), 1, 'TST', true);
 

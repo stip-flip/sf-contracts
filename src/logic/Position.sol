@@ -5,13 +5,13 @@ import '../libraries/SafeCast.sol';
 import '../libraries/TickMath.sol';
 import '../libraries/TickBitmap.sol';
 import '../libraries/LiquidityMath.sol';
-import '../interfaces/pool/IPoolState.sol';
+import '../interfaces/synth/ISynthState.sol';
 
 library PositionLogic {
     using Position for mapping(bytes32 => Position.Info);
     using Position for Position.Info;
     using Tick for mapping(int24 => Tick.Info);
-    /// @inheritdoc IPoolState
+    /// @inheritdoc ISynthState
     using TickBitmap for mapping(int16 => uint);
 
     using SafeCast for uint;
@@ -61,8 +61,8 @@ library PositionLogic {
     }
 
     function mintPosition(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
@@ -144,8 +144,8 @@ library PositionLogic {
     }
 
     function burnPosition(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,

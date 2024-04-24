@@ -25,8 +25,7 @@ contract CryptoOracleScript is Script {
         vm.startBroadcast();
         /// all "crypto" prices expressed in ETC
         Oracle cryptoOracle = new Oracle(
-            [6, 3, 3, 8, 4, 4, 4, 8],
-            [9, 12, 12, 10, 9, 9, 10, 12],
+            [6, 4, 5, 7, 6, 6, 5, 7],
             drops,
             0,
             0,

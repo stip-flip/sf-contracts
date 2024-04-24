@@ -5,39 +5,39 @@ import './ERC1967.sol';
 
 import './libraries/Clones.sol';
 
-import './interfaces/IPoolFactory.sol';
+import './interfaces/ISynthFactory.sol';
 import './interfaces/IImplementor.sol';
 
 import './interfaces/IOracleView.sol';
 
 import './NoDelegateCall.sol';
 
-import './Pool.sol';
+import './Synth.sol';
 
 /// @title Canonical Uniswap V3 factory
 /// @notice Deploys Uniswap V3 pools and manages ownership and control over pool protocol fees
-contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
+contract SynthFactory is ISynthFactory, IImplementor, NoDelegateCall {
     // using Clones for address;
-    /// @inheritdoc IPoolFactory
+    /// @inheritdoc ISynthFactory
     address public override owner;
 
-    address public override poolImplementation;
+    address public override synthImplementation;
 
-    mapping(bytes32 => address) public pools;
+    mapping(bytes32 => address) public synths;
 
     constructor() {
         owner = msg.sender;
 
         emit OwnerChanged(address(0), msg.sender);
 
-        poolImplementation = address(new Pool());
+        synthImplementation = address(new Synth());
     }
 
     // proxy functions meant to be removed for production
     /// @notice Proxy function, not secured and only meant for testing
     // @todo remove this function
-    function setPoolImplementation(address _poolImplementation) external {
-        poolImplementation = _poolImplementation;
+    function setPoolImplementation(address _synthImplementation) external {
+        synthImplementation = _synthImplementation;
     }
 
     function createSynth(
@@ -48,7 +48,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
         uint24 swapFees,
         bool long,
         IOracleView.Leverage leverage
-    ) external override noDelegateCall returns (address pool) {
+    ) external override noDelegateCall returns (address synth) {
         bytes32 key = keccak256(
             abi.encodePacked(
                 address(oracle),
@@ -59,7 +59,7 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             )
         );
 
-        require(pools[key] == address(0), 'Pool already exists');
+        require(synths[key] == address(0), 'Synth already exists');
 
         string memory exponent = '';
         if (leverage == IOracleView.Leverage.SQUARED) exponent = '\u00B2';
@@ -67,9 +67,9 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
 
         name = string(abi.encodePacked(name, exponent));
 
-        pool = address(
+        synth = address(
             new ERC1967(
-                poolImplementation,
+                synthImplementation,
                 abi.encodeWithSignature(
                     'initialize(uint24,address,uint8,string,string,bool,uint8)',
                     swapFees,
@@ -83,11 +83,11 @@ contract PoolFactory is IPoolFactory, IImplementor, NoDelegateCall {
             )
         );
 
-        pools[key] = pool;
-        emit PoolCreated(address(oracle), pool, long);
+        synths[key] = synth;
+        emit SynthCreated(address(oracle), synth, long);
     }
 
-    /// @inheritdoc IPoolFactory
+    /// @inheritdoc ISynthFactory
     function setOwner(address _owner) external override {
         require(msg.sender == owner);
         emit OwnerChanged(owner, _owner);

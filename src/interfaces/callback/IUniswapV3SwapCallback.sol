@@ -4,7 +4,7 @@ pragma solidity >=0.5.0;
 /// @title Callback for IPoolActions#swap
 /// @notice Any contract that calls IPoolActions#swap must implement this interface
 interface IUniswapV3SwapCallback {
-    /// @notice Called to `msg.sender` after executing a swap via Pool#swap.
+    /// @notice Called to `msg.sender` after executing a swap via Synth#swap.
     /// @dev In the implementation you must pay the pool tokens owed for the swap.
     /// The caller of this method must be checked to be a UniswapV3Pool deployed by the canonical UniswapV3Factory.
     /// amount0Delta and amount1Delta can both be 0 if no tokens were swapped.

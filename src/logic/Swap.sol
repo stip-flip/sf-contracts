@@ -1,7 +1,7 @@
 pragma solidity ^0.8.0;
 
 import '../libraries/Tick.sol';
-import '../interfaces/IPool.sol';
+import '../interfaces/ISynth.sol';
 import '../libraries/Constants.sol';
 
 /// @notice Swap logic lib enables the pool to swap without charging fees, it can goes left to right or right to left
@@ -42,8 +42,8 @@ library SwapLogic {
     }
 
     function swap(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        ISynth.Slot0 storage slot0,
+        ISynth.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params

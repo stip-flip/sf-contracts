@@ -8,7 +8,7 @@ contract EnterExitTest is Base {
 
         deal(vm.addr(1), 100 ether);
 
-        pool.initialize(
+        synth.initialize(
             50,
             address(mockOracle),
             1,
@@ -24,14 +24,14 @@ contract EnterExitTest is Base {
 
         enterAndClaim(2 ether, vm.addr(1));
 
-        console.log('position value', pool.positionValue(100, vm.addr(1)));
+        console.log('position value', synth.positionValue(100, vm.addr(1)));
         // simulate a 10% price increase, the trader should be able to exit with a profit
         // mockOracle.setPrice(1.1 * 1e6);
         exitAndClaim(0, vm.addr(1));
     }
 
     function testiTwoMint() public {
-        // deposit some initial liquidities in the pool
+        // deposit some initial liquidities in the synth
         mintAndClaim(1 ether, -1200, vm.addr(1));
 
         mintAndClaim(3 ether, 100, vm.addr(1));
@@ -40,10 +40,10 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value',
-            // pool.positionValue(-1200, vm.addr(1)),
-            // pool.positionValue(100, vm.addr(1)),
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(-1200, vm.addr(1))
+            // synth.positionValue(-1200, vm.addr(1)),
+            // synth.positionValue(100, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(-1200, vm.addr(1))
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
@@ -53,15 +53,15 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value',
-            pool.positionValue(-1200, vm.addr(1)),
-            pool.positionValue(100, vm.addr(1)),
-            pool.positionValue(-1200, vm.addr(1)) +
-                pool.positionValue(100, vm.addr(1))
+            synth.positionValue(-1200, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)),
+            synth.positionValue(-1200, vm.addr(1)) +
+                synth.positionValue(100, vm.addr(1))
         );
     }
 
     function testZThreeMint() public {
-        // deposit some initial liquidities in the pool
+        // deposit some initial liquidities in the synth
         mintAndClaim(0.5 ether, -1200, vm.addr(1));
 
         mintAndClaim(0.5 ether, -600, vm.addr(1));
@@ -72,11 +72,11 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value',
-            // pool.positionValue(-1200, vm.addr(1)),
-            // pool.positionValue(100, vm.addr(1)),
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(-600, vm.addr(1)) +
-                pool.positionValue(-1200, vm.addr(1))
+            // synth.positionValue(-1200, vm.addr(1)),
+            // synth.positionValue(100, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(-600, vm.addr(1)) +
+                synth.positionValue(-1200, vm.addr(1))
         );
 
         // simulate a 10% price increase, the trader should be able to exit with a profit
@@ -86,11 +86,11 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value',
-            // pool.positionValue(-1200, vm.addr(1)),
-            // pool.positionValue(100, vm.addr(1)),
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(-600, vm.addr(1)) +
-                pool.positionValue(-1200, vm.addr(1))
+            // synth.positionValue(-1200, vm.addr(1)),
+            // synth.positionValue(100, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(-600, vm.addr(1)) +
+                synth.positionValue(-1200, vm.addr(1))
         );
     }
 
@@ -99,23 +99,23 @@ contract EnterExitTest is Base {
 
         enterAndClaim(2 ether, vm.addr(1));
 
-        console.log('position value 0', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 0', synth.positionValue(100, vm.addr(1)));
         // simulate a 10% price increase, the trader should be able to exit with a profit
         // mockOracle.setPrice(1.1 * 1e6);
 
         exitAndClaim(0, vm.addr(1));
 
-        console.log('pool tick ratio', getSlot1().tickRatio);
-        console.log('pool liquidities', getSlot0().totalLiquidities);
-        console.log('position value 1', pool.positionValue(100, vm.addr(1)));
+        console.log('synth tick ratio', getSlot1().tickRatio);
+        console.log('synth liquidities', getSlot0().totalLiquidities);
+        console.log('position value 1', synth.positionValue(100, vm.addr(1)));
 
         enterAndClaim(2 ether, vm.addr(1));
 
-        console.log('position value 2', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 2', synth.positionValue(100, vm.addr(1)));
 
         exitAndClaim(0, vm.addr(1));
 
-        console.log('position value 3', pool.positionValue(100, vm.addr(1)));
+        console.log('position value 3', synth.positionValue(100, vm.addr(1)));
         console.log(getSlot1().tickRatio);
     }
 
@@ -127,8 +127,8 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value 0',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
         // simulate a 10% price increase, the trader should be able to exit with a profit
         // mockOracle.setPrice(1.1 * 1e6);
@@ -137,8 +137,8 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value 1',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
         console.log(getSlot1().tickRatio);
 
@@ -146,16 +146,16 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value 2',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
         exitAndClaim(0, vm.addr(1));
 
         console.log(
             'position value 3',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
         console.log(getSlot1().tickRatio);
     }
@@ -168,29 +168,29 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
         mintAndClaim(2 ether, 100, vm.addr(1));
 
         console.log(
             'position value',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
-        exitAndClaim((pool.balanceOf(vm.addr(1)) * 3) / 4, vm.addr(1));
+        exitAndClaim((synth.balanceOf(vm.addr(1)) * 3) / 4, vm.addr(1));
 
         console.log('ttl', getSlot0().totalLiquidities);
 
         console.log(
             'position value',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
-        // pool.swap(1 ether);
+        // synth.swap(1 ether);
 
         console.log('---tick ratio----', getSlot1().tickRatio);
 
@@ -200,28 +200,28 @@ contract EnterExitTest is Base {
 
         console.log(
             'position value 1',
-            pool.positionValue(100, vm.addr(1)),
-            pool.positionValue(200, vm.addr(1)),
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)),
+            synth.positionValue(200, vm.addr(1)),
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
         enterAndClaim(2 ether, vm.addr(1));
 
         console.log(
             'position value 2',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
 
-        exitAndClaim((pool.balanceOf(vm.addr(1)) / 2), vm.addr(1));
+        exitAndClaim((synth.balanceOf(vm.addr(1)) / 2), vm.addr(1));
 
         exitAndClaim(0, vm.addr(1));
 
         console.log(
             'position value 3',
-            pool.positionValue(100, vm.addr(1)) +
-                pool.positionValue(200, vm.addr(1))
+            synth.positionValue(100, vm.addr(1)) +
+                synth.positionValue(200, vm.addr(1))
         );
         console.log(getSlot1().tickRatio);
     }

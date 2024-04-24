@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity >=0.8.6;
 
-import '../src/PoolFactory.sol';
-import '../src/Pool.sol';
+import '../src/SynthFactory.sol';
+import '../src/Synth.sol';
 import '../src/test/MockERC20.sol';
 
 import '../src/interfaces/IOracle.sol';
@@ -24,7 +24,7 @@ contract PoolFactoryScript is Script {
         );
 
         vm.startBroadcast();
-        PoolFactory factory = new PoolFactory();
+        SynthFactory factory = new SynthFactory();
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));

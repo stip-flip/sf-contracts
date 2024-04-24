@@ -1,6 +1,6 @@
 pragma solidity ^0.8.6;
 
-import '../../src/Pool.sol';
+import '../../src/Synth.sol';
 
 import '../../src/test/MockOracle.sol';
 
@@ -10,7 +10,7 @@ abstract contract Base is Test {
     using Pack for int24;
 
     MockOracle mockOracle = new MockOracle();
-    Pool public pool = new Pool();
+    Synth public synth = new Synth();
 
     address[] public enterees;
     bytes32[] public mintees;
@@ -19,20 +19,20 @@ abstract contract Base is Test {
 
     address public periphery = vm.addr(9);
 
-    function getSlot0() public view returns (IPoolState.Slot0 memory) {
-        (uint128 pnl, uint96 totalLiquidities) = pool.slot0();
-        return IPoolState.Slot0(pnl, totalLiquidities);
+    function getSlot0() public view returns (ISynthState.Slot0 memory) {
+        (uint128 pnl, uint96 totalLiquidities) = synth.slot0();
+        return ISynthState.Slot0(pnl, totalLiquidities);
     }
 
-    function getSlot1() public view returns (IPoolState.Slot1 memory) {
+    function getSlot1() public view returns (ISynthState.Slot1 memory) {
         (
             uint128 liquidityPerTickX24,
             int24 tick,
             int24 leftMostInitializedTick,
             int24 rightMostInitializedTick
-        ) = pool.slot1();
+        ) = synth.slot1();
         return
-            IPoolState.Slot1(
+            ISynthState.Slot1(
                 liquidityPerTickX24,
                 tick,
                 leftMostInitializedTick,
@@ -40,22 +40,32 @@ abstract contract Base is Test {
             );
     }
 
-    function getSlot2() public view returns (IPoolState.Slot2 memory) {
-        (uint128 totalShares, uint64 lastUpdate, uint64 lastPrice) = pool
+    function getSlot2() public view returns (ISynthState.Slot2 memory) {
+        (uint128 totalShares, uint64 lastUpdate, uint64 lastPrice) = synth
             .slot2();
-        return IPoolState.Slot2(totalShares, lastUpdate, lastPrice);
+        return ISynthState.Slot2(totalShares, lastUpdate, lastPrice);
     }
 
-    function swapFees(uint amount) public view returns (uint) {
-        return (amount * pool.fee()) / 1e4;
+    function positionPnL(
+        int24 positionTick,
+        address owner
+    ) public view returns (int256) {
+        Position.Info memory p = synth.position(positionTick, owner);
+        return
+            int(synth.positionValue(positionTick, owner)) -
+            FixedPointMathLib.iMulDivDown(int128(p.shares), p.sharesRatio, RAY);
     }
 
-    function oracleFee(uint amount) public view returns (uint) {
-        return (swapFees(amount) * pool.ORACLE_FEE()) / 1e4;
+    function swapFees(uint amount) public view returns (uint96) {
+        return uint96(amount * synth.fee()) / 1e4;
     }
 
-    function mintFees(uint amount) public view returns (uint) {
-        return (swapFees(amount) * (1e4 - pool.ORACLE_FEE())) / 1e4;
+    function oracleFee(uint amount) public view returns (uint96) {
+        return uint96(swapFees(amount) * synth.ORACLE_FEE()) / 1e4;
+    }
+
+    function mintFees(uint amount) public view returns (uint96) {
+        return uint96(swapFees(amount) * (1e4 - synth.ORACLE_FEE())) / 1e4;
     }
 
     function enterAndClaim(uint amount, address from) public {
@@ -63,13 +73,13 @@ abstract contract Base is Test {
         delete exitees;
         uint64 r = mockOracle.getCurrentRound();
         vm.startPrank(from);
-        pool.enter{value: amount}(periphery);
+        synth.enter{value: amount}(periphery);
         mockOracle.incrementRound();
 
         enterees.push(from);
 
         vm.startPrank(periphery);
-        pool.claimAllSwap(enterees, exitees, r - 1, 0);
+        synth.claimAllSwap(enterees, exitees, r - 1, 0);
 
         vm.stopPrank();
     }
@@ -79,14 +89,14 @@ abstract contract Base is Test {
         delete exitees;
         vm.startPrank(from);
         uint64 r = mockOracle.getCurrentRound();
-        pool.exit(amount, periphery);
+        synth.exit(amount, periphery);
 
         mockOracle.incrementRound();
 
         exitees.push(from);
 
         vm.startPrank(periphery);
-        pool.claimAllSwap(enterees, exitees, r - 1, 0);
+        synth.claimAllSwap(enterees, exitees, r - 1, 0);
 
         vm.stopPrank();
     }
@@ -96,14 +106,14 @@ abstract contract Base is Test {
         delete burnees;
         vm.startPrank(from);
         uint64 r = mockOracle.getCurrentRound();
-        pool.mint{value: amount}(tick, periphery);
+        synth.mint{value: amount}(tick, periphery);
         mockOracle.incrementRound();
 
         mintees.push(tick.pack(from));
 
         vm.startPrank(periphery);
 
-        pool.claimAllPosition(mintees, burnees, r - 1, 0);
+        synth.claimAllPosition(mintees, burnees, r - 1, 0);
 
         vm.stopPrank();
     }
@@ -115,7 +125,7 @@ abstract contract Base is Test {
 
         uint64 r = mockOracle.getCurrentRound();
 
-        pool.burn(tick, shares, periphery);
+        synth.burn(tick, shares, periphery);
 
         mockOracle.incrementRound();
 
@@ -123,7 +133,7 @@ abstract contract Base is Test {
 
         vm.startPrank(periphery);
 
-        pool.claimAllPosition(mintees, burnees, r - 1, 0);
+        synth.claimAllPosition(mintees, burnees, r - 1, 0);
 
         vm.stopPrank();
     }

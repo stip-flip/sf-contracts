@@ -3,7 +3,7 @@ pragma solidity ^0.8.0;
 import '../libraries/SafeCast.sol';
 import '../libraries/Tick.sol';
 import '../libraries/Shares.sol';
-import '../interfaces/IPool.sol';
+import '../interfaces/ISynth.sol';
 import '../libraries/Constants.sol';
 
 import './Swap.sol';
@@ -62,8 +62,8 @@ library Enter {
     /// @notice To enter a trade means locking some liquidity in the pool,
     /// swap fees will apply
     function swap(
-        IPool.Slot0 storage slot0,
-        IPool.Slot1 storage slot1,
+        ISynth.Slot0 storage slot0,
+        ISynth.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         SwapParams memory params
@@ -225,8 +225,8 @@ library Enter {
     }
 
     function preview(
-        IPoolState.Slot0 storage slot0,
-        IPoolState.Slot1 storage slot1,
+        ISynthState.Slot0 storage slot0,
+        ISynthState.Slot1 storage slot1,
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,
         PreviewParams memory params

@@ -34,7 +34,6 @@ contract OracleRewardTest is Test {
 
         oracle = new Oracle(
             [6, 3, 3, 8, 4, 4, 4, 8],
-            [9, 12, 12, 10, 9, 9, 10, 12],
             drops,
             0, // ignore modulo if there is no drops
             offset,

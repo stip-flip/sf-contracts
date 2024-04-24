@@ -42,7 +42,6 @@ contract TreasuryOracleScript is Script {
 
         Oracle treasuryOracle = new Oracle(
             [6, 6, 6, 6, 6, 6, 6, 6],
-            [6, 6, 6, 6, 6, 6, 6, 6],
             drops,
             7,
             offset,

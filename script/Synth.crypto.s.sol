@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity >=0.8.6;
 
-import '../src/PoolFactory.sol';
-import '../src/Pool.sol';
+import '../src/SynthFactory.sol';
+import '../src/Synth.sol';
 import '../src/test/MockERC20.sol';
 
 import '../src/interfaces/IOracleView.sol';
@@ -35,13 +35,13 @@ contract PoolScript is Script {
             )
         );
 
-    PoolFactory factory = new PoolFactory();
+    SynthFactory factory = new SynthFactory();
 
     function fillMarket(address pool) public {
-        // Pool(pool).mint{value: 1 ether}(300, vm.envAddress('BOT_ADDRESS'));
-        // Pool(pool).mint{value: 2 ether}(350, vm.envAddress('BOT_ADDRESS'));
-        // Pool(pool).mint{value: 3 ether}(400, vm.envAddress('BOT_ADDRESS'));
-        // Pool(pool).mint{value: 5 ether}(600, vm.envAddress('BOT_ADDRESS'));
+        // Synth(pool).mint{value: 1 ether}(300, vm.envAddress('BOT_ADDRESS'));
+        // Synth(pool).mint{value: 2 ether}(350, vm.envAddress('BOT_ADDRESS'));
+        // Synth(pool).mint{value: 3 ether}(400, vm.envAddress('BOT_ADDRESS'));
+        // Synth(pool).mint{value: 5 ether}(600, vm.envAddress('BOT_ADDRESS'));
     }
 
     function createSynth(
@@ -97,7 +97,7 @@ contract PoolScript is Script {
 
     function run() public {
         vm.startBroadcast();
-        // PoolFactory factory = PoolFactory(vm.envAddress('POOL_FACTORY'));
+        // SynthFactory factory = SynthFactory(vm.envAddress('POOL_FACTORY'));
 
         vm.writeLine(path, 'POOL_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
@@ -143,17 +143,17 @@ address constant USD = 0xFdd9000BAbD5999C3F70EA7350Dc7F69410bEb3a;
 contract UpgradeScript is Script {
     function run() public {
         vm.startBroadcast();
-        // deploy a new pool implementation
-        Pool pool = new Pool();
+        // deploy a new synth implementation
+        Synth synth = new Synth();
 
-        ERC1967(payable(USD)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS6MO)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS1)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS2)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS5)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS10)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS20)).upgradeTo(address(pool));
-        // ERC1967(payable(DGS30)).upgradeTo(address(pool));
+        ERC1967(payable(USD)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS6MO)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS1)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS2)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS5)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS10)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS20)).upgradeTo(address(synth));
+        // ERC1967(payable(DGS30)).upgradeTo(address(synth));
 
         vm.stopBroadcast();
     }

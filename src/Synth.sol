@@ -19,7 +19,7 @@ import './logic/Swap.sol';
 import './logic/Position.sol';
 import './logic/Claim.sol';
 
-contract Pool is IPool, IERC20 {
+contract Synth is ISynth, IERC20 {
     using Pack for bytes32;
     using Pack for int24;
     using TickMath for int24;
@@ -32,13 +32,13 @@ contract Pool is IPool, IERC20 {
     using Position for Position.Info;
     using PositionLogic for Position.Info;
 
-    /// @inheritdoc IPoolState
+    /// @inheritdoc ISynthState
     Slot0 public override slot0;
 
-    /// @inheritdoc IPoolState
+    /// @inheritdoc ISynthState
     Slot1 public override slot1;
 
-    /// @inheritdoc IPoolState
+    /// @inheritdoc ISynthState
     Slot2 public override slot2;
 
     // the pool debt, ie the amount of liquidities that are not backed by collateral
@@ -110,6 +110,7 @@ contract Pool is IPool, IERC20 {
         bool long_,
         IOracleView.Leverage leverage_
     ) external {
+        require(address(oracle) == address(0), 'AER');
         slot0.pnl = uint128(RAY);
 
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
@@ -155,12 +156,12 @@ contract Pool is IPool, IERC20 {
         return positions.get(owner, positionTick);
     }
 
-    function positionPnL(
-        int24 positionTick,
-        address owner
-    ) external view returns (int) {
-        return positions.pnl(ticks, positionTick, owner, slot1.tick, slot0.pnl);
-    }
+    // function positionPnL(
+    //     int24 positionTick,
+    //     address owner
+    // ) external view returns (int) {
+    //     return positions.pnl(ticks, positionTick, owner, slot1.tick, slot0.pnl);
+    // }
 
     function positionValue(
         int24 positionTick,
@@ -1066,24 +1067,5 @@ contract Pool is IPool, IERC20 {
             nonces,
             allowance
         );
-    }
-
-    function mulDivDown(
-        uint256 x,
-        uint256 y,
-        uint256 denominator
-    ) internal pure returns (uint256 z) {
-        /// @solidity memory-safe-assembly
-        assembly {
-            // Equivalent to require(denominator != 0 && (y == 0 || x <= type(uint256).max / y))
-            if iszero(
-                mul(denominator, iszero(mul(y, gt(x, div(MAX_UINT256, y)))))
-            ) {
-                revert(0, 0)
-            }
-
-            // Divide x * y by the denominator.
-            z := div(mul(x, y), denominator)
-        }
     }
 }
