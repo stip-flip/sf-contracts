@@ -1007,14 +1007,14 @@ contract Synth is ISynth, IERC20 {
             balanceOf(from)
         );
 
-        return _transferSharesFrom(sender, recipient, scaled);
+        return _transferSharesFrom(from, recipient, scaled);
     }
 
     function _transferSharesFrom(
         address from,
         address to,
         uint amount
-    ) public returns (bool) {
+    ) internal returns (bool) {
         uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
 
         if (allowed != type(uint).max)
