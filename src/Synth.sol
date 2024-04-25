@@ -996,15 +996,15 @@ contract Synth is ISynth, IERC20 {
     }
 
     function transferFrom(
-        address sender,
+        address from,
         address recipient,
         uint amount
     ) public override returns (bool) {
         // translate the amount passed in to shares or scaled tokens
         uint scaled = FixedPointMathLib.mulDivDown(
             amount,
-            shares[msg.sender],
-            balanceOf(msg.sender)
+            shares[from],
+            balanceOf(from)
         );
 
         return _transferSharesFrom(sender, recipient, scaled);
