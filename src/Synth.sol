@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.8.6;
 
-import './libraries/Pack.sol';
 import './libraries/SafeCast.sol';
 import './libraries/Tick.sol';
 import './libraries/TickBitmap.sol';
@@ -10,6 +9,7 @@ import './libraries/TransferHelper.sol';
 import './libraries/TickMath.sol';
 import './libraries/LiquidityMath.sol';
 import './libraries/Permit.sol';
+import './libraries/Pack.sol';
 import './interfaces/IOracleView.sol';
 import './interfaces/IERC20.sol';
 
@@ -20,8 +20,6 @@ import './logic/Position.sol';
 import './logic/Claim.sol';
 
 contract Synth is ISynth, IERC20 {
-    using Pack for bytes32;
-    using Pack for int24;
     using TickMath for int24;
     using TickMath for int;
     using SafeCast for uint;
@@ -97,7 +95,7 @@ contract Synth is ISynth, IERC20 {
 
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
-    uint64 public constant FR_TIME_BASIS = 365 days; // a year
+    uint64 internal constant FR_TIME_BASIS = 365 days; // a year
 
     uint24 public constant ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
 
@@ -106,6 +104,7 @@ contract Synth is ISynth, IERC20 {
         address oracle_,
         uint8 oracleSlot_,
         string memory name_,
+        string memory symbol_,
         string memory description_,
         bool long_,
         IOracleView.Leverage leverage_
@@ -129,13 +128,9 @@ contract Synth is ISynth, IERC20 {
         require(slot2.lastPrice > 0, 'ORA');
 
         // initialise the pool as an ERC20
-        name = long_
-            ? string(abi.encodePacked('Stip-', name_))
-            : string(abi.encodePacked('Flip-', name_));
+        name = name_;
 
-        symbol = long_
-            ? string(abi.encodePacked('S-', name_))
-            : string(abi.encodePacked('F-', name_));
+        symbol = symbol_;
 
         decimals = 18;
 
@@ -175,6 +170,20 @@ contract Synth is ISynth, IERC20 {
         return ticks.value(tick, slot1.tick, slot0.pnl);
     }
 
+    function pack(
+        int24 _int24,
+        address _address
+    ) public pure returns (bytes32 p) {
+        p = Pack.pack(_int24, _address);
+    }
+
+    // Function to unpack a byte32 into an int24 and an address
+    function unpack(
+        bytes32 _bytes
+    ) public pure returns (int24 tick, address owner) {
+        (tick, owner) = Pack.unpack(_bytes);
+    }
+
     function claimAllPosition(
         uint64[] calldata mints_,
         int24[] calldata mintTicks,
@@ -183,10 +192,10 @@ contract Synth is ISynth, IERC20 {
         address recipient
     ) external override {
         for (uint i = 0; i < mints_.length; i++) {
-            claimMint(mints_[i], mintTicks[i].pack(msg.sender), recipient);
+            claimMint(mints_[i], pack(mintTicks[i], msg.sender), recipient);
         }
         for (uint i = 0; i < burns_.length; i++) {
-            claimBurn(burns_[i], burnTicks[i].pack(msg.sender), recipient);
+            claimBurn(burns_[i], pack(burnTicks[i], msg.sender), recipient);
         }
     }
 
@@ -267,7 +276,7 @@ contract Synth is ISynth, IERC20 {
 
         uint64 oracleLastRound = oracle.getLastRound();
 
-        bytes32 packed = positionTick.pack(msg.sender);
+        bytes32 packed = pack(positionTick, msg.sender);
 
         // lock the amount sent
         mints[oracleLastRound][packed] = amountSent;
@@ -290,7 +299,7 @@ contract Synth is ISynth, IERC20 {
         bytes32 tickAndFrom,
         address recipient
     ) public override {
-        (int24 positionTick, address from) = tickAndFrom.unpack();
+        (int24 positionTick, address from) = unpack(tickAndFrom);
         if (from != msg.sender) {
             uint roundAllowed = claimAllowance[tickAndFrom][msg.sender];
             require(roundAllowed == round, 'NAR');
@@ -307,6 +316,8 @@ contract Synth is ISynth, IERC20 {
             TransferHelper.safeTransferETH(recipient, amountSent);
             // delete the mints to avoid double claiming
             delete mints[round][tickAndFrom];
+
+            emit ClaimedMint(msg.sender, positionTick, round, recipient);
             return;
         }
 
@@ -346,7 +357,7 @@ contract Synth is ISynth, IERC20 {
         Position.Info memory position = positions.get(msg.sender, positionTick);
         if (shares_ == 0) shares_ = position.shares;
         require(position.shares >= shares_, 'NES');
-        bytes32 packed = positionTick.pack(msg.sender);
+        bytes32 packed = pack(positionTick, msg.sender);
         // lock the amount sent
         burns[oracleLastRound][packed] = shares_;
 
@@ -362,7 +373,7 @@ contract Synth is ISynth, IERC20 {
         bytes32 tickAndFrom,
         address recipient
     ) public override {
-        (int24 positionTick, address from) = tickAndFrom.unpack();
+        (int24 positionTick, address from) = unpack(tickAndFrom);
         if (from != msg.sender) {
             uint roundAllowed = claimAllowance[tickAndFrom][msg.sender];
             require(roundAllowed == round, 'NAR');
@@ -654,7 +665,6 @@ contract Synth is ISynth, IERC20 {
                     price: getPrice(),
                     pnl: slot0.pnl,
                     totalLiquidities: slot0.totalLiquidities,
-                    // tickSpacing: tickSpacing,
                     accFR: _accumulatedFR(),
                     poolDebt: poolDebt,
                     decimals: oracle.getDecimals(oracleSlot)

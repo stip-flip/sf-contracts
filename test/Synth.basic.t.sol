@@ -19,6 +19,7 @@ contract SynthBasicTest is Base {
             address(mockOracle),
             1,
             'TST',
+            'TST',
             'Testing',
             true,
             IOracleView.Leverage.NONE

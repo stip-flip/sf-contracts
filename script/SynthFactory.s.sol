@@ -13,20 +13,20 @@ function addressToString(address a) pure returns (string memory) {
     return Strings.toHexString(uint(uint160(a)), 20);
 }
 
-contract PoolFactoryScript is Script {
+contract SynthFactoryScript is Script {
     function run() public {
         string memory path = string(
             abi.encodePacked(
                 './addresses/',
                 Strings.toString(block.chainid),
-                '/poolfactory'
+                '/synthfactory'
             )
         );
 
         vm.startBroadcast();
         SynthFactory factory = new SynthFactory();
 
-        vm.writeLine(path, 'POOL_FACTORY: ');
+        vm.writeLine(path, 'SYNTH_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
 
         vm.stopBroadcast();

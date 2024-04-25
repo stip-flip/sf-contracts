@@ -13,7 +13,7 @@ function addressToString(address a) pure returns (string memory) {
     return Strings.toHexString(uint(uint160(a)), 20);
 }
 
-contract PoolScript is Script {
+contract SynthScript is Script {
     SynthFactory public factory;
     // Synth public pool;
     address mockERC20;

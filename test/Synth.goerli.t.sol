@@ -18,7 +18,7 @@ address constant STIP_ETH = 0x019F644ED860908362998c9A4497F9c07404c13E;
 address constant FLIP_ETH = 0x8435ac813Bedf8db012C53fA6CA7991c90EB6A1b;
 address constant STIP_DOGE = 0x7C9a6197794E428bfFA85Af39fD2aE9F59fE2c4f;
 address constant STIP_XMR = 0x8eDFD48A5a9dD14251e917157fceac932E2F36D8;
-address constant STIP_SOL = 0x782c72750c59050668c4decFD8b5F4875857E3dA;
+address constant STIP_SOL = 0x0Fc196BdDE2517b7c7e6E1436D0e7F8a3F8AFd2c;
 address constant STIP_BNB = 0xfD0F063b3df0F6A91742F467F6dC9B68038B98dB;
 address constant STIP_ADA = 0x77df5538fd71B5D35654a48D20A61753a022ab17;
 
@@ -28,7 +28,7 @@ address constant STIP_USD = 0x56bE8622ec81440Fe28Ea6A025a8Ff79B95b7931;
 
 address constant ORACLE = 0xC7Ac65B6441BC5014A18d98129AaaEed3C9F0222;
 
-address constant PERIPHERY = 0xEe9100bdf4822D7D386188dce6996Bb553A45CD0;
+address constant PERIPHERY = 0x899b94A15089c4E964c67795178f9B4Db9a53175;
 
 contract SynthGoerli is Test {
     SynthFactory public factory;
@@ -52,10 +52,12 @@ contract SynthGoerli is Test {
     address[] enterees;
     uint64[] exits;
     address[] exitees;
+    bytes32[] mintees;
+    bytes32[] burnees;
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
+        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 11099575);
         // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
         stipBTC = Synth(STIP_BTC);
@@ -75,6 +77,7 @@ contract SynthGoerli is Test {
         ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Synth()));
         ERC1967(payable(STIP_ETH)).upgradeTo(address(new Synth()));
         ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
+        ERC1967(payable(STIP_SOL)).upgradeTo(address(new Synth()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         // deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -107,33 +110,31 @@ contract SynthGoerli is Test {
     }
 
     function testClean() public {
-        // vm.startPrank(vm.envAddress('BOT_ADDRESS'));
-        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        vm.startPrank(vm.envAddress('BOT_ADDRESS'));
+        // vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
 
         TraderPeriphery periphery = TraderPeriphery(payable(PERIPHERY));
-
-        console.log('sbtc', stipBTC.getPrice());
-        console.log('fbtc', flipBTC.getPrice());
 
         // enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
         // exitees.push(vm.envAddress('DEPLOYER_ADDRESS'));
 
         // periphery.claimAllSwap(enterees, exitees, 118, FLIP_BTC);
+        // bytes32 mintee = stipSOL.pack(500, vm.envAddress('DEPLOYER_ADDRESS'));
 
+        console.log('ok');
+
+        // mintees.push(mintee);
+
+        stipSOL.previewEnter(1 ether);
         // console.log(
         //     'balance',
         //     flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
         // );
         // uint pv = flipBTC.positionValue(500, vm.envAddress('DEPLOYER_ADDRESS'));
-        uint b = flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'));
-        console.log(b);
 
-        // flipBTC.exit(b * 2, vm.envAddress('DEPLOYER_ADDRESS'), PERIPHERY);
-        Position.Info memory p = flipBTC.position(
-            500,
-            vm.envAddress('DEPLOYER_ADDRESS')
-        );
-        flipBTC.burn(500, p.shares - 1, PERIPHERY);
+        // stipSOL.claimAllPosition(mintees, burnees, 261, 0);
+
+        // periphery.claimAllPosition(mintees, burnees, 261, address(stipSOL));
         // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
         // console.log('af', getSlot1(stipBTC).tickRatio / 1e18);
         // console.logInt(getSlot1(stipBTC).tick);

@@ -11,8 +11,6 @@ import '../interfaces/synth/ISynthState.sol';
 
 import './Position.sol';
 
-import 'forge-std/console.sol';
-
 library ClaimLogic {
     using SafeCast for uint;
     using SafeCast for int;

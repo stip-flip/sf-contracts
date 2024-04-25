@@ -23,6 +23,7 @@ contract PoolFactoryTest is Base {
             address(mockOracle),
             1,
             'TST',
+            'TST',
             'Testing',
             true,
             IOracleView.Leverage.NONE
@@ -238,12 +239,12 @@ contract PoolFactoryTest is Base {
             ((svBeforeAccFR * 12_00) / 1e4); // accumulated negative funding rate
 
         console.log('positionPnlAfterExit', positionPnlAfterExit);
-        Exit.PreviewResult memory r = synth.previewExit(
-            -int(synth.balanceOf(vm.addr(2))) // by passing it as negative, we swap the derivative
-        );
-        // console.log('liquidityMoved', liquidityMoved);
-        console.log('feeAmount', r.feeAmount);
-        console.log('frAfter', uint80(-r.frAfter));
+        // Exit.PreviewResult memory r = synth.previewExit(
+        //     -int(synth.balanceOf(vm.addr(2))) // by passing it as negative, we swap the derivative
+        // );
+        // // console.log('liquidityMoved', liquidityMoved);
+        // console.log('feeAmount', r.feeAmount);
+        // console.log('frAfter', uint80(-r.frAfter));
         // console.log('pnl_', uint(-pnl_));
         exitAndClaim(synth.balanceOf(vm.addr(2)), vm.addr(2));
         uint oracleBalanceAfterExit = address(mockOracle).balance;

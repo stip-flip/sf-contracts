@@ -67,15 +67,24 @@ contract SynthFactory is ISynthFactory, IImplementor, NoDelegateCall {
 
         name = string(abi.encodePacked(name, exponent));
 
+        string memory symbol = long
+            ? string(abi.encodePacked('S-', name))
+            : string(abi.encodePacked('F-', name));
+
+        name = long
+            ? string(abi.encodePacked('Stip-', name))
+            : string(abi.encodePacked('Flip-', name));
+
         synth = address(
             new ERC1967(
                 synthImplementation,
                 abi.encodeWithSignature(
-                    'initialize(uint24,address,uint8,string,string,bool,uint8)',
+                    'initialize(uint24,address,uint8,string,string,string,bool,uint8)',
                     swapFees,
                     address(oracle),
                     oracleSlot,
                     name,
+                    symbol,
                     description,
                     long,
                     leverage

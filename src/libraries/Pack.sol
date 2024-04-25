@@ -1,7 +1,6 @@
 pragma solidity ^0.8.6;
 
 library Pack {
-    int24 constant MIN_INT24 = -8388608;
     int24 constant MAX_INT24 = 8388607;
 
     uint24 constant MAX_UINT24 = 0xFFFFFF;
@@ -21,7 +20,7 @@ library Pack {
             (bytes32(int24AsUint) << 160);
     }
 
-    // Function to unpack a byte32 into an uint96 and an int24
+    // Function to unpack a byte32 into an int24 and an address
     function unpack(bytes32 _bytes) internal pure returns (int24, address) {
         address _address = address(uint160(uint256(_bytes)));
         int24 _int24 = int24(uint24((uint256(_bytes) >> 160) & MAX_UINT24));

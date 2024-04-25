@@ -13,7 +13,7 @@ function addressToString(address a) pure returns (string memory) {
     return Strings.toHexString(uint(uint160(a)), 20);
 }
 
-contract PoolScript is Script {
+contract SynthScript is Script {
     IOracleView cryptoOracle =
         IOracleView(
             vm.envAddress(
@@ -31,11 +31,11 @@ contract PoolScript is Script {
             abi.encodePacked(
                 './addresses/',
                 Strings.toString(block.chainid),
-                '/pool'
+                '/synth'
             )
         );
 
-    SynthFactory factory = new SynthFactory();
+    SynthFactory factory;
 
     function fillMarket(address pool) public {
         // Synth(pool).mint{value: 1 ether}(300, vm.envAddress('BOT_ADDRESS'));
@@ -50,7 +50,7 @@ contract PoolScript is Script {
         bool leveraged,
         string memory name,
         string memory description
-    ) public {
+    ) internal {
         address synth = factory.createSynth(
             cryptoOracle,
             slot,
@@ -61,7 +61,10 @@ contract PoolScript is Script {
             IOracleView.Leverage.NONE
         );
 
-        vm.writeLine(path, string(abi.encodePacked(name, ': ')));
+        vm.writeLine(
+            path,
+            string(abi.encodePacked(long ? 'Stip-' : 'Flip-', name, ': '))
+        );
         vm.writeLine(path, addressToString(address(synth)));
 
         if (!leveraged) return;
@@ -76,11 +79,13 @@ contract PoolScript is Script {
             IOracleView.Leverage.SQUARED
         );
 
-        vm.writeLine(path, string(abi.encodePacked(name, '^2: ')));
+        vm.writeLine(
+            path,
+            string(abi.encodePacked(long ? 'Stip-' : 'Flip-', name, '^2: '))
+        );
         vm.writeLine(path, addressToString(address(synthSquared)));
 
         // create it again cubed
-
         address synthCubed = factory.createSynth(
             cryptoOracle,
             slot,
@@ -91,15 +96,20 @@ contract PoolScript is Script {
             IOracleView.Leverage.CUBED
         );
 
-        vm.writeLine(path, string(abi.encodePacked(name, '^3: ')));
+        vm.writeLine(
+            path,
+            string(abi.encodePacked(long ? 'Stip-' : 'Flip-', name, '^3: '))
+        );
         vm.writeLine(path, addressToString(address(synthCubed)));
     }
 
     function run() public {
         vm.startBroadcast();
-        // SynthFactory factory = SynthFactory(vm.envAddress('POOL_FACTORY'));
+        // factory = SynthFactory(vm.envAddress('SYNTH_FACTORY'));
+        factory = new SynthFactory();
 
-        vm.writeLine(path, 'POOL_FACTORY: ');
+        vm.writeLine(path, '--------------------------------------');
+        vm.writeLine(path, 'SYNTH_FACTORY: ');
         vm.writeLine(path, addressToString(address(factory)));
 
         console.log('Oracle address: ', addressToString(address(cryptoOracle)));
