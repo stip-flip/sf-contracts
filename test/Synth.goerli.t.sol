@@ -9,6 +9,7 @@ import '../src/test/MockERC20.sol';
 
 import '../src/test/MockOracle.sol';
 import '../src/oracles/Oracle.sol';
+import '@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol';
 
 import 'forge-std/Test.sol';
 
@@ -17,10 +18,12 @@ address constant FLIP_BTC = 0xB22116816A1ba29A0eEAB97b0FE9882e526724D1;
 address constant STIP_ETH = 0x019F644ED860908362998c9A4497F9c07404c13E;
 address constant FLIP_ETH = 0x8435ac813Bedf8db012C53fA6CA7991c90EB6A1b;
 address constant STIP_DOGE = 0x7C9a6197794E428bfFA85Af39fD2aE9F59fE2c4f;
-address constant STIP_XMR = 0x8eDFD48A5a9dD14251e917157fceac932E2F36D8;
+address constant STIP_XMR = 0xea70C7fF9eBAf7d9bA97aE966E669314a8710f85;
 address constant STIP_SOL = 0x0Fc196BdDE2517b7c7e6E1436D0e7F8a3F8AFd2c;
 address constant STIP_BNB = 0xfD0F063b3df0F6A91742F467F6dC9B68038B98dB;
 address constant STIP_ADA = 0x77df5538fd71B5D35654a48D20A61753a022ab17;
+
+address constant _WETC9 = 0x1953cab0E5bFa6D4a9BaD6E05fD46C1CC6527a5a;
 
 address constant STIP_DGS1 = 0x0C26f76469Df22Becc6702607A7C0A571012Af0A;
 
@@ -57,7 +60,7 @@ contract SynthGoerli is Test {
 
     function setUp() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'), 11099575);
+        uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         // uint mordorFork = vm.createFork(vm.envString('RPC_MORDOR'));
         vm.selectFork(mordorFork);
         stipBTC = Synth(STIP_BTC);
@@ -78,6 +81,7 @@ contract SynthGoerli is Test {
         ERC1967(payable(STIP_ETH)).upgradeTo(address(new Synth()));
         ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
         ERC1967(payable(STIP_SOL)).upgradeTo(address(new Synth()));
+        ERC1967(payable(STIP_XMR)).upgradeTo(address(new Synth()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         // deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);
@@ -109,23 +113,64 @@ contract SynthGoerli is Test {
             );
     }
 
-    function testClean() public {
-        vm.startPrank(vm.envAddress('BOT_ADDRESS'));
-        // vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+    bytes[] data;
 
+    function testClean() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        // vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+        uint24 fee = 3000;
         TraderPeriphery periphery = TraderPeriphery(payable(PERIPHERY));
+        address ROUTER = 0x9598EAe74B665E4064EFb2a7717B68b8A4318B7E;
+
+        // stipXMR.approve(ROUTER, 1 ether);
+        uint allowance = stipXMR.allowance(
+            vm.envAddress('DEPLOYER_ADDRESS'),
+            ROUTER
+        );
+
+        console.log('allowance', allowance);
+
+        bytes memory reversePath = abi.encodePacked(STIP_XMR, fee, _WETC9);
+
+        ISwapRouter router = ISwapRouter(ROUTER);
+
+        // data.push(
+        //     abi.encodeWithSelector(
+        //         router.exactInput.selector,
+        //         ISwapRouter.ExactInputParams({
+        //             path: reversePath,
+        //             recipient: vm.addr(1),
+        //             deadline: block.timestamp + 100,
+        //             amountIn: 0.1 ether,
+        //             amountOutMinimum: 0
+        //         })
+        //     )
+        // );
+
+        // router.multicall(data);
+
+        router.exactInput(
+            ISwapRouter.ExactInputParams({
+                path: reversePath,
+                recipient: vm.addr(1),
+                deadline: block.timestamp + 100,
+                amountIn: 0.1 ether,
+                amountOutMinimum: 0
+            })
+        );
+
+        // swapRouter.multicall
 
         // enterees.push(vm.envAddress('DEPLOYER_ADDRESS'));
         // exitees.push(vm.envAddress('DEPLOYER_ADDRESS'));
 
         // periphery.claimAllSwap(enterees, exitees, 118, FLIP_BTC);
-        // bytes32 mintee = stipSOL.pack(500, vm.envAddress('DEPLOYER_ADDRESS'));
+        // bytes32 mintee1 = stipSOL.pack(400, vm.envAddress('DEPLOYER_ADDRESS'));
+        // mintees.push(mintee1);
+        // bytes32 mintee2 = stipSOL.pack(500, vm.envAddress('DEPLOYER_ADDRESS'));
+        // mintees.push(mintee2);
 
-        console.log('ok');
-
-        // mintees.push(mintee);
-
-        stipSOL.previewEnter(1 ether);
+        // stipSOL.previewEnter(1 ether);
         // console.log(
         //     'balance',
         //     flipBTC.balanceOf(vm.envAddress('DEPLOYER_ADDRESS'))
@@ -135,7 +180,18 @@ contract SynthGoerli is Test {
         // stipSOL.claimAllPosition(mintees, burnees, 261, 0);
 
         // periphery.claimAllPosition(mintees, burnees, 261, address(stipSOL));
-        // periphery.claimAllSwap(enterees, exitees, 876, STIP_BTC);
+
+        // check what happened here!!!!!
+        // periphery.claimAllSwap(enterees, exitees, 281, STIP_XMR);
+
+        // console.log(getSlot0(stipXMR).totalLiquidities);
+        // console.log('poolDebt', stipXMR.poolDebt());
+        // console.log('----------claimAllPosition---------');
+
+        // periphery.claimAllPosition(mintees, burnees, 281, STIP_XMR);
+
+        // console.log(getSlot0(stipXMR).totalLiquidities);
+        // console.log('poolDebt', stipXMR.poolDebt());
         // console.log('af', getSlot1(stipBTC).tickRatio / 1e18);
         // console.logInt(getSlot1(stipBTC).tick);
 

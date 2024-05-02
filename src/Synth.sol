@@ -65,7 +65,7 @@ contract Synth is ISynth, IERC20 {
     // this let us compute their PnL easily.
     mapping(address => uint) internal averageSharesValue;
 
-    mapping(address => uint) internal nonces;
+    mapping(address => uint) public nonces;
 
     mapping(int24 => Tick.Info) internal ticks;
 
@@ -206,7 +206,6 @@ contract Synth is ISynth, IERC20 {
         uint96 claimFee
     ) external override returns (ClaimLogic.ClaimPositionState memory state) {
         rebalance();
-
         state.lastRound = oracle.getLastRound();
         state.round = round;
 
@@ -490,6 +489,7 @@ contract Synth is ISynth, IERC20 {
             if (claimAllowance[bytes20(from)][msg.sender] != round) return;
 
             uint128 shares_ = exits[round][from];
+
             uint96 sv = uint96(sharesValue(shares_));
 
             uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
@@ -854,6 +854,7 @@ contract Synth is ISynth, IERC20 {
                 poolDebt = uint96(amountToSwap) - liquidityMoved;
             } else {
                 slot0.totalLiquidities += liquidityMoved;
+                poolDebt = 0;
             }
         } else if (amountToSwap < 0) {
             //if the swap result in a release of active liquidities, the debt has been resolved
@@ -972,34 +973,34 @@ contract Synth is ISynth, IERC20 {
             balanceOf(msg.sender)
         );
 
-        return _transferShares(to, scaled);
-    }
-
-    function _transferShares(address to, uint amount) public returns (bool) {
-        // just let it underflow if amount is too high
-        shares[msg.sender] -= amount;
+        // just let it underflow if scaled is too high
+        shares[msg.sender] -= scaled;
 
         averageSharesValue[to] = _averageSharesValueOnTransfer(
             msg.sender,
             to,
-            amount
+            scaled
         );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
-            shares[to] += amount;
+            shares[to] += scaled;
         }
 
-        emit Transfer(msg.sender, to, amount);
+        emit Transfer(msg.sender, to, scaled);
 
         return true;
     }
 
     function transferFrom(
         address from,
-        address recipient,
+        address to,
         uint amount
     ) public override returns (bool) {
+        uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
+
+        if (allowed != type(uint).max)
+            allowance[from][msg.sender] = allowed - amount;
         // translate the amount passed in to shares or scaled tokens
         uint scaled = FixedPointMathLib.mulDivDown(
             amount,
@@ -1007,34 +1008,21 @@ contract Synth is ISynth, IERC20 {
             balanceOf(from)
         );
 
-        return _transferSharesFrom(from, recipient, scaled);
-    }
-
-    function _transferSharesFrom(
-        address from,
-        address to,
-        uint amount
-    ) internal returns (bool) {
-        uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
-
-        if (allowed != type(uint).max)
-            allowance[from][msg.sender] = allowed - amount;
-
-        // just let it underflow if amount is higher than balance
-        shares[from] -= amount;
+        // just let it underflow if scaled is higher than balance
+        shares[from] -= scaled;
 
         averageSharesValue[to] = _averageSharesValueOnTransfer(
             from,
             to,
-            amount
+            scaled
         );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
-            shares[to] += amount;
+            shares[to] += scaled;
         }
 
-        emit Transfer(from, to, amount);
+        emit Transfer(from, to, scaled);
 
         return true;
     }

@@ -375,6 +375,8 @@ library ClaimLogic {
                 p.totalLiquidities + p.poolDebt
             )
             .i96();
+
+        console.logInt(traderPnL);
         // apply the pool debt to the shares value
         uint96 svWithDebt = FixedPointMathLib
             .mulDivDown(
