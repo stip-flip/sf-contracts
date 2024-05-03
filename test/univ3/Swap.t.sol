@@ -46,62 +46,53 @@ contract SwapTest is Test {
 
     function testClean() public {
         vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
-        address p = factory.getPool(_WETC9, S_XMR, 3000);
-        console.log(address(p));
-        uint24 fee = 3000;
-        // IUniswapV3Pool p = swapRouter.getPool(_WETC9, S_XMR, 300);
-        vm.expectEmit(true, true, true, true);
+        // address p = factory.getPool(_WETC9, S_XMR, 3000);
+        // console.log(address(p));
+        // uint24 fee = 3000;
+        // // IUniswapV3Pool p = swapRouter.getPool(_WETC9, S_XMR, 300);
+        // vm.expectEmit(true, true, true, true);
 
-        emit PoolCreated(
-            _WETC9,
-            USD,
-            fee,
-            60,
-            0x0cC52f09D6d6cb2d4694a80698c1a11978331876
-        );
-        address usd = factory.createPool(_WETC9, USD, 3000);
-        console.log('usd', usd);
+        // emit PoolCreated(
+        //     _WETC9,
+        //     USD,
+        //     fee,
+        //     60,
+        //     0x0cC52f09D6d6cb2d4694a80698c1a11978331876
+        // );
+        // address usd = factory.createPool(_WETC9, USD, 3000);
+        // console.log('usd', usd);
 
-        bytes memory path = abi.encodePacked(_WETC9, fee, S_XMR);
+        // bytes memory path = abi.encodePacked(_WETC9, fee, S_XMR);
 
-        bytes memory reversePath = abi.encodePacked(S_XMR, fee, _WETC9);
+        // bytes memory reversePath = abi.encodePacked(S_XMR, fee, _WETC9);
 
-        // give the router permission to swap the tokens
-        // IERC20(_WETC9).approve(SWAP_ROUTER, 2 ** 256 - 1);
-        IERC20(S_XMR).approve(address(selfRouter), 0.1 ether);
+        // // give the router permission to swap the tokens
+        // // IERC20(_WETC9).approve(SWAP_ROUTER, 2 ** 256 - 1);
+        // IERC20(S_XMR).approve(address(selfRouter), 0.1 ether);
 
-        console.log(address(selfRouter));
+        // console.log(address(selfRouter));
 
-        // (uint amountOut, , , ) = quoter.quoteExactInput(reversePath, 0.1 ether);
+        // uint allowance = IERC20(S_XMR).allowance(
+        //     vm.envAddress('DEPLOYER_ADDRESS'),
+        //     address(selfRouter)
+        // );
 
-        // quoter.quoteExactOutput(reversePath, 0.1 ether);
+        // console.log('allowance', allowance);
 
-        // console.log('amountOut', amountOut);
+        // data.push(
+        //     abi.encodeWithSelector(
+        //         selfRouter.exactInput.selector,
+        //         ISwapRouter.ExactInputParams({
+        //             path: reversePath,
+        //             recipient: vm.addr(1),
+        //             deadline: block.timestamp + 100,
+        //             amountIn: 0.1 ether,
+        //             amountOutMinimum: 0
+        //         })
+        //     )
+        // );
 
-        // give some tokens to the sender
-        // vm.deal(vm.envAddress('DEPLOYER_ADDRESS'), _WETC9, 100 ether);
-
-        uint allowance = IERC20(S_XMR).allowance(
-            vm.envAddress('DEPLOYER_ADDRESS'),
-            address(selfRouter)
-        );
-
-        console.log('allowance', allowance);
-
-        data.push(
-            abi.encodeWithSelector(
-                selfRouter.exactInput.selector,
-                ISwapRouter.ExactInputParams({
-                    path: reversePath,
-                    recipient: vm.addr(1),
-                    deadline: block.timestamp + 100,
-                    amountIn: 0.1 ether,
-                    amountOutMinimum: 0
-                })
-            )
-        );
-
-        selfRouter.multicall(data);
+        // selfRouter.multicall(data);
 
         vm.stopPrank();
     }

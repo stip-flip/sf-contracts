@@ -490,6 +490,7 @@ contract Synth is ISynth, IERC20 {
 
             uint128 shares_ = exits[round][from];
 
+            // not using sharesValueWithRebalance because we just rebalanced
             uint96 sv = uint96(sharesValue(shares_));
 
             uint96 asv = uint96((shares_ * averageSharesValue[from]) / WAD);
@@ -719,6 +720,7 @@ contract Synth is ISynth, IERC20 {
             return;
         }
 
+        // not using sharesValueWithRebalance because we just rebalanced
         uint96 sv = sharesValue(shares_).u96();
 
         uint96 asv = FixedPointMathLib
