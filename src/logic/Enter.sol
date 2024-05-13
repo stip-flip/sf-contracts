@@ -208,8 +208,6 @@ library Enter {
         uint8 decimals;
         uint24 fee;
         uint64 price;
-        uint64 lastPrice;
-        int96 accFR;
     }
 
     struct PreviewState {
@@ -221,7 +219,6 @@ library Enter {
     struct PreviewResult {
         int swapOut;
         uint96 feeAmount;
-        int80 frAfter;
     }
 
     function preview(
@@ -269,35 +266,5 @@ library Enter {
                 )
             );
         }
-
-        SwapLogic.PreviewSwapState memory swapState = SwapLogic
-            .PreviewSwapState({
-                amountSpecifiedRemaining: 0, // setted up in the preview function
-                tick: slot1.tick,
-                tickRatio: slot1.tickRatio
-            });
-
-        state.liquidityToMove = LiquidityMath.rebalance(
-            slot0.totalLiquidities,
-            params.lastPrice,
-            params.price
-        );
-
-        swapState = SwapLogic.previewSwap(
-            ticks,
-            tickBitmap,
-            swapState,
-            SwapLogic.PreviewSwapParams({
-                pnl: slot0.pnl,
-                amountToSwap: int96(state.liquidities) -
-                    int96(r.feeAmount) +
-                    state.liquidityToMove +
-                    params.accFR,
-                frLimit: type(int80).max,
-                tickSpacing: 10
-            })
-        );
-
-        r.frAfter = swapState.tick.iToFR();
     }
 }

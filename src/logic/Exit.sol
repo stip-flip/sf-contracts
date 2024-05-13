@@ -23,20 +23,17 @@ library Exit {
         int swapIn;
         uint sharesBalance;
         uint balance;
-        uint averageSharesValue;
-        uint128 pnl;
         uint24 fee;
         uint64 price;
+        uint96 totalLiquidities;
         int96 accFR;
         uint96 poolDebt;
-        uint96 totalLiquidities;
         uint8 decimals;
     }
 
     struct PreviewResult {
         int swapOut;
         uint96 feeAmount;
-        int80 frAfter;
     }
 
     function preview(
@@ -70,58 +67,6 @@ library Exit {
                 )
             );
         }
-
-        int96 priceRebalance = LiquidityMath.rebalance(
-            params.totalLiquidities,
-            slot2.lastPrice,
-            params.price
-        );
-
-        r.frAfter = previewSwap(
-            slot1,
-            ticks,
-            tickBitmap,
-            params,
-            FixedPointMathLib
-                .iMulDivDown(
-                    -priceRebalance - params.accFR - liquidities,
-                    params.totalLiquidities,
-                    params.totalLiquidities + params.poolDebt
-                )
-                .i96()
-        );
-    }
-
-    // @todo check if that function is a duplicate to SwapLogic.PreviewSwap
-    function previewSwap(
-        ISynthState.Slot1 storage slot1,
-        mapping(int24 => Tick.Info) storage ticks,
-        mapping(int16 => uint) storage tickBitmap,
-        PreviewParams memory params,
-        int96 amountToSwap
-    ) internal view returns (int80) {
-        // compute the fr after such a swap
-        SwapLogic.PreviewSwapState memory state = SwapLogic.PreviewSwapState({
-            amountSpecifiedRemaining: 0, // setted up in the preview function
-            tick: slot1.tick,
-            tickRatio: slot1.tickRatio
-        });
-
-        return
-            SwapLogic
-                .previewSwap(
-                    ticks,
-                    tickBitmap,
-                    state,
-                    SwapLogic.PreviewSwapParams({
-                        pnl: params.pnl,
-                        amountToSwap: amountToSwap,
-                        frLimit: type(int80).min,
-                        tickSpacing: 10
-                    })
-                )
-                .tick
-                .iToFR();
     }
 
     function _liquidities(

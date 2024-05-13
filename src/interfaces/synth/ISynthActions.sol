@@ -75,4 +75,12 @@ interface ISynthActions {
     function exit(uint amount, address claimer) external;
 
     function claimExit(uint64 round, address recipient) external;
+
+    function transferShares(address to, uint shares_) external returns (bool);
+
+    function transferSharesFrom(
+        address from,
+        address to,
+        uint shares_
+    ) external returns (bool);
 }

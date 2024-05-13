@@ -443,8 +443,8 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice used to bundle multiple entries/exits in a single call
-    /// we can avoid doing a swap/trade and have it done once for all following trades
-    /// we then mint/burn the shares for each trader
+    /// the advantage is that we can avoid doing a swap for each trade and have it done once for all trades
+    /// then mint/burn the shares for each trader
     /// @param enterees the address of all round enterers
     /// @param exitees the address of all round exiters
     /// @param round the round for which the claim is made
@@ -567,9 +567,7 @@ contract Synth is ISynth, IERC20 {
                     swapIn: swapIn,
                     decimals: oracle.getDecimals(oracleSlot),
                     fee: fee,
-                    accFR: _accumulatedFR(),
-                    price: getPrice(),
-                    lastPrice: slot2.lastPrice
+                    price: getPrice()
                 })
             );
     }
@@ -661,10 +659,8 @@ contract Synth is ISynth, IERC20 {
                     swapIn: swapIn,
                     sharesBalance: shares[msg.sender],
                     balance: balanceOf(msg.sender),
-                    averageSharesValue: averageSharesValue[msg.sender],
                     fee: fee,
                     price: getPrice(),
-                    pnl: slot0.pnl,
                     totalLiquidities: slot0.totalLiquidities,
                     accFR: _accumulatedFR(),
                     poolDebt: poolDebt,
@@ -926,13 +922,16 @@ contract Synth is ISynth, IERC20 {
             );
     }
 
+    /// @notice approve a spender to spend a certain amount of shares on behalf of the owner
+    /// @param spender the address of the spender
+    /// @param shares_ the amount of shares to approve
     function approve(
         address spender,
-        uint amount
+        uint shares_
     ) public override returns (bool) {
-        allowance[msg.sender][spender] = amount;
+        allowance[msg.sender][spender] = shares_;
 
-        emit Approval(msg.sender, spender, amount);
+        emit Approval(msg.sender, spender, shares_);
 
         return true;
     }
@@ -948,7 +947,7 @@ contract Synth is ISynth, IERC20 {
             );
     }
 
-    /// @notice get the shares value, while applying a virtual rebalancing to the pool before, ie updating the accumulated FR and price change
+    /// @notice get the shares value, while applying a virtual rebalancing to the pool, ie updating the accumulated FR and price change
     function sharesValueWithRebalance(
         uint shares_
     ) public view returns (uint96) {
@@ -968,28 +967,35 @@ contract Synth is ISynth, IERC20 {
     }
 
     function transfer(address to, uint amount) public override returns (bool) {
-        // translate the amount passed in to shares or scaled tokens
-        uint scaled = FixedPointMathLib.mulDivDown(
+        // translate the amount passed in to shares
+        uint shares_ = FixedPointMathLib.mulDivDown(
             amount,
             shares[msg.sender],
             balanceOf(msg.sender)
         );
 
-        // just let it underflow if scaled is too high
-        shares[msg.sender] -= scaled;
+        return transferShares(to, shares_);
+    }
+
+    function transferShares(
+        address to,
+        uint shares_
+    ) public override returns (bool) {
+        // just let it underflow if shares is too high
+        shares[msg.sender] -= shares_;
 
         averageSharesValue[to] = _averageSharesValueOnTransfer(
             msg.sender,
             to,
-            scaled
+            shares_
         );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
-            shares[to] += scaled;
+            shares[to] += shares_;
         }
 
-        emit Transfer(msg.sender, to, scaled);
+        emit Transfer(msg.sender, to, shares_);
 
         return true;
     }
@@ -999,32 +1005,40 @@ contract Synth is ISynth, IERC20 {
         address to,
         uint amount
     ) public override returns (bool) {
-        uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
-
-        if (allowed != type(uint).max)
-            allowance[from][msg.sender] = allowed - amount;
-        // translate the amount passed in to shares or scaled tokens
-        uint scaled = FixedPointMathLib.mulDivDown(
+        // translate the amount passed in to shares
+        uint shares_ = FixedPointMathLib.mulDivDown(
             amount,
             shares[from],
             balanceOf(from)
         );
 
-        // just let it underflow if scaled is higher than balance
-        shares[from] -= scaled;
+        return transferSharesFrom(from, to, shares_);
+    }
+
+    function transferSharesFrom(
+        address from,
+        address to,
+        uint shares_
+    ) public override returns (bool) {
+        uint allowed = allowance[from][msg.sender]; // Saves gas for limited approvals.
+        if (allowed != type(uint).max)
+            allowance[from][msg.sender] = allowed - shares_;
+
+        // just let it underflow if shares is higher than balance
+        shares[from] -= shares_;
 
         averageSharesValue[to] = _averageSharesValueOnTransfer(
             from,
             to,
-            scaled
+            shares_
         );
         // Cannot overflow because the sum of all user
         // balances can't exceed the max uint256 value.
         unchecked {
-            shares[to] += scaled;
+            shares[to] += shares_;
         }
 
-        emit Transfer(from, to, scaled);
+        emit Transfer(from, to, shares_);
 
         return true;
     }
@@ -1044,6 +1058,7 @@ contract Synth is ISynth, IERC20 {
         }
     }
 
+    /// @notice permit a spender to spend a certain amount of shares on behalf of the owner
     function permit(
         address owner,
         address spender,
