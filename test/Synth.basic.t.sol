@@ -65,7 +65,7 @@ contract SynthBasicTest is Base {
         vm.prank(vm.addr(1));
         synth.enter{value: 1 ether}(vm.addr(1));
 
-        uint64 round = mockOracle.getLastRound();
+        uint64 round = mockOracle.getLastRound(true);
 
         mockOracle.incrementRound();
 
@@ -92,7 +92,7 @@ contract SynthBasicTest is Base {
         vm.prank(vm.addr(1));
         synth.exit(balance, vm.addr(1));
 
-        uint64 round = mockOracle.getLastRound();
+        uint64 round = mockOracle.getLastRound(true);
 
         mockOracle.incrementRound();
 
@@ -115,7 +115,7 @@ contract SynthBasicTest is Base {
         vm.prank(vm.addr(1));
         synth.mint{value: 1 ether}(1200, vm.addr(2));
 
-        uint64 round = mockOracle.getLastRound();
+        uint64 round = mockOracle.getLastRound(true);
 
         mockOracle.incrementRound();
 
@@ -140,7 +140,7 @@ contract SynthBasicTest is Base {
         vm.prank(vm.addr(1));
         synth.burn(1200, 1 ether, vm.addr(1));
 
-        uint64 round = mockOracle.getLastRound();
+        uint64 round = mockOracle.getLastRound(true);
 
         mockOracle.incrementRound();
 

@@ -58,6 +58,8 @@ contract Oracle is IOracle {
     uint public totalMana;
 
     uint internal accBountyPerShare;
+    /// @notice the delay is used to avoid frontrunning by LP
+    uint24 public immutable delay;
 
     modifier onlyEOA() {
         // @todo remove this modifier for testing
@@ -69,13 +71,23 @@ contract Oracle is IOracle {
         _;
     }
 
+    /// @notice the constructor of the oracle, the oracle is initialized with a set of parameters
+    /// @param decimals_ the number of decimals for each slot
+    /// @param drops_ the drops, for example, if the frequency is daily, and we want to skip saturday and sunday, we would pass [6, 7]
+    /// @param modulo_ the modulo of the oracle, for example, if the frequency is daily, the modulo would be 7 for a week
+    /// @param initialized_ the timestamp at which the oracle was initialized, when is round 0 starting
+    /// @param frequency_ the frequency of the oracle, in seconds
+    /// @param roundDuration_ the duration of a round, in seconds
+    /// @param minStake_ the minimum stake required to submit a price
+    /// @param description_ the description of the oracle, where and when the data is coming from
     constructor(
         uint8[8] memory decimals_,
         uint8[] memory drops_,
         uint8 modulo_,
-        uint24 offset,
+        uint64 initialized_,
         uint24 frequency_,
         uint24 roundDuration_,
+        uint24 delay_,
         uint minStake_,
         string memory description_
     ) {
@@ -86,8 +98,8 @@ contract Oracle is IOracle {
         roundDuration = roundDuration_;
         minStake = minStake_;
         description = description_;
-        // substracting the frequency to make sure the 0 round is skipped
-        initialized = uint64(block.timestamp) - frequency_ + offset;
+        initialized = initialized_;
+        delay = delay_;
     }
 
     function isRoundAllowed(uint64 round) public view returns (bool isAllowed) {
@@ -104,11 +116,37 @@ contract Oracle is IOracle {
         return _decimals[slot];
     }
 
-    /// @notice returns the last round for which a price is available
-    function getLastRound() public view override returns (uint64 lastRound) {
-        lastRound =
-            (uint64(block.timestamp) - (initialized + roundDuration)) /
-            frequency;
+    /// @notice returns the current round, for which we might not have a price yet
+    /// @dev used for position and swap
+    function getRound(
+        bool withDelay
+    ) public view override returns (uint64 round) {
+        if (withDelay) {
+            return
+                (uint64(block.timestamp + roundDuration + delay) -
+                    initialized) / frequency;
+        } else {
+            return
+                (uint64(block.timestamp + roundDuration) - initialized) /
+                frequency;
+        }
+    }
+
+    /// @notice returns the last completed round for which a price is available
+    /// @dev used for claim position and claim swap
+    function getLastRound(
+        bool withDelay
+    ) public view override returns (uint64 lastRound) {
+        if (withDelay) {
+            lastRound =
+                (uint64(block.timestamp) -
+                    (initialized + roundDuration + delay)) /
+                frequency;
+        } else {
+            lastRound =
+                (uint64(block.timestamp) - (initialized + roundDuration)) /
+                frequency;
+        }
 
         while (!isRoundAllowed(lastRound)) {
             lastRound--;
@@ -122,12 +160,6 @@ contract Oracle is IOracle {
         if ((uint64(block.timestamp) - initialized) % frequency > roundDuration)
             return 0;
         return uint64(lastRound);
-    }
-
-    /// @notice returns the round timestamp for which a price is expected
-    /// a round price is only valid for this particular timestamp
-    function getRoundTimestamp(uint64 round) public view returns (uint64) {
-        return initialized + round * frequency;
     }
 
     function getSlots(
@@ -297,7 +329,7 @@ contract Oracle is IOracle {
     /// a cooldown period of 2 rounds is applied to allow liquidator to liquidate bad actors
     /// @param amount the amount of stake to withdraw
     function withdraw(uint256 amount, address recipient) public override {
-        uint64 lastRound = getLastRound();
+        uint64 lastRound = getLastRound(false);
         require(amount <= stakes[msg.sender], 'LOW');
         require(submitters[lastRound - 2][msg.sender] == 0, 'L');
         require(submitters[lastRound - 1][msg.sender] == 0, 'L');
@@ -379,9 +411,8 @@ contract Oracle is IOracle {
 
     /// @notice slashing is called by the liquidator function, for any submitter that is outside the accepted price
     /// MANA gets back to 0, the stake is slashed pro-rata to the price deviation
-    /// the amount slashed is distributed as a bounty for the other data providers
     /// the pending rewards of the slashee is distributed to the other data providers
-    /// the amount slashed will go to the liquidator, the bounty unclaimed will be distributed to the other data provider
+    /// the amount slashed will go to the liquidator
     function slash(
         address user,
         uint24 divergeance

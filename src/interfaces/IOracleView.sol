@@ -7,7 +7,11 @@ interface IOracleView {
         CUBED
     }
 
-    function getLastRound() external view returns (uint64 lastRound);
+    function getRound(bool withDelay) external view returns (uint64 round);
+
+    function getLastRound(
+        bool withDelay
+    ) external view returns (uint64 lastRound);
 
     function getDecimals(uint8 slot) external view returns (uint8);
 

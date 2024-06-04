@@ -26,19 +26,26 @@ contract OracleRewardTest is Test {
 
         // the round should start at 00:00 UTC, offset the initializing by the appropriate time
         // since the round 0 last 24 hour, make sure round 1 start at 00:00 UTC
-        offset = ((24 + (24 - hour)) % 24) * 3600;
+        offset = hour * 3600;
 
         console.log('offset', offset / 3600);
 
-        offset -= secondsSinceLastHour;
+        offset += secondsSinceLastHour;
+
+        uint24 frequency = 24 hours;
+
+        uint64 initialized = uint64(block.timestamp) - offset;
+
+        console.log('initialized', initialized, uint64(block.timestamp));
 
         oracle = new Oracle(
             [6, 3, 3, 8, 4, 4, 4, 8],
             drops,
             0, // ignore modulo if there is no drops
-            offset,
+            initialized,
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
+            5 minutes, // 5 minutes delay for LP versus trader
             0.1 ether,
             'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );
@@ -48,7 +55,7 @@ contract OracleRewardTest is Test {
             deposit(vm.addr(i), 1 ether);
         }
 
-        vm.warp(block.timestamp + offset);
+        vm.warp(block.timestamp + ((24 * 3600) - offset));
     }
 
     function deposit(address from, uint amount) internal {
@@ -235,7 +242,7 @@ contract OracleRewardTest is Test {
     }
 
     function testWithdraw() public {
-        console.log('sp lastRound', oracle.getLastRound());
+        console.log('sp lastRound', oracle.getLastRound(false));
         setPrice(vm.addr(1));
 
         // now that some mana is present, let's distribute the rewards
@@ -291,5 +298,11 @@ contract OracleRewardTest is Test {
             1 ether,
             'balance = 1 ether'
         );
+    }
+
+    function testDepositAndWithdrawImmediately() public {
+        vm.warp(block.timestamp + 48 hours);
+        vm.startPrank(vm.addr(1));
+        oracle.withdraw(1 ether, vm.addr(1));
     }
 }

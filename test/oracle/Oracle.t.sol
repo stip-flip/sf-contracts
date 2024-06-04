@@ -36,7 +36,7 @@ contract OracleTest is Test {
 
         offset -= secondsSinceLastHour;
 
-        drops.push((3 + (7 - weekDay)) % 7);
+        // drops.push((3 + (7 - weekDay)) % 7);
         drops.push((6 + (7 - weekDay)) % 7);
         drops.push((7 + (7 - weekDay)) % 7);
 
@@ -44,14 +44,15 @@ contract OracleTest is Test {
             decimals,
             drops,
             7,
-            offset,
+            uint64(block.timestamp) - 24 hours + offset,
             24 hours, // 1 day frequency
             1 hours, // 1 hour round duration
+            5 minutes, // 5 minutes delay for LP versus trader
             0.1 ether,
             'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );
 
-        console.log(drops[0], drops[1], drops[2]);
+        console.log(drops[0], drops[1]);
 
         oracle.deposit{value: 0.1 ether}();
     }
@@ -161,6 +162,7 @@ contract OracleTest is Test {
             0,
             10 minutes, // 10 min frequency
             1 minutes, // 1 min round duration
+            1 minutes, // 1 min delay for LP versus trader
             0.1 ether,
             'ethereum-classic, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );

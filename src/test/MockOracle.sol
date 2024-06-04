@@ -55,7 +55,7 @@ contract MockOracle is IOracle {
         uint8 slot,
         bool long,
         Leverage leverage
-    ) external view returns (uint64 p) {
+    ) external view override returns (uint64 p) {
         return price;
     }
 
@@ -66,7 +66,13 @@ contract MockOracle is IOracle {
         return price;
     }
 
-    function getLastRound() external view override returns (uint64) {
+    function getRound(bool withDelay) external view override returns (uint64) {
+        return round - 1;
+    }
+
+    function getLastRound(
+        bool withDelay
+    ) external view override returns (uint64) {
         return round - 1;
     }
 

@@ -33,9 +33,15 @@ contract TreasuryOracleScript is Script {
 
         console.log(secondsSinceLastHour);
         // the round should start at 21:00 UTC, offset in hour
-        uint24 offset = (24 - ((21 + (24 - hour)) % 24)) * 3600;
+        int24 offset = int24(int(int8(hour) - 21) * int(3600));
 
-        offset -= secondsSinceLastHour;
+        offset += int24(secondsSinceLastHour);
+
+        int24 frequency = 24 hours;
+
+        uint64 initialized = uint64(
+            int64(uint64(block.timestamp)) - frequency - offset
+        );
 
         drops.push((6 + (7 - weekDay)) % 7);
         drops.push((7 + (7 - weekDay)) % 7);
@@ -44,9 +50,10 @@ contract TreasuryOracleScript is Script {
             [6, 6, 6, 6, 6, 6, 6, 6],
             drops,
             7,
-            offset,
-            24 hours, // 1 day frequency
+            initialized,
+            uint24(frequency), // 1 day frequency
             1 hours, // 1 hour round duration
+            5 minutes, // 5 minutes delay for LP versus trader
             0.1 ether,
             'DGS1MO, DGS6MO, DGS1, DGS2, DGS5, DGS10, DGS20, DGS30, daily frequency, data coming from fred.stlouisfed.org/'
         );

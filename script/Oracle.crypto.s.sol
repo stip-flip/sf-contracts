@@ -28,9 +28,10 @@ contract CryptoOracleScript is Script {
             [6, 4, 5, 7, 6, 6, 5, 7],
             drops,
             0,
-            0,
+            uint64(block.timestamp),
             10 minutes, // 10 min frequency
             1 minutes, // 1 min round duration
+            1 minutes, // 1 min delay for LP versus trader
             0.1 ether,
             'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price comming from coingecko.com/, price expressed in ETC, except for ETC'
         );

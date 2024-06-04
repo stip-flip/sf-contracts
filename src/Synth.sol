@@ -206,10 +206,10 @@ contract Synth is ISynth, IERC20 {
         uint96 claimFee
     ) external override returns (ClaimLogic.ClaimPositionState memory state) {
         rebalance();
-        state.lastRound = oracle.getLastRound();
+        state.lastRound = oracle.getLastRound(true);
         state.round = round;
 
-        if (state.lastRound <= state.round) return state;
+        require(state.lastRound > state.round, 'LRR');
 
         for (uint i = 0; i < mintees.length; i++) {
             state.tickAndOwner = mintees[i];
@@ -273,24 +273,18 @@ contract Synth is ISynth, IERC20 {
         require(msg.value > 0, 'NES');
         uint96 amountSent = uint96(msg.value);
 
-        uint64 oracleLastRound = oracle.getLastRound();
+        uint64 oracleRound = oracle.getRound(true);
 
         bytes32 packed = pack(positionTick, msg.sender);
 
         // lock the amount sent
-        mints[oracleLastRound][packed] = amountSent;
+        mints[oracleRound][packed] = amountSent;
 
         if (claimer != msg.sender) {
-            claimAllowance[packed][claimer] = oracleLastRound;
+            claimAllowance[packed][claimer] = oracleRound;
         }
 
-        emit Mint(
-            msg.sender,
-            positionTick,
-            oracleLastRound,
-            claimer,
-            amountSent
-        );
+        emit Mint(msg.sender, positionTick, oracleRound, claimer, amountSent);
     }
 
     function claimMint(
@@ -306,7 +300,7 @@ contract Synth is ISynth, IERC20 {
         uint96 amountSent = mints[round][tickAndFrom];
         require(amountSent > 0, 'NES');
 
-        uint64 lastRound = oracle.getLastRound();
+        uint64 lastRound = oracle.getLastRound(true);
 
         require(lastRound > round, 'NPR');
         // if the current round is higher than the entered round + 1, refund and cancel the entry
@@ -351,11 +345,14 @@ contract Synth is ISynth, IERC20 {
         uint128 shares_,
         address claimer
     ) external override {
-        uint64 oracleLastRound = oracle.getLastRound();
+        uint64 oracleLastRound = oracle.getRound(true);
         // get the position that is being burnt
-        Position.Info memory position = positions.get(msg.sender, positionTick);
-        if (shares_ == 0) shares_ = position.shares;
-        require(position.shares >= shares_, 'NES');
+        Position.Info memory position_ = positions.get(
+            msg.sender,
+            positionTick
+        );
+        if (shares_ == 0) shares_ = position_.shares;
+        require(position_.shares >= shares_, 'NES');
         bytes32 packed = pack(positionTick, msg.sender);
         // lock the amount sent
         burns[oracleLastRound][packed] = shares_;
@@ -380,7 +377,7 @@ contract Synth is ISynth, IERC20 {
         uint128 shares_ = burns[round][tickAndFrom];
         require(shares_ > 0, 'NES');
 
-        uint64 lastRound = oracle.getLastRound();
+        uint64 lastRound = oracle.getLastRound(true);
 
         require(lastRound > round, 'NPR');
 
@@ -433,7 +430,7 @@ contract Synth is ISynth, IERC20 {
         uint64[] calldata entries_,
         uint64[] calldata exits_,
         address recipient
-    ) external {
+    ) external override {
         for (uint i = 0; i < entries_.length; i++) {
             claimEnter(entries_[i], recipient);
         }
@@ -457,7 +454,7 @@ contract Synth is ISynth, IERC20 {
     ) external override {
         ClaimLogic.ClaimState memory state;
 
-        state.lastRound = oracle.getLastRound();
+        state.lastRound = oracle.getLastRound(false);
 
         // first of all rebalance the pool
         rebalance();
@@ -577,7 +574,7 @@ contract Synth is ISynth, IERC20 {
     function enter(address claimer) external payable override {
         require(msg.value > 0, 'NES');
         uint96 amountSent = uint96(msg.value);
-        uint64 oracleLastRound = oracle.getLastRound();
+        uint64 oracleLastRound = oracle.getRound(false);
         // lock the amount sent
         entries[oracleLastRound][msg.sender] += amountSent;
 
@@ -593,7 +590,7 @@ contract Synth is ISynth, IERC20 {
         uint96 amountSent = entries[round][msg.sender];
         require(amountSent > 0, 'NES');
 
-        uint64 lastRound = oracle.getLastRound();
+        uint64 lastRound = oracle.getLastRound(false);
 
         require(lastRound > round, 'NPR');
         // if the current round is higher than the entered round + 1, refund and cancel the entry
@@ -688,7 +685,7 @@ contract Synth is ISynth, IERC20 {
         // remove the shares from the sender balance, don't touch the total supply (keep them in the pool for now)
         shares[msg.sender] -= shares_;
 
-        uint64 oracleLastRound = oracle.getLastRound();
+        uint64 oracleLastRound = oracle.getRound(false);
 
         // lock the shares
         exits[oracleLastRound][msg.sender] += shares_;
@@ -703,18 +700,22 @@ contract Synth is ISynth, IERC20 {
     function claimExit(uint64 round, address recipient) public override {
         uint128 shares_ = exits[round][msg.sender];
 
+        uint64 lastRound = oracle.getLastRound(false);
+
         require(shares_ > 0, 'NES');
         // if the lastround is not higher than round, the claim is too soon
-        require(oracle.getLastRound() > round, 'NPR');
+        require(lastRound > round, 'NPR');
 
         // if the current round is higher than the entered round + 1, refund and cancel the exit
-        if (oracle.getLastRound() != (round + 1)) {
+        if (lastRound != (round + 1)) {
             // refund the shares
             shares[msg.sender] += shares_;
             delete exits[round][msg.sender];
             emit ClaimedExit(msg.sender, recipient, round);
             return;
         }
+
+        rebalance();
 
         // not using sharesValueWithRebalance because we just rebalanced
         uint96 sv = sharesValue(shares_).u96();

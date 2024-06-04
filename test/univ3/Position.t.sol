@@ -1,6 +1,7 @@
 pragma solidity ^0.8.0;
 
 import '@uniswap/v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol';
+import '@uniswap/v3-periphery/contracts/interfaces/IMulticall.sol';
 // import '@uniswap/v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol';
 import '@uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol';
 
@@ -46,7 +47,9 @@ contract SwapTest is Test {
                 1 * 2 ** 96
             )
         );
+
         (, int24 tick, , , , , ) = pool.slot0();
+
         console.log('tick');
         console.logInt(tick);
         console.logInt(tick % 60);
@@ -54,21 +57,21 @@ contract SwapTest is Test {
 
         console.logInt(tick - mod);
 
-        IERC20(WETC9).approve(NON_FUNGIBLE_POSITION_MANAGER, type(uint).max);
+        // IERC20(WETC9).approve(NON_FUNGIBLE_POSITION_MANAGER, type(uint).max);
         IERC20(STIP_USD).approve(NON_FUNGIBLE_POSITION_MANAGER, type(uint).max);
 
         // set some WETC9 balance
-        deal(WETC9, vm.envAddress('DEPLOYER_ADDRESS'), 1 ether);
+        // deal(WETC9, vm.envAddress('DEPLOYER_ADDRESS'), 1 ether);
 
-        uint etcBalance = IERC20(WETC9).balanceOf(
-            vm.envAddress('DEPLOYER_ADDRESS')
-        );
+        // uint etcBalance = IERC20(WETC9).balanceOf(
+        //     vm.envAddress('DEPLOYER_ADDRESS')
+        // );
 
         uint usdBalance = IERC20(STIP_USD).balanceOf(
             vm.envAddress('DEPLOYER_ADDRESS')
         );
 
-        console.log(etcBalance);
+        // console.log(etcBalance);
         console.log(usdBalance);
 
         // bool ok = IERC20(WETC9).transferFrom(
@@ -85,7 +88,7 @@ contract SwapTest is Test {
             uint128 liquidity,
             uint256 amount0,
             uint256 amount1
-        ) = npm.mint(
+        ) = npm.mint{value: 0.9 ether}(
                 INonfungiblePositionManager.MintParams({
                     token0: WETC9,
                     token1: STIP_USD,
@@ -102,6 +105,47 @@ contract SwapTest is Test {
             );
 
         console.log(tokenId, liquidity, amount0, amount1);
+
+        vm.stopPrank();
+    }
+
+    function testMulticall() public {
+        vm.startPrank(vm.envAddress('DEPLOYER_ADDRESS'));
+
+        IERC20(STIP_USD).approve(NON_FUNGIBLE_POSITION_MANAGER, type(uint).max);
+
+        // data.push(abi.encodeWithSelector(stipUSD.permit.selector))
+
+        data.push(
+            abi.encodeWithSelector(
+                npm.createAndInitializePoolIfNecessary.selector,
+                WETC9,
+                STIP_USD,
+                3000,
+                1 * 2 ** 96
+            )
+        );
+
+        data.push(
+            abi.encodeWithSelector(
+                npm.mint.selector,
+                INonfungiblePositionManager.MintParams({
+                    token0: WETC9,
+                    token1: STIP_USD,
+                    fee: 3000,
+                    tickLower: -6000,
+                    tickUpper: 6000,
+                    amount0Desired: 0.9 ether,
+                    amount1Desired: 0.9 ether,
+                    amount0Min: 0,
+                    amount1Min: 0,
+                    recipient: vm.envAddress('DEPLOYER_ADDRESS'),
+                    deadline: block.timestamp + 100
+                })
+            )
+        );
+
+        IMulticall(address(npm)).multicall{value: 0.9 ether}(data);
 
         vm.stopPrank();
     }
