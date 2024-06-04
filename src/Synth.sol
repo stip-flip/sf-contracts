@@ -39,7 +39,7 @@ contract Synth is ISynth, IERC20 {
     /// @inheritdoc ISynthState
     Slot2 public override slot2;
 
-    // the pool debt, ie the amount of liquidities that are not backed by collateral
+    /// @notice the pool debt, ie the amount of liquidities that are not backed by collateral
     uint96 public poolDebt;
 
     /// @notice on entry, keep track of the amount locked
@@ -54,49 +54,66 @@ contract Synth is ISynth, IERC20 {
     /// @notice on burn, keep track of the amount burnt and the tick: round => tickAndOwner => shares burned
     mapping(uint64 => mapping(bytes32 => uint128)) internal burns;
 
+    /// @notice Each user's shares
     mapping(address => uint) public shares;
 
+    /// @notice The allowance for a claimer to claim the minted/burned shares of a given user, only valid for one round
     mapping(address => mapping(address => uint)) public override allowance;
 
-    /// @notice the allowance for a claimer to claim the funds for a given user, only valid for one round
+    /// @notice the allowance for a claimer to claim the position of a given user, only valid for one round
     mapping(bytes32 => mapping(address => uint)) internal claimAllowance;
 
-    // for each user, we keep track of the average value of their shares
-    // this let us compute their PnL easily.
+    /// @notice for each user on each mint/burn, we keep track of the average value of their shares, needed to compute the PnL
     mapping(address => uint) internal averageSharesValue;
 
+    /// @notice the nonces for each permit signature
     mapping(address => uint) public nonces;
 
+    /// @notice all ticks that have been initialized
     mapping(int24 => Tick.Info) internal ticks;
 
+    /// @notice the bitmap of initialized ticks
     mapping(int16 => uint) internal tickBitmap;
 
+    /// @notice the positions of each user
     mapping(bytes32 => Position.Info) internal positions;
 
     // immutable variables (not mark as such because of the upgradeable nature of the pool)
 
+    /// @notice the oracle contract that will provide the price of the synth
     IOracleView public oracle;
 
+    /// @notice the slot in the oracle that will be used to get the price of the synth
     uint8 public oracleSlot;
 
+    /// @notice the synth is long or short
     bool public long;
 
+    /// @notice the leverage of the synth
     IOracleView.Leverage public leverage;
 
+    /// @notice the fee of the synth, the swap fee on each swap, to be distributed to the LPs
     uint24 public fee;
 
+    /// @notice the synth's name
     string public name;
 
+    /// @notice the synth's symbol
     string public symbol;
 
+    /// @notice the synth's description
     string public description;
 
+    /// @notice the synth's decimals
     uint8 public decimals;
 
+    /// @notice the domain separator for the permit function
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
 
+    /// @notice the time basis for the funding rate, ie tick 500 will be 5% per year
     uint64 internal constant FR_TIME_BASIS = 365 days; // a year
 
+    /// @notice the oracle fee, ie some of the swap fees will go to the oracle contract to be distributed to the data providers
     uint24 public constant ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
 
     function initialize(
@@ -144,6 +161,9 @@ contract Synth is ISynth, IERC20 {
         return oracle.lastPrice(oracleSlot, long, leverage);
     }
 
+    /// @notice helper function to get someone's LP position
+    /// @param positionTick the tick of the position
+    /// @param owner the owner of the position
     function position(
         int24 positionTick,
         address owner
@@ -158,6 +178,9 @@ contract Synth is ISynth, IERC20 {
     //     return positions.pnl(ticks, positionTick, owner, slot1.tick, slot0.pnl);
     // }
 
+    /// @notice helper function to get the current value of a position
+    /// @param positionTick the tick of the position
+    /// @param owner the owner of the position
     function positionValue(
         int24 positionTick,
         address owner
@@ -166,10 +189,15 @@ contract Synth is ISynth, IERC20 {
             positions.value(ticks, positionTick, owner, slot1.tick, slot0.pnl);
     }
 
+    /// @notice helper function to get the current value of a tick
+    /// @param tick the tick of the position
     function tickValue(int24 tick) external view returns (uint) {
         return ticks.value(tick, slot1.tick, slot0.pnl);
     }
 
+    /// @notice helper function to pack an int24 and an address into a bytes32
+    /// @param _int24 the int24 to pack
+    /// @param _address the address to pack
     function pack(
         int24 _int24,
         address _address
@@ -177,13 +205,20 @@ contract Synth is ISynth, IERC20 {
         p = Pack.pack(_int24, _address);
     }
 
-    // Function to unpack a byte32 into an int24 and an address
+    /// @notice helper function to unpack a byte32 into an int24 and an address
+    /// @param _bytes the bytes32 to unpack
     function unpack(
         bytes32 _bytes
     ) public pure returns (int24 tick, address owner) {
         (tick, owner) = Pack.unpack(_bytes);
     }
 
+    /// @notice claim all the minted and burned positions for a given round by a given user/owner
+    /// @param mints_ the mints to claim
+    /// @param mintTicks the ticks of the mints
+    /// @param burns_ the burns to claim
+    /// @param burnTicks the ticks of the burns
+    /// @param recipient the recipient of the minted/burned positions
     function claimAllPosition(
         uint64[] calldata mints_,
         int24[] calldata mintTicks,
@@ -199,6 +234,11 @@ contract Synth is ISynth, IERC20 {
         }
     }
 
+    /// @notice claim all the minted and burned positions for a given round by an allowed claimer
+    /// @param mintees the minted positions to claim, packed as tickAndOwner
+    /// @param burnees the burned positions to claim, packed as tickAndOwner
+    /// @param round the round for which the claim is made
+    /// @param claimFee the fixed fees to be collected by the sender, per claim
     function claimAllPosition(
         bytes32[] calldata mintees,
         bytes32[] calldata burnees,
@@ -213,6 +253,7 @@ contract Synth is ISynth, IERC20 {
 
         for (uint i = 0; i < mintees.length; i++) {
             state.tickAndOwner = mintees[i];
+            // check the allowance and bail out if the sender is not allowed for this round and position
             if (state.round != claimAllowance[state.tickAndOwner][msg.sender])
                 continue;
 
@@ -260,12 +301,15 @@ contract Synth is ISynth, IERC20 {
 
         _swapWithDebt(int96(poolDebt) + state.amountToSwap);
 
-        // send the bot fees to the bot
+        // send the bot fees to the bot (claimer)
         if (state.botFees > 0) {
             TransferHelper.safeTransferETH(msg.sender, state.botFees);
         }
     }
 
+    /// @notice register a mint to be claimed at the next round
+    /// @param positionTick the tick of the position
+    /// @param claimer the address that will also be able to claim the mint later on (if none set to msg.sender)
     function mint(
         int24 positionTick,
         address claimer
@@ -287,6 +331,10 @@ contract Synth is ISynth, IERC20 {
         emit Mint(msg.sender, positionTick, oracleRound, claimer, amountSent);
     }
 
+    /// @notice claim the minted position for a given round, create the position, swap any amount needed, delete the mint entry
+    /// @param round the round at which the mint was made
+    /// @param tickAndFrom the tick and the owner of the mint packed in a bytes32
+    /// @param recipient the recipient of the minted shares
     function claimMint(
         uint64 round,
         bytes32 tickAndFrom,
@@ -337,9 +385,16 @@ contract Synth is ISynth, IERC20 {
         // ...that will in turn be decreased by the swap
         _swapWithDebt(int96(poolDebt) - liquidityActive);
 
+        // delete the mint to avoid double claiming
+        delete mints[round][tickAndFrom];
+
         emit ClaimedMint(msg.sender, positionTick, round, recipient);
     }
 
+    /// @notice register a burn to be claimed at the next round
+    /// @param positionTick the tick of the position
+    /// @param shares_ the amount of shares to burn
+    /// @param claimer the address that will also be able to claim the burn later on (if none set to msg.sender)
     function burn(
         int24 positionTick,
         uint128 shares_,
@@ -364,6 +419,10 @@ contract Synth is ISynth, IERC20 {
         emit Burn(msg.sender, positionTick, oracleLastRound, claimer, shares_);
     }
 
+    /// @notice claim the burned position for a given round, verify the sender, the round, burn the position, swap any amount needed, delete the burn entry
+    /// @param round the round at which the burn was asked
+    /// @param tickAndFrom the tick and the owner of the burn packed in a bytes32
+    /// @param recipient the recipient of the burned shares value in ETC
     function claimBurn(
         uint64 round,
         bytes32 tickAndFrom,
@@ -423,9 +482,15 @@ contract Synth is ISynth, IERC20 {
             uint96(-liquidityInactive) + uint96(-liquidityActive)
         );
 
+        delete burns[round][tickAndFrom];
+
         emit ClaimedBurn(from, positionTick, round, recipient);
     }
 
+    /// @notice claim a batch of swap (entry/exit), only callable by the actual swap owner
+    /// @param entries_ the entries to claim
+    /// @param exits_ the exits to claim
+    /// @param recipient the recipient of the claimed shares value in ETC
     function claimAllSwap(
         uint64[] calldata entries_,
         uint64[] calldata exits_,
@@ -444,7 +509,7 @@ contract Synth is ISynth, IERC20 {
     /// then mint/burn the shares for each trader
     /// @param enterees the address of all round enterers
     /// @param exitees the address of all round exiters
-    /// @param round the round for which the claim is made
+    /// @param round the round for which the swap were asked
     /// @param claimFee the fixed fees to be collected by the sender, per claim
     function claimAllSwap(
         address[] calldata enterees,
@@ -585,7 +650,9 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice claim the minted shares for a given round
-    /// this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
+    /// @dev this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
+    /// @param round the round for which the swap was asked
+    /// @param recipient the recipient of the minted shares
     function claimEnter(uint64 round, address recipient) public override {
         uint96 amountSent = entries[round][msg.sender];
         require(amountSent > 0, 'NES');
@@ -668,7 +735,7 @@ contract Synth is ISynth, IERC20 {
 
     /// @notice exit the pool, burning the shares and receiving the collateral
     /// @param amount the amount of **derivative** to burn
-    /// @param claimer the address that will also be able to actually claim the enter later on, if none set to msg.sender
+    /// @param claimer the address that will also be able to actually claim the enter later on, if none, set to msg.sender
     function exit(uint amount, address claimer) public override {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
@@ -682,7 +749,7 @@ contract Synth is ISynth, IERC20 {
 
         require(shares_ <= sharesBalance, 'NES');
 
-        // remove the shares from the sender balance, don't touch the total supply (keep them in the pool for now)
+        // remove the shares from the sender balance, don't touch the totalsupply (keep them in the pool for now)
         shares[msg.sender] -= shares_;
 
         uint64 oracleLastRound = oracle.getRound(false);
@@ -697,6 +764,9 @@ contract Synth is ISynth, IERC20 {
         emit Exited(msg.sender, oracleLastRound, claimer, shares_);
     }
 
+    /// @notice claim the burned shares for a given round
+    /// @param round the round for which the claim is made
+    /// @param recipient the recipient of the burned shares value in ETC
     function claimExit(uint64 round, address recipient) public override {
         uint128 shares_ = exits[round][msg.sender];
 
@@ -771,8 +841,8 @@ contract Synth is ISynth, IERC20 {
         emit ClaimedExit(msg.sender, recipient, round);
     }
 
-    /// @notice Compute how much liquidity are to be rebalanced given a new price and or accumulated FR
-    /// the pool debt is automatically added to the amount to rebalance
+    /// @notice Compute how much liquidity are to be rebalanced given a new price and or accumulated FR the pool debt is automatically added to the amount to rebalance
+    /// @param price the new price to rebalance the pool
     function _amountToRebalance(
         uint64 price
     ) internal view returns (int96 amountToRebalance) {
@@ -798,9 +868,7 @@ contract Synth is ISynth, IERC20 {
         }
     }
 
-    /// @notice public function used to update price and accumulated FR of the pool
-    /// on each rebalance, we'll try to repay the debt of the pool, if any
-    /// can be called by anyone but only once by block
+    /// @notice public function used to update price and accumulated FR of the pool on each rebalance, we'll try to repay the debt of the pool, if any can be called by anyone but only once per block
     function rebalance() public {
         // do nothing as no time has passed and consequently the price nor the accFR could have changed
         if (block.timestamp - slot2.lastUpdate == 0) {
@@ -914,6 +982,7 @@ contract Synth is ISynth, IERC20 {
             );
     }
 
+    /// @notice return the total supply of the pool, expressed in derivatives
     function totalSupply() public view returns (uint) {
         return
             FixedPointMathLib.mulDivDown(
@@ -937,7 +1006,9 @@ contract Synth is ISynth, IERC20 {
         return true;
     }
 
-    // @deprecated to be removed
+    /// @notice get the shares value of a given amount
+    /// @param shares_ the amount of shares to convert
+    /// @return the value of the shares
     function sharesValue(uint shares_) internal view returns (uint) {
         if (slot2.totalShares == 0) return 0;
         return
@@ -949,6 +1020,8 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice get the shares value, while applying a virtual rebalancing to the pool, ie updating the accumulated FR and price change
+    /// @param shares_ the amount of shares to convert
+    /// @return the value of the shares
     function sharesValueWithRebalance(
         uint shares_
     ) public view returns (uint96) {
@@ -967,6 +1040,9 @@ contract Synth is ISynth, IERC20 {
                 .u96();
     }
 
+    /// @notice transfer an amount of derivative from msg.sender to another address
+    /// @param to the address of the recipient
+    /// @param amount the amount of derivative to transfer
     function transfer(address to, uint amount) public override returns (bool) {
         // translate the amount passed in to shares
         uint shares_ = FixedPointMathLib.mulDivDown(
@@ -978,6 +1054,9 @@ contract Synth is ISynth, IERC20 {
         return transferShares(to, shares_);
     }
 
+    /// @notice transfer an amount of shares from msg.sender to another address
+    /// @param to the address of the recipient
+    /// @param shares_ the amount of shares to transfer
     function transferShares(
         address to,
         uint shares_
@@ -1001,6 +1080,11 @@ contract Synth is ISynth, IERC20 {
         return true;
     }
 
+    /// @notice transfer an amount of derivative from a given address to another
+    /// @dev the allowance check is done in the transferSharesFrom function
+    /// @param from the address of the sender
+    /// @param to the address of the recipient
+    /// @param amount the amount of derivative to transfer
     function transferFrom(
         address from,
         address to,
@@ -1016,6 +1100,12 @@ contract Synth is ISynth, IERC20 {
         return transferSharesFrom(from, to, shares_);
     }
 
+    /// @notice transfer an amount of shares from a given address to another
+    /// @dev check the shares given allowance by msg.sender to from, and recompute the averageSharesValue of the recipient
+    /// @param from the address of the sender
+    /// @param to the address of the recipient
+    /// @param shares_ the amount of shares to transfer
+    /// @return bool if the transfer was successful
     function transferSharesFrom(
         address from,
         address to,
@@ -1045,6 +1135,9 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice re-compute the average shares value (in case of a transfer)
+    /// @param from the address of the sender
+    /// @param to the address of the recipient
+    /// @param amount the amount of shares to transfer
     function _averageSharesValueOnTransfer(
         address from,
         address to,
@@ -1060,6 +1153,13 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice permit a spender to spend a certain amount of shares on behalf of the owner
+    /// @param owner the address of the owner
+    /// @param spender the address of the spender
+    /// @param value the amount of shares to approve
+    /// @param deadline the deadline for the permit
+    /// @param v the v part of the signature
+    /// @param r the r part of the signature
+    /// @param s the s part of the signature
     function permit(
         address owner,
         address spender,

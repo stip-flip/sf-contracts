@@ -7,8 +7,6 @@ import './Constants.sol';
 
 import './FixedPointMathLib.sol';
 
-import 'forge-std/console.sol';
-
 /// @title Math library for computing sqrt prices from ticks and vice versa
 library TickMath {
     using SafeCast for int96;

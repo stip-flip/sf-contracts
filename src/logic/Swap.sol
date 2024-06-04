@@ -41,6 +41,13 @@ library SwapLogic {
         int80 frLimit;
     }
 
+    /// @notice Swap a certain amount (int) accross ticks with a FR limit, update the storage tick (FR) and tickRatio of the synth if needed
+    /// @param slot0 storage slot0 of the synth
+    /// @param slot1 storage slot1 of the synth
+    /// @param ticks storage mapping of ticks
+    /// @param tickBitmap storage mapping of tickBitmap
+    /// @param params SwapParams struct containing the amount to swap and the FR limit
+    /// @return liquidityMoved the amount of liquidity moved
     function swap(
         ISynth.Slot0 storage slot0,
         ISynth.Slot1 storage slot1,
@@ -179,9 +186,13 @@ library SwapLogic {
         uint128 pnl;
         int96 amountToSwap;
         int80 frLimit;
-        int24 tickSpacing;
     }
 
+    /// @notice Preview a swap, it will not modify the synth storage, it will return the state as if the swap was executed
+    /// @param ticks storage mapping of ticks
+    /// @param tickBitmap storage mapping of tickBitmap
+    /// @param state PreviewSwapState struct containing the current state of the swap
+    /// @param params PreviewSwapParams struct containing the amount to swap and the FR limit
     function previewSwap(
         mapping(int24 => Tick.Info) storage ticks,
         mapping(int16 => uint) storage tickBitmap,

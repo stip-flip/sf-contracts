@@ -57,6 +57,15 @@ library ClaimLogic {
         uint96 claimFee;
     }
 
+    /// @notice Mint a position, check the round, the amount sent and the fees, mint the position and keep track of the fees and amountToSwap in the state struct
+    /// @dev this function is meant to be used in a loop containing many mints, the amount of shares to mint and liquidity to swap is kept in the state
+    /// @param slot0 the slot0 storage of the synth
+    /// @param slot1 the slot1 storage of the synth
+    /// @param positions the positions mapping of the synth
+    /// @param ticks the ticks mapping of the synth
+    /// @param tickBitmap the tickBitmap mapping of the synth
+    /// @param state the current state of the claim (claimAll)
+    /// @param p the different mint parameters (MintParams)
     function mint(
         ISynthState.Slot0 storage slot0,
         ISynthState.Slot1 storage slot1,
@@ -77,9 +86,7 @@ library ClaimLogic {
             state.botFees += p.claimFee;
         }
 
-        // if the current round is higher than the entered round + 1,
-        // it's a canceling
-        // refund and cancel the mint
+        // if the current round is higher than the entered round + 1, refund and cancel the mint
         if (state.lastRound != (state.round + 1)) {
             TransferHelper.safeTransferETH(owner, p.amountSent);
             emit ClaimedMint(owner, tick, state.round, owner);
@@ -111,6 +118,15 @@ library ClaimLogic {
         uint96 claimFee;
     }
 
+    /// @notice Burn a position, verify the round, burn the shares and take the fees (bot fees)
+    /// @dev this function is meant to be used in a loop containing many burns, the amount to swap and shares to mint is kept in the state
+    /// @param slot0 the slot0 storage of the synth
+    /// @param slot1 the slot1 storage of the synth
+    /// @param positions the positions mapping of the synth
+    /// @param ticks the ticks mapping of the synth
+    /// @param tickBitmap the tickBitmap mapping of the synth
+    /// @param state the current state of the claim (claimAll)
+    /// @param p the different burn parameters (BurnParams)
     function burn(
         ISynthState.Slot0 storage slot0,
         ISynthState.Slot1 storage slot1,
@@ -183,9 +199,8 @@ library ClaimLogic {
         uint24 oracleFee;
     }
 
-    /// @notice this function is to be used in a loop containing many claims,
-    /// it performs a claim on an enter, take the claim fees and mint the shares
-    /// check the allowance and keep a state that will be shared between all the claims
+    /// @notice Perform a claim on an enter, verify the round, take the claim fees and mint the shares
+    /// @dev this function is used in a loop containing many claims, it performs a claim on an enter, take the claim fees and mint the shares check the allowance and keep a state that will be shared between all the claims
     /// @param entries the entries mapping
     /// @param shares the shares mapping
     /// @param averageSharesValue the averageSharesValue mapping
@@ -232,6 +247,11 @@ library ClaimLogic {
         return state;
     }
 
+    /// @notice Isolated enter logic, compute and mint the shares, the average shares value, the amount to swap, the swap fees and the oracle fees, delete the entry to avoid double claiming
+    /// @param entries the entries mapping
+    /// @param shares the shares mapping
+    /// @param averageSharesValue the averageSharesValue mapping
+    /// @param p the different function parameters (EnterParams)
     function compoundEnter(
         mapping(uint64 => mapping(address => uint96)) storage entries,
         mapping(address => uint) storage shares,
@@ -283,6 +303,12 @@ library ClaimLogic {
         delete entries[p.round][p.from];
     }
 
+    /// @notice Re-compute the average shares value on enter for a given address
+    /// @param shares the shares mapping
+    /// @param averageSharesValue the averageSharesValue mapping
+    /// @param to the address to compute the average shares value for
+    /// @param sharesMinted the amount of shares minted
+    /// @param amountSent the amount sent
     function averageSharesValueOnEnter(
         mapping(address => uint) storage shares,
         mapping(address => uint) storage averageSharesValue,
@@ -307,6 +333,13 @@ library ClaimLogic {
         uint24 oracleFee;
     }
 
+    /// @notice Perform a claim on an exit, verify the round, take the claim fees and burn the shares, keep track of the pnl, amount to swap and fees in the state structure, delete the exit entry
+    /// @dev this function is used in a loop containing many claims, it performs a claim on an exit, take the claim fees and burn the shares check the allowance and keep a state that will be shared between all the claims
+    /// @param exits the exits mapping
+    /// @param shares the shares mapping
+    /// @param state the current state of the claim (claimAll)
+    /// @param p the different function parameters (ExitParams)
+    /// @param claimFee the fee to be taken from the claim amount
     function exit(
         mapping(uint64 => mapping(address => uint128)) storage exits,
         mapping(address => uint) storage shares,
@@ -353,7 +386,7 @@ library ClaimLogic {
 
     /// @notice Compute all the values for the exit claim, delete the claim and return the values
     /// @param exits the exits mapping
-    /// @param p the different function parameters
+    /// @param p the different function parameters (ExitParams)
     function compoundExit(
         mapping(uint64 => mapping(address => uint128)) storage exits,
         ExitParams memory p
@@ -376,7 +409,6 @@ library ClaimLogic {
             )
             .i96();
 
-        console.logInt(traderPnL);
         // apply the pool debt to the shares value
         uint96 svWithDebt = FixedPointMathLib
             .mulDivDown(

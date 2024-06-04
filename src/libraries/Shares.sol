@@ -3,8 +3,6 @@ pragma solidity >=0.8.6;
 import './Constants.sol';
 import './FixedPointMathLib.sol';
 
-import 'forge-std/console.sol';
-
 library Shares {
     /// @notice for each unit of liquidity in the pool and given the pnl snapshot, compute the new shares ratio
     /// @param sharesRatio the current shares to liquidity ratio of the pool
@@ -14,7 +12,7 @@ library Shares {
         uint128 sharesRatio,
         uint96 fees,
         uint96 totalLiquidities
-    ) internal view returns (uint128) {
+    ) internal pure returns (uint128) {
         if (fees == 0) return sharesRatio;
         uint newRatio = FixedPointMathLib.mulDivDown(
             totalLiquidities + fees,
@@ -33,7 +31,7 @@ library Shares {
         uint128 sharesRatio,
         int96 pnl,
         uint96 totalLiquidities
-    ) internal view returns (uint128) {
+    ) internal pure returns (uint128) {
         if (pnl == 0) return sharesRatio;
         uint newRatio = pnl > 0
             ? FixedPointMathLib.mulDivDown(
