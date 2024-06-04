@@ -1,4 +1,5 @@
 artifacts/
+docs/
 crytic-export/
 node_modules/
 typechain/

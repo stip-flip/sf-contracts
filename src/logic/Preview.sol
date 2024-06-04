@@ -87,8 +87,7 @@ library Preview {
                     int96(feeAmount) +
                     liquidityToMove +
                     params.accFR,
-                frLimit: type(int80).max,
-                tickSpacing: params.tickSpacing
+                frLimit: type(int80).max
             })
         );
 

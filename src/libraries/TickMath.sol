@@ -4,7 +4,6 @@ pragma solidity >=0.5.0 <=0.8.20;
 import './LiquidityMath.sol';
 import './SafeCast.sol';
 import './Constants.sol';
-
 import './FixedPointMathLib.sol';
 
 /// @title Math library for computing sqrt prices from ticks and vice versa

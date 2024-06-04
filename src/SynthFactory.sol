@@ -3,41 +3,22 @@ pragma solidity >=0.8.6;
 
 import './ERC1967.sol';
 
-import './libraries/Clones.sol';
-
 import './interfaces/ISynthFactory.sol';
 import './interfaces/IImplementor.sol';
 
 import './interfaces/IOracleView.sol';
 
-import './NoDelegateCall.sol';
-
 import './Synth.sol';
 
 /// @title Canonical Uniswap V3 factory
 /// @notice Deploys Uniswap V3 pools and manages ownership and control over pool protocol fees
-contract SynthFactory is ISynthFactory, IImplementor, NoDelegateCall {
-    // using Clones for address;
-    /// @inheritdoc ISynthFactory
-    address public override owner;
-
+contract SynthFactory is ISynthFactory, IImplementor {
     address public override synthImplementation;
 
     mapping(bytes32 => address) public synths;
 
     constructor() {
-        owner = msg.sender;
-
-        emit OwnerChanged(address(0), msg.sender);
-
         synthImplementation = address(new Synth());
-    }
-
-    // proxy functions meant to be removed for production
-    /// @notice Proxy function, not secured and only meant for testing
-    // @todo remove this function
-    function setPoolImplementation(address _synthImplementation) external {
-        synthImplementation = _synthImplementation;
     }
 
     function createSynth(
@@ -48,7 +29,7 @@ contract SynthFactory is ISynthFactory, IImplementor, NoDelegateCall {
         uint24 swapFees,
         bool long,
         IOracleView.Leverage leverage
-    ) external override noDelegateCall returns (address synth) {
+    ) external override returns (address synth) {
         bytes32 key = keccak256(
             abi.encodePacked(
                 address(oracle),
@@ -94,12 +75,5 @@ contract SynthFactory is ISynthFactory, IImplementor, NoDelegateCall {
 
         synths[key] = synth;
         emit SynthCreated(address(oracle), synth, long);
-    }
-
-    /// @inheritdoc ISynthFactory
-    function setOwner(address _owner) external override {
-        require(msg.sender == owner);
-        emit OwnerChanged(owner, _owner);
-        owner = _owner;
     }
 }
