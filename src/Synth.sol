@@ -315,6 +315,9 @@ contract Synth is ISynth, IERC20 {
         address claimer
     ) external payable override {
         require(msg.value > 0, 'NES');
+
+        positionTick.checkTick();
+
         uint96 amountSent = uint96(msg.value);
 
         uint64 oracleRound = oracle.getRound(true);
@@ -621,10 +624,6 @@ contract Synth is ISynth, IERC20 {
     ) external view returns (Enter.PreviewResult memory) {
         return
             Enter.preview(
-                slot0,
-                slot1,
-                ticks,
-                tickBitmap,
                 Enter.PreviewParams({
                     swapIn: swapIn,
                     decimals: oracle.getDecimals(oracleSlot),
@@ -650,7 +649,7 @@ contract Synth is ISynth, IERC20 {
     }
 
     /// @notice claim the minted shares for a given round
-    /// @dev this should not change the pool ratio, the shares diff between entry and settlement will be burned at the current pool ratio
+    /// @dev pool ratio will not change, the shares diff between entry and settlement will be burned at the current pool ratio
     /// @param round the round for which the swap was asked
     /// @param recipient the recipient of the minted shares
     function claimEnter(uint64 round, address recipient) public override {
@@ -692,6 +691,7 @@ contract Synth is ISynth, IERC20 {
                     oracleFee: ORACLE_FEE
                 })
             );
+
         unchecked {
             slot2.totalShares += sharesMinted;
         }
@@ -715,10 +715,7 @@ contract Synth is ISynth, IERC20 {
     ) external view returns (Exit.PreviewResult memory) {
         return
             Exit.preview(
-                slot1,
                 slot2,
-                ticks,
-                tickBitmap,
                 Exit.PreviewParams({
                     swapIn: swapIn,
                     sharesBalance: shares[msg.sender],
@@ -1030,6 +1027,7 @@ contract Synth is ISynth, IERC20 {
         uint64 price = getPrice();
 
         int96 amountToRebalance = _amountToRebalance(price);
+
         return
             FixedPointMathLib
                 .mulDivDown(

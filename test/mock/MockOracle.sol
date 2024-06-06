@@ -1,7 +1,7 @@
 pragma solidity >=0.8.6;
-import '../interfaces/IOracle.sol';
+import '../../src/interfaces/IOracle.sol';
 
-import '../libraries/SafeCast.sol';
+import '../../src/libraries/SafeCast.sol';
 
 import 'forge-std/console.sol';
 

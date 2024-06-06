@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.0;
 
 import '@uniswap/v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol';
@@ -7,7 +8,6 @@ import '@uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol';
 
 import '../../src/interfaces/IERC20.sol';
 import '../../src/Synth.sol';
-import '../../src/ERC1967.sol';
 
 import 'forge-std/Test.sol';
 
@@ -28,7 +28,7 @@ contract SwapTest is Test {
         stipUSD = Synth(STIP_USD);
         npm = INonfungiblePositionManager(NON_FUNGIBLE_POSITION_MANAGER);
 
-        ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
         // swapRouter = SwapRouter(payable(SWAP_ROUTER));
     }
 

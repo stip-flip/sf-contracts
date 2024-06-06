@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0 <=0.8.20;
 
 import './Constants.sol';
@@ -7,8 +7,8 @@ import './Tick.sol';
 import './TickBitmap.sol';
 
 /// @title Position
-/// @notice Positions represent an owner address' liquidity between a lower and upper tick boundary
-/// @dev Positions store additional state for tracking fees owed to the position
+/// @notice Positions represent an owner address' liquidity inside a tick
+/// @dev Positions store sharesRatio to keep track of the position value in liquidity
 library Position {
     using Tick for mapping(int24 => Tick.Info);
     using TickBitmap for mapping(int16 => uint);
@@ -38,6 +38,8 @@ library Position {
     }
 
     /// @notice Returns the Profit and Loss of a position
+    /// @param self The individual position to calculate pnl for
+    /// @param sharesRatio The average shares ratio accross all ticks for the liquidity deposited
     function pnl(
         Info storage self,
         uint128 sharesRatio
@@ -56,20 +58,28 @@ library Position {
                 .i96();
     }
 
+    /// @notice Returns the Profit and Loss of a position
+    /// @param positions The mapping containing all user positions
+    /// @param ticks The mapping containing all tick information
+    /// @param positionTick The tick at which this position becomes active
+    /// @param owner The address of the position owner
+    /// @param currentTick The current tick
+    /// @param pnl_ The profit and loss of the position
+    /// @return The profit and loss of the position
     function pnl(
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         int24 positionTick,
         address owner,
         int24 currentTick,
-        uint128 pnl
+        uint128 pnl_
     ) external view returns (int96) {
         Position.Info memory self = positions[
             keccak256(abi.encodePacked(owner, positionTick))
         ];
         uint128 sharesRatio = ticks.getSharesRatioInside(
             Tick.SharesRatioInsideParams({
-                pnl: pnl,
+                pnl: pnl_,
                 currentTick: currentTick,
                 positionTick: positionTick
             })
@@ -98,20 +108,28 @@ library Position {
             uint(FixedPointMathLib.mulDivDown(self.shares, sharesRatio, RAY));
     }
 
+    /// @notice Returns the total value of a position
+    /// @param positions The mapping containing all user positions
+    /// @param ticks The mapping containing all tick information
+    /// @param positionTick The tick at which this position becomes active
+    /// @param owner The address of the position owner
+    /// @param currentTick The current tick
+    /// @param pnl_ The profit and loss of the position
+    /// @return The total value of the position
     function value(
         mapping(bytes32 => Position.Info) storage positions,
         mapping(int24 => Tick.Info) storage ticks,
         int24 positionTick,
         address owner,
         int24 currentTick,
-        uint128 pnl
+        uint128 pnl_
     ) external view returns (uint96) {
         Position.Info memory self = positions[
             keccak256(abi.encodePacked(owner, positionTick))
         ];
         uint128 sharesRatio = ticks.getSharesRatioInside(
             Tick.SharesRatioInsideParams({
-                pnl: pnl,
+                pnl: pnl_,
                 currentTick: currentTick,
                 positionTick: positionTick
             })

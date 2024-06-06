@@ -1,6 +1,6 @@
 pragma solidity ^0.8.6;
 
-import '../src/test/MockERC20.sol';
+import '../test/mock/MockERC20.sol';
 import './lib/Strings.sol';
 
 import 'forge-std/Script.sol';

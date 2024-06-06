@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity >=0.8.6;
 
 import '../src/libraries/TickBitmap.sol';
@@ -9,9 +10,9 @@ contract TickBitmapTest is Test {
     using TickBitmap for mapping(int16 => uint);
     mapping(int16 => uint) public tickBitmap;
 
-    // @notice Return the positive number of an int256 or zero if it was negative
-    // @parame x the number we want to normalize
-    // @return zero or a positive number
+    /// @notice Return the positive number of an int256 or zero if it was negative
+    /// @param a the number we want to normalize
+    /// @return zero or a positive number
     function pos(int a) public pure returns (uint) {
         return (a >= 0) ? uint(a) : uint(-a);
     }

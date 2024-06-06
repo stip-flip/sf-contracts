@@ -4,12 +4,6 @@ pragma solidity >=0.5.0;
 /// @title Events emitted by a pool
 /// @notice Contains all events emitted by the pool
 interface ISynthEvents {
-    /// @notice Emitted exactly once by a pool when #initialize is first called on the pool
-    /// @dev Mint/Burn/Swap cannot be emitted by the pool before Initialize
-    /// @param fr The initial sqrt price of the pool
-    /// @param tick The initial tick of the pool, i.e. log base 1.0001 of the starting price of the pool
-    event Initialize(int80 fr, int24 tick);
-
     /// @notice Emitted when a position's liquidity is asked to be removed
     /// @param owner The owner of the position for which the shares are burnt
     /// @param positionTick The upper tick of the position
@@ -80,6 +74,11 @@ interface ISynthEvents {
     /// @param tick The log base 1.0001 of price of the pool after the swap
     event Swap(uint96 liquidityMoved, int24 tick);
 
+    /// @notice Emitted when a trade is entered
+    /// @param sender The address that entered the trade
+    /// @param round The round at which the trade was entered
+    /// @param claimer The address that is allowed to claim the trade at the next round
+    /// @param amountSent The amount of liquidity sent
     event Entered(
         address indexed sender,
         uint64 indexed round,
@@ -87,12 +86,21 @@ interface ISynthEvents {
         uint96 amountSent
     );
 
+    /// @notice Emitted when a trade entry is claimed
+    /// @param sender The address that entered the trade
+    /// @param recipient The address that receives the trade
+    /// @param round The round at which the trade was entered
     event ClaimedEnter(
         address indexed sender,
         address indexed recipient,
         uint64 indexed round
     );
 
+    /// @notice Emitted when a trade is exited
+    /// @param exitee The address that exited the trade
+    /// @param round The round at which the trade was exited
+    /// @param claimer The address that is allowed to claim the exit at the next round
+    /// @param sharesLocked The amount of shares locked
     event Exited(
         address indexed exitee,
         uint64 indexed round,
@@ -100,6 +108,10 @@ interface ISynthEvents {
         uint128 sharesLocked
     );
 
+    /// @notice Emitted when a trade exit is claimed
+    /// @param exitee The address that exited the trade
+    /// @param recipient The address that receives the trade
+    /// @param round The round at which the trade was exited
     event ClaimedExit(
         address indexed exitee,
         address indexed recipient,

@@ -20,6 +20,10 @@ library TickMath {
 
     using LiquidityMath for int96;
 
+    function checkTick(int24 tick) internal pure {
+        require(tick >= MIN_TICK && tick <= MAX_TICK, 'T');
+    }
+
     function sqrt(uint y) internal pure returns (uint z) {
         if (y > 3) {
             z = y;

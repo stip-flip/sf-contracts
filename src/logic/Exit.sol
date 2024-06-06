@@ -1,9 +1,9 @@
+// SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.0;
 
 import '../libraries/Tick.sol';
 import '../libraries/Shares.sol';
 import '../interfaces/ISynth.sol';
-import '../libraries/Constants.sol';
 
 import './Swap.sol';
 
@@ -37,10 +37,7 @@ library Exit {
     }
 
     function preview(
-        ISynthState.Slot1 storage slot1,
         ISynthState.Slot2 storage slot2,
-        mapping(int24 => Tick.Info) storage ticks,
-        mapping(int16 => uint) storage tickBitmap,
         PreviewParams memory params
     ) external view returns (PreviewResult memory r) {
         if (params.swapIn == 0) params.swapIn = int(params.sharesBalance);
@@ -142,6 +139,7 @@ library Exit {
             liquidityProviderPnL,
             slot0.totalLiquidities
         );
+
         ticks[slot1.tick].ratioInside = Shares.computeRatioWithPnL(
             ticks[slot1.tick].ratioInside,
             FixedPointMathLib

@@ -8,7 +8,7 @@ interface ISynthState {
     struct Slot0 {
         // the ratio of liquidity per shares since pool inception
         uint128 pnl;
-        // total liquidies are the liquidities needed to secure the trader trades
+        // total liquidies are the liquidities needed to secure the counterparty for trader trades
         uint96 totalLiquidities;
     }
 
@@ -26,9 +26,9 @@ interface ISynthState {
     struct Slot2 {
         // the amount of shares currently minted in the pool
         uint128 totalShares;
-        // the last time the pool was rebalanced, either by a swap, a mint, or an oracle update
+        // the last time the pool was rebalanced, either by a swap, a mint
         uint64 lastUpdate;
-        // the last price the pool has been updated to, this has a 6 decimals precision
+        // the last price the pool has been updated to
         uint64 lastPrice;
     }
 
@@ -46,6 +46,7 @@ interface ISynthState {
     /// @return tickRatio the amount of liquidity per tick, WAD * 2^24
     /// tick the current tick (do we really need to store it if we know the fr)
     /// rightMostInitializedTick the right most initialized tick
+    /// leftMostInitializedTick the left most initialized tick
     function slot1()
         external
         view

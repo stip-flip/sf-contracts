@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.8.6;
 
 import '../interfaces/synth/ISynthActions.sol';
@@ -8,8 +9,6 @@ import '../interfaces/IOracle.sol';
 import '../libraries/FixedPointMathLib.sol';
 import '../libraries/TransferHelper.sol';
 import '../libraries/Constants.sol';
-
-import 'forge-std/console.sol';
 
 /// @notice Oracle contract, price are submitted on every block, by anyone
 contract Oracle is IOracle {

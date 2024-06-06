@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.6;
 
 import './base/Base.sol';
@@ -31,7 +32,7 @@ contract EnterExitTest is Base {
         exitAndClaim(0, vm.addr(1));
     }
 
-    function testiTwoMint() public {
+    function testTwoMint() public {
         // deposit some initial liquidities in the synth
         mintAndClaim(1 ether, -1200, vm.addr(1));
 
@@ -61,7 +62,7 @@ contract EnterExitTest is Base {
         );
     }
 
-    function testZThreeMint() public {
+    function testThreeMint() public {
         // deposit some initial liquidities in the synth
         mintAndClaim(0.5 ether, -1200, vm.addr(1));
 

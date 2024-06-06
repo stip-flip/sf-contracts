@@ -2,7 +2,7 @@ pragma solidity ^0.8.6;
 
 import '../../src/Synth.sol';
 
-import '../../src/test/MockOracle.sol';
+import '../../test/mock/MockOracle.sol';
 
 import 'forge-std/Test.sol';
 
@@ -60,12 +60,22 @@ abstract contract Base is Test {
         return uint96(amount * synth.fee()) / 1e4;
     }
 
-    function oracleFee(uint amount) public view returns (uint96) {
+    function oracleFees(uint amount) public view returns (uint96) {
         return uint96(swapFees(amount) * synth.ORACLE_FEE()) / 1e4;
     }
 
     function mintFees(uint amount) public view returns (uint96) {
         return uint96(swapFees(amount) * (1e4 - synth.ORACLE_FEE())) / 1e4;
+    }
+
+    /// @notice Given an amount of swap fees, how much is going to the Oracle
+    function oraclePart(uint swapFees_) public view returns (uint96) {
+        return uint96(swapFees_ * synth.ORACLE_FEE()) / 1e4;
+    }
+
+    /// @notice Given an amount of swap fees, how much is going to LPs
+    function mintPart(uint swapFees_) public view returns (uint96) {
+        return uint96(swapFees_ * (1e4 - synth.ORACLE_FEE())) / 1e4;
     }
 
     function enterAndClaim(uint amount, address from) public {

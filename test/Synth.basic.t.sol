@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.0;
 
 import './base/Base.sol';
@@ -157,5 +158,11 @@ contract SynthBasicTest is Base {
             1 ether,
             'balance2 = balance'
         );
+    }
+
+    function testMintOutsideTickBoundary() public {
+        vm.prank(vm.addr(1));
+        vm.expectRevert();
+        synth.mint(type(int24).max, vm.addr(1));
     }
 }

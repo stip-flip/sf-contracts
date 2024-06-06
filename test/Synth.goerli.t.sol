@@ -1,13 +1,12 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.0;
 
 import '../src/SynthFactory.sol';
 import '../src/periphery/Trader.sol';
 
-import '../src/ERC1967.sol';
+import '../test/mock/MockERC20.sol';
 
-import '../src/test/MockERC20.sol';
-
-import '../src/test/MockOracle.sol';
+import '../test/mock/MockOracle.sol';
 import '../src/oracles/Oracle.sol';
 import '@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol';
 
@@ -76,12 +75,12 @@ contract SynthGoerli is Test {
 
         factory = new SynthFactory();
 
-        ERC1967(payable(STIP_BTC)).upgradeTo(address(new Synth()));
-        ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Synth()));
-        ERC1967(payable(STIP_ETH)).upgradeTo(address(new Synth()));
-        ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
-        ERC1967(payable(STIP_SOL)).upgradeTo(address(new Synth()));
-        ERC1967(payable(STIP_XMR)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_BTC)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(FLIP_BTC)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_ETH)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_USD)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_SOL)).upgradeTo(address(new Synth()));
+        // ERC1967(payable(STIP_XMR)).upgradeTo(address(new Synth()));
         // vm.stopPrank();
         // mockOracle.setPrice(1 ether);
         // deal(vm.envAddress('DEPLOYER_ADDRESS'), 100 ether);

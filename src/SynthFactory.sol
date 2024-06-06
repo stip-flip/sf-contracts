@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity >=0.8.6;
 
-import './ERC1967.sol';
-
 import './interfaces/ISynthFactory.sol';
 import './interfaces/IImplementor.sol';
-
 import './interfaces/IOracleView.sol';
+
+import './libraries/Clones.sol';
 
 import './Synth.sol';
 
-/// @title Canonical Uniswap V3 factory
-/// @notice Deploys Uniswap V3 pools and manages ownership and control over pool protocol fees
+/// @title Synth factory
+/// @notice Deploys Synth contracts
 contract SynthFactory is ISynthFactory, IImplementor {
-    address public override synthImplementation;
-
+    address public immutable override synthImplementation;
     mapping(bytes32 => address) public synths;
 
     constructor() {
@@ -40,8 +38,6 @@ contract SynthFactory is ISynthFactory, IImplementor {
             )
         );
 
-        require(synths[key] == address(0), 'Synth already exists');
-
         string memory exponent = '';
         if (leverage == IOracleView.Leverage.SQUARED) exponent = '\u00B2';
         if (leverage == IOracleView.Leverage.CUBED) exponent = '\u00B3';
@@ -56,21 +52,17 @@ contract SynthFactory is ISynthFactory, IImplementor {
             ? string(abi.encodePacked('Stip-', name))
             : string(abi.encodePacked('Flip-', name));
 
-        synth = address(
-            new ERC1967(
-                synthImplementation,
-                abi.encodeWithSignature(
-                    'initialize(uint24,address,uint8,string,string,string,bool,uint8)',
-                    swapFees,
-                    address(oracle),
-                    oracleSlot,
-                    name,
-                    symbol,
-                    description,
-                    long,
-                    leverage
-                )
-            )
+        synth = Clones.cloneDeterministic(synthImplementation, key);
+
+        Synth(synth).initialize(
+            swapFees,
+            address(oracle),
+            oracleSlot,
+            name,
+            symbol,
+            description,
+            long,
+            leverage
         );
 
         synths[key] = synth;
