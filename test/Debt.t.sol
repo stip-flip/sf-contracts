@@ -10,7 +10,6 @@ contract DebtTest is Base {
         deal(vm.addr(1), 100 ether);
 
         synth.initialize(
-            50,
             address(mockOracle),
             1,
             'TST',
@@ -140,7 +139,7 @@ contract DebtTest is Base {
 
         assertEq(
             synth.poolDebt() + getSlot0().totalLiquidities,
-            (1 ether * (1e4 - 50)) / 1e4,
+            (1 ether * (1e4 - uint(synth.FEE()))) / 1e4,
             'ttl + debt'
         );
 

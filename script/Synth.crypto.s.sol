@@ -2,9 +2,6 @@
 pragma solidity >=0.8.6;
 
 import '../src/SynthFactory.sol';
-import '../src/Synth.sol';
-import '../test/mock/MockERC20.sol';
-
 import '../src/interfaces/IOracleView.sol';
 import './lib/Strings.sol';
 import 'forge-std/Script.sol';
@@ -56,7 +53,6 @@ contract SynthScript is Script {
             slot,
             name,
             description,
-            30,
             long,
             IOracleView.Leverage.NONE
         );
@@ -74,7 +70,6 @@ contract SynthScript is Script {
             slot,
             name,
             string(abi.encodePacked(description, ' Squared')),
-            30,
             long,
             IOracleView.Leverage.SQUARED
         );
@@ -91,7 +86,6 @@ contract SynthScript is Script {
             slot,
             name,
             string(abi.encodePacked(description, ' Cubed')),
-            30,
             long,
             IOracleView.Leverage.CUBED
         );

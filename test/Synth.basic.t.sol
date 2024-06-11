@@ -16,7 +16,6 @@ contract SynthBasicTest is Base {
         mockOracle.setPrice(1e6);
 
         synth.initialize(
-            500,
             address(mockOracle),
             1,
             'TST',
@@ -44,7 +43,7 @@ contract SynthBasicTest is Base {
         synth.burn(1200, p.shares + 1, vm.addr(1));
     }
 
-    function testEntryAndExitTooMuchDerivaties() public {
+    function testEntryAndExitTooMuchDerivatives() public {
         // mint and claim 1200 shares
         mintAndClaim(minted, 1200, vm.addr(1));
 
@@ -77,7 +76,7 @@ contract SynthBasicTest is Base {
 
         assertEq(
             synth.shares(vm.addr(2)),
-            950000000000000000,
+            1 ether - swapFees(1 ether),
             'shares = balance'
         );
     }
@@ -107,12 +106,16 @@ contract SynthBasicTest is Base {
 
         assertEq(
             vm.addr(2).balance - balance2Before,
-            902500000000000000,
+            1 ether - swapFees(1 ether) - swapFees(1 ether - swapFees(1 ether)),
             'balance2 = balance'
         );
     }
 
     function testMintWithDifferentRecipient() public {
+        vm.prank(vm.addr(1));
+        synth.mint{value: 1 ether}(1200, vm.addr(1));
+
+        // if I mint twice the same tick, the value is added to the mint, the claimer is updated to the last one
         vm.prank(vm.addr(1));
         synth.mint{value: 1 ether}(1200, vm.addr(2));
 
@@ -120,12 +123,17 @@ contract SynthBasicTest is Base {
 
         mockOracle.incrementRound();
 
-        vm.prank(vm.addr(1));
+        // claim it with the approved claimer above
+        vm.prank(vm.addr(2));
+        synth.claimMint(round, int24(1200).pack(vm.addr(1)), vm.addr(2));
+
+        // I cannot claim that mint twice
+        vm.expectRevert(abi.encodePacked('NES'));
         synth.claimMint(round, int24(1200).pack(vm.addr(1)), vm.addr(2));
 
         assertEq(
             synth.position(1200, vm.addr(2)).shares,
-            1000000000000000000,
+            1 ether + 1 ether,
             'shares = balance'
         );
 
@@ -162,7 +170,13 @@ contract SynthBasicTest is Base {
 
     function testMintOutsideTickBoundary() public {
         vm.prank(vm.addr(1));
+
+        // try to submit a tick outside the boundary
+        vm.expectRevert(abi.encodePacked('T'));
+        synth.mint{value: 1 ether}(type(int24).max, vm.addr(1));
+
+        // try to submit a position at a tick that is not a multiple of 10
         vm.expectRevert();
-        synth.mint(type(int24).max, vm.addr(1));
+        synth.mint(1201, vm.addr(1));
     }
 }

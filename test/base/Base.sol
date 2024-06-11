@@ -17,6 +17,9 @@ abstract contract Base is Test {
     address[] public exitees;
     bytes32[] public burnees;
 
+    uint64[] public entries;
+    uint64[] public exits;
+
     address public periphery = vm.addr(9);
 
     function getSlot0() public view returns (ISynthState.Slot0 memory) {
@@ -57,7 +60,7 @@ abstract contract Base is Test {
     }
 
     function swapFees(uint amount) public view returns (uint96) {
-        return uint96(amount * synth.fee()) / 1e4;
+        return uint96(amount * synth.FEE()) / 1e4;
     }
 
     function oracleFees(uint amount) public view returns (uint96) {
@@ -122,7 +125,6 @@ abstract contract Base is Test {
         mintees.push(tick.pack(from));
 
         vm.startPrank(periphery);
-
         synth.claimAllPosition(mintees, burnees, r - 1, 0);
 
         vm.stopPrank();

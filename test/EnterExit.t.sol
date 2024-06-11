@@ -10,7 +10,6 @@ contract EnterExitTest is Base {
         deal(vm.addr(1), 100 ether);
 
         synth.initialize(
-            50,
             address(mockOracle),
             1,
             'TST',

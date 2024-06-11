@@ -126,7 +126,7 @@ contract OracleRewardTest is Test {
         // now that some mana is present, let's distribute the rewards
         TransferHelper.safeTransferETH(address(oracle), 1 ether);
 
-        // being the only depositors vm.addr(1) should have accumulated all the rewards
+        // being the only price reporter, vm.addr(1) should have accumulated all the rewards
         uint rewards = oracle.getAccumulatedRewards(vm.addr(1));
 
         assertEq(rewards, 1 ether, 'rewards = 1 ether');
@@ -198,15 +198,19 @@ contract OracleRewardTest is Test {
         vm.prank(vm.addr(1));
         oracle.liquidate(vm.addr(1), currentRound, 0);
 
-        uint balanceBefore = vm.envAddress('DEPLOYER_ADDRESS').balance;
+        // anyone can liquidate a deposit
+        uint balanceBefore = vm.addr(4).balance;
 
-        vm.prank(vm.envAddress('DEPLOYER_ADDRESS'));
+        vm.prank(vm.addr(4));
         oracle.liquidate(vm.addr(1), currentRound, 0);
-        console.log('ok');
+
+        // liquidating twice the same user will revert
+        vm.expectRevert(abi.encodePacked('OIN'));
+        oracle.liquidate(vm.addr(1), currentRound, 0);
 
         // we expect the deviation to be 5000 bps, so the amount slashed should be 0.5 ether for a 1 ether deposit
         assertEq(
-            vm.envAddress('DEPLOYER_ADDRESS').balance - balanceBefore,
+            vm.addr(4).balance - balanceBefore,
             0.5 ether,
             'balance = 0.5 ether'
         );
@@ -232,6 +236,16 @@ contract OracleRewardTest is Test {
 
         uint balanceBefore = vm.addr(1).balance;
         // try to claim
+        vm.prank(vm.addr(1));
+        oracle.claim(vm.addr(1));
+
+        assertEq(
+            vm.addr(1).balance - balanceBefore,
+            1 ether,
+            'balance = 1 ether'
+        );
+
+        // claim again, addr(1) balance should not change
         vm.prank(vm.addr(1));
         oracle.claim(vm.addr(1));
 

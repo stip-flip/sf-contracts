@@ -92,9 +92,6 @@ contract Synth is ISynth, IERC20 {
     /// @notice the leverage of the synth
     IOracleView.Leverage public leverage;
 
-    /// @notice the fee of the synth, the swap fee on each swap, to be distributed to the LPs
-    uint24 public fee;
-
     /// @notice the synth's name
     string public name;
 
@@ -113,11 +110,12 @@ contract Synth is ISynth, IERC20 {
     /// @notice the time basis for the funding rate, ie tick 500 will be 5% per year
     uint64 internal constant FR_TIME_BASIS = 365 days; // a year
 
+    /// @notice the fee of the synth, the swap fee on each swap, to be distributed to the LPs and the data providers
+    uint24 public constant FEE = 30; // 0.3% fee
     /// @notice the oracle fee, ie some of the swap fees will go to the oracle contract to be distributed to the data providers
     uint24 public constant ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
 
     function initialize(
-        uint24 fee_,
         address oracle_,
         uint8 oracleSlot_,
         string memory name_,
@@ -132,7 +130,6 @@ contract Synth is ISynth, IERC20 {
         slot1.rightMostInitializedTick = TickMath.MIN_TICK + 1;
         slot1.leftMostInitializedTick = TickMath.MAX_TICK - 1;
 
-        fee = fee_;
         long = long_;
         leverage = leverage_;
         oracle = IOracleView(oracle_);
@@ -142,6 +139,7 @@ contract Synth is ISynth, IERC20 {
         slot2.lastUpdate = uint64(block.timestamp);
         slot2.lastPrice = getPrice();
 
+        // this guarantee that the oracle is already intitalised, and current round is > 0
         require(slot2.lastPrice > 0, 'ORA');
 
         // initialise the pool as an ERC20
@@ -325,7 +323,7 @@ contract Synth is ISynth, IERC20 {
         bytes32 packed = pack(positionTick, msg.sender);
 
         // lock the amount sent
-        mints[oracleRound][packed] = amountSent;
+        mints[oracleRound][packed] += amountSent;
 
         if (claimer != msg.sender) {
             claimAllowance[packed][claimer] = oracleRound;
@@ -543,7 +541,7 @@ contract Synth is ISynth, IERC20 {
                     totalLiquidities: slot0.totalLiquidities,
                     totalShares: slot2.totalShares,
                     poolDebt: poolDebt,
-                    fee: fee,
+                    fee: FEE,
                     oracleFee: ORACLE_FEE
                 }),
                 claimFee
@@ -572,7 +570,7 @@ contract Synth is ISynth, IERC20 {
                     asv: asv,
                     totalLiquidities: slot0.totalLiquidities,
                     poolDebt: poolDebt,
-                    fee: fee,
+                    fee: FEE,
                     oracleFee: ORACLE_FEE
                 }),
                 claimFee
@@ -627,7 +625,7 @@ contract Synth is ISynth, IERC20 {
                 Enter.PreviewParams({
                     swapIn: swapIn,
                     decimals: oracle.getDecimals(oracleSlot),
-                    fee: fee,
+                    fee: FEE,
                     price: getPrice()
                 })
             );
@@ -687,7 +685,7 @@ contract Synth is ISynth, IERC20 {
                     totalLiquidities: slot0.totalLiquidities,
                     totalShares: slot2.totalShares,
                     poolDebt: poolDebt,
-                    fee: fee,
+                    fee: FEE,
                     oracleFee: ORACLE_FEE
                 })
             );
@@ -720,7 +718,7 @@ contract Synth is ISynth, IERC20 {
                     swapIn: swapIn,
                     sharesBalance: shares[msg.sender],
                     balance: balanceOf(msg.sender),
-                    fee: fee,
+                    fee: FEE,
                     price: getPrice(),
                     totalLiquidities: slot0.totalLiquidities,
                     accFR: _accumulatedFR(),
@@ -736,7 +734,6 @@ contract Synth is ISynth, IERC20 {
     function exit(uint amount, address claimer) public override {
         // passing amount 0 will fully exit the trader position
         if (amount == 0) amount = balanceOf(msg.sender);
-
         // translate the amount of derivatives to shares
         uint128 shares_ = FixedPointMathLib
             .mulDivDown(amount, shares[msg.sender], balanceOf(msg.sender))
@@ -807,7 +804,7 @@ contract Synth is ISynth, IERC20 {
                     asv: asv,
                     totalLiquidities: slot0.totalLiquidities,
                     poolDebt: poolDebt,
-                    fee: fee,
+                    fee: FEE,
                     oracleFee: ORACLE_FEE
                 })
             );

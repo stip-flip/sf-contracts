@@ -291,6 +291,7 @@ library ClaimLogic {
                 )
                 .u128();
         }
+
         averageSharesValue[p.recipient] = averageSharesValueOnEnter(
             shares,
             averageSharesValue,

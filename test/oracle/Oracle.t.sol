@@ -105,13 +105,19 @@ contract OracleTest is Test {
         vm.warp(block.timestamp + offset);
         oracle.setPrices(priceData, 1);
 
+        // being the only staker, I should get one MANA after one price update
+        assertEq(oracle.mana(address(this)), 1 ether, 'MANA=1');
+
+        // you can submit a price only once per round
+        vm.expectRevert(abi.encodePacked('OBS'));
+        oracle.setPrices(priceData, 1);
+
         vm.warp(block.timestamp + offset + 1 hours);
         vm.expectRevert(abi.encodePacked('OBC'));
         oracle.setPrices(priceData, 1);
     }
 
     function testSetRealPrice() public {
-        console.log('hooy');
         uint256 priceData = oracle.setSlots(
             [
                 uint(35799411 * (10 ** decimals[0])) / 1e9,

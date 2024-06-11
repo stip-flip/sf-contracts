@@ -10,8 +10,6 @@ fs_permissions = [{ access = "read-write", path = "./" }]
 remappings = [
   "@chainlink/=lib/chainlink/contracts/src/v0.8/",
   "@solmate/=lib/solmate/src/",
-  '@uniswap/v3-periphery/=lib/v3-periphery/',
-  '@uniswap/v3-core/=lib/v3-core/',
   '@openzeppelin/=lib/openzeppelin-contracts/',
 ]
 

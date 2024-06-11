@@ -1,11 +1,8 @@
-artifacts/
 docs/
-crytic-export/
-node_modules/
-typechain/
 cache/
 out/
 test_/
 broadcast/
-docker-compose.yml
+doc/
+addresses/
 .env

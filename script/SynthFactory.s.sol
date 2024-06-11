@@ -2,10 +2,6 @@
 pragma solidity >=0.8.6;
 
 import '../src/SynthFactory.sol';
-import '../src/Synth.sol';
-import '../test/mock/MockERC20.sol';
-
-import '../src/interfaces/IOracle.sol';
 import './lib/Strings.sol';
 import 'forge-std/Script.sol';
 

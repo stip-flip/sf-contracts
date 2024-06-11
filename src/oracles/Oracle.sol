@@ -5,13 +5,14 @@ import '../interfaces/synth/ISynthActions.sol';
 import '../interfaces/synth/ISynthState.sol';
 
 import '../interfaces/IOracle.sol';
+import '../interfaces/IOracleEvents.sol';
 
 import '../libraries/FixedPointMathLib.sol';
 import '../libraries/TransferHelper.sol';
 import '../libraries/Constants.sol';
 
 /// @notice Oracle contract, price are submitted on every block, by anyone
-contract Oracle is IOracle {
+contract Oracle is IOracle, IOracleEvents {
     uint internal constant SLOT_0_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000; // prettier-ignore
     uint internal constant SLOT_1_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFF; // prettier-ignore
     uint internal constant SLOT_2_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFF; // prettier-ignore
@@ -44,6 +45,7 @@ contract Oracle is IOracle {
     mapping(uint64 => mapping(uint256 => uint256)) public priceToMana;
     /// @notice the submitters of the prices at a given round
     mapping(uint64 => mapping(address => uint256)) public submitters;
+
     /// @notice mana is acquired for each successful price update, and is used to compute the weight of each price submission
     /// but also the bounty that will be distributed to the data providers
     mapping(address => uint256) public mana;
@@ -281,6 +283,7 @@ contract Oracle is IOracle {
     }
 
     /// @notice set the price for a given round, the round argument is used to avoid having the transaction
+    /// @dev since the deposit is protected via onlyEOA, setPrices cannot be used by non EOA accounts
     /// stuck in the synth for too long, if it is the case, the setPrices would revert rather
     /// than submitting a wrong price at the wrong round
     function setPrices(uint256 prices_, uint64 round) public override {
@@ -288,6 +291,9 @@ contract Oracle is IOracle {
         require(round != 0, 'OB');
         require(isRoundAllowed(round), 'OBA');
         require(round == getCurrentRound(), 'OBC');
+        require(prices_ != 0, 'P0');
+        // make sure the price is not already submitted
+        require(submitters[round][msg.sender] == 0, 'OBS');
 
         require(stakes[msg.sender] >= minStake, 'Z');
 
@@ -315,13 +321,15 @@ contract Oracle is IOracle {
             lastPrices[round] = prices_;
         }
 
-        // @todo emit an event here
+        emit PricesSet(msg.sender, prices_, round);
     }
 
     /// @notice increase the user stake
     function deposit() public payable override onlyEOA {
         stakes[msg.sender] += msg.value;
         totalStakes += msg.value;
+
+        emit Deposit(msg.sender, msg.value);
     }
 
     /// @notice decrease the user stake, and decrease tha amount of mana pro-rata to the stakes retrieved
@@ -330,6 +338,7 @@ contract Oracle is IOracle {
     function withdraw(uint256 amount, address recipient) public override {
         uint64 lastRound = getLastRound(false);
         require(amount <= stakes[msg.sender], 'LOW');
+        // grace period, you cannot withdraw if you submitted a price in the last 2 rounds
         require(submitters[lastRound - 2][msg.sender] == 0, 'L');
         require(submitters[lastRound - 1][msg.sender] == 0, 'L');
 
@@ -353,6 +362,8 @@ contract Oracle is IOracle {
 
         // send the amount back to the recipient
         TransferHelper.safeTransferETH(recipient, amount);
+
+        emit Withdraw(msg.sender, recipient, amount);
     }
 
     /// @notice claim the bounties in the synths
@@ -370,6 +381,8 @@ contract Oracle is IOracle {
                 WAD
             )
         );
+
+        emit Claimed(msg.sender, recipient, rewards);
     }
 
     function liquidate(address user, uint64 round, uint8 slot) public onlyEOA {
@@ -406,6 +419,8 @@ contract Oracle is IOracle {
 
         // send the amount slashed to the liquidator
         TransferHelper.safeTransferETH(msg.sender, amountSlashed);
+
+        emit Slashed(msg.sender, user, round, slot, amountSlashed);
     }
 
     /// @notice slashing is called by the liquidator function, for any submitter that is outside the accepted price
@@ -416,6 +431,8 @@ contract Oracle is IOracle {
         address user,
         uint24 divergeance
     ) internal returns (uint amountSlashed) {
+        // if the user has no mana, it was either slashed already or never submitted a price
+        require(mana[user] > 0, 'OIN');
         uint rewards = getAccumulatedRewards(user);
         totalMana -= mana[user];
         mana[user] = 0;

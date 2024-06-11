@@ -24,18 +24,11 @@ contract SynthFactory is ISynthFactory, IImplementor {
         uint8 oracleSlot,
         string memory name,
         string memory description,
-        uint24 swapFees,
         bool long,
         IOracleView.Leverage leverage
     ) external override returns (address synth) {
         bytes32 key = keccak256(
-            abi.encodePacked(
-                address(oracle),
-                oracleSlot,
-                swapFees,
-                long,
-                leverage
-            )
+            abi.encodePacked(address(oracle), oracleSlot, long, leverage)
         );
 
         string memory exponent = '';
@@ -55,7 +48,6 @@ contract SynthFactory is ISynthFactory, IImplementor {
         synth = Clones.cloneDeterministic(synthImplementation, key);
 
         Synth(synth).initialize(
-            swapFees,
             address(oracle),
             oracleSlot,
             name,

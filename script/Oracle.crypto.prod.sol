@@ -25,16 +25,17 @@ contract CryptoOracleScript is Script {
         vm.startBroadcast();
 
         // if the price is expected at a particular time, pass an offset
-        uint8 hour = uint8(Date.getHour(block.timestamp));
+        uint64 hour = uint64(Date.getHour(block.timestamp));
         console.log('hour: ', hour);
         uint24 secondsSinceLastHour = uint24(block.timestamp % 3600);
 
         console.log(secondsSinceLastHour);
+
         // the round should start at 00:00 UTC, offset in hour
-        uint24 offset = hour * 3600;
+        uint64 offset = hour * 3600;
 
         offset += secondsSinceLastHour;
-        uint24 frequency = 24 hours;
+        uint64 frequency = 24 hours;
         // substracting the frequency to make sure the 0 round is skipped
         uint64 initialized = uint64(block.timestamp) - frequency - offset;
 
@@ -47,7 +48,7 @@ contract CryptoOracleScript is Script {
             1 hours, // 1 hour round duration
             5 minutes, // 5 minutes delay for LP versus trader
             1 ether,
-            'usd, bitcoin, ethereum, dogecoin, monero, solana, binancecoin, cardano, price coming from api.coingecko.com/api/v3/coins/{coinID}/history, price expressed in ETC, except for ETC. Fetched after midnight UTC for the day before'
+            'etc/usd, btc/etc, eth/etc, doge/etc, xmr/etc, sol/etc, bnb/etc, ada/etc, price coming from https://min-api.cryptocompare.com/data/v2/histoday, price expressed in ETC, except for ETC in USD. Fetched after midnight UTC for the day before'
         );
 
         // be the first staker
