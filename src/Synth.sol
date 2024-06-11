@@ -40,7 +40,7 @@ contract Synth is ISynth, IERC20 {
     Slot2 public override slot2;
 
     /// @notice the pool debt, ie the amount of liquidities that are not backed by collateral
-    uint96 public poolDebt;
+    uint96 public override poolDebt;
 
     /// @notice on entry, keep track of the amount locked
     mapping(uint64 => mapping(address => uint96)) internal entries;
@@ -93,16 +93,16 @@ contract Synth is ISynth, IERC20 {
     IOracleView.Leverage public leverage;
 
     /// @notice the synth's name
-    string public name;
+    string public override name;
 
     /// @notice the synth's symbol
-    string public symbol;
+    string public override symbol;
 
     /// @notice the synth's description
     string public description;
 
     /// @notice the synth's decimals
-    uint8 public decimals;
+    uint8 public override decimals;
 
     /// @notice the domain separator for the permit function
     bytes32 internal INITIAL_DOMAIN_SEPARATOR;
@@ -111,9 +111,9 @@ contract Synth is ISynth, IERC20 {
     uint64 internal constant FR_TIME_BASIS = 365 days; // a year
 
     /// @notice the fee of the synth, the swap fee on each swap, to be distributed to the LPs and the data providers
-    uint24 public constant FEE = 30; // 0.3% fee
+    uint24 public constant override FEE = 30; // 0.3% fee
     /// @notice the oracle fee, ie some of the swap fees will go to the oracle contract to be distributed to the data providers
-    uint24 public constant ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
+    uint24 public constant override ORACLE_FEE = 30_00; // 30% of the swap fees goes to the data providers
 
     function initialize(
         address oracle_,

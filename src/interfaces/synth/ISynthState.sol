@@ -67,30 +67,6 @@ interface ISynthState {
         view
         returns (uint128 totalShares, uint64 lastUpdate, uint64 lastPrice);
 
-    /// @notice Look up information about a specific tick in the pool
-    /// @param tick The tick to look up
-    /// @return netShares how much liquidity changes when the pool price crosses the tick,
-    /// ratioInside the fee growth inside that tick
-    /// ratioOutside the fee growth outside that tick
-    /// initialized Set to true if the tick is initialized, i.e. liquidityGross is greater than 0, otherwise equal to false.
-    /// Outside values can only be used if the tick is initialized, i.e. if liquidityGross is greater than 0.
-    /// In addition, these values are only relative and must be used only in comparison to previous snapshots for
-    /// a specific position.
-    // function ticks(
-    //     int24 tick
-    // )
-    //     external
-    //     view
-    //     returns (uint128 netShares, uint128 ratioInside, uint128 ratioOutside);
-
-    /// @notice Returns 256 packed tick initialized boolean values. See TickBitmap for more information
-    // function tickBitmap(int16 wordPosition) external view returns (uint256);
-
-    /// @notice Returns the information about a position by the position's key
-    /// @param key The position's key is a hash of a preimage composed by the owner, tickLower and tickUpper
-    /// @return shares The amount of shares in the position,
-    /// @return sharesRatio The (average) sharesRatio that position was minted with,
-    // function positions(
-    //     bytes32 key
-    // ) external view returns (uint128 shares, uint128 sharesRatio);
+    /// @notice the pool debt, ie the amount of liquidities that are not backed by collateral
+    function poolDebt() external view returns (uint96);
 }
