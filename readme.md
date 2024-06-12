@@ -23,12 +23,12 @@ forge install
 
 ### Config
 
-Replace the appropriate variable in .env.example and rename it to .env
+Replace the appropriate variable in `.env.example` and rename it to `.env`
 
 ### Deploy
 
 To create a new synthetic, you first need to deploy the `Oracle` contract implementing the IOracle interface.
-Once the Oracle contract has a price set, you can deploy the `Synthetic` contract with the address of the newly created Oracle contract.
+Once the Oracle contract has a price set, you can deploy the `Synth` contract using the address of the newly created Oracle contract.
 
 ```bash
 forge script ${FILE_URL}:${CONTRACT_NAME}
