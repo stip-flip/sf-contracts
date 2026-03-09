@@ -1,36 +1,119 @@
-### Why Stup And Flip is important
+### Why Stip & Flip is Important
 
-Incorporating real-world assets into DeFi is crucial.
+Bringing real-world assets into DeFi is crucial.
 
-Presently, we rely on custodial stablecoins like USDC and USDT or synthetic assets like DAI and FRAX. Custodial stablecoins, however, suffer from centralization issues such as a lack of censorship resistance and the need for trust in custodians and the banking system, as highlighted by events like the Silicon Valley Bank scare affecting USDC's stability.
+Currently, we rely on custodial stablecoins like USDC and USDT or synthetic assets like DAI and FRAX. Custodial stablecoins suffer from centralization issues: lack of censorship resistance and the need to trust custodians and the banking system, as highlighted by events like the Silicon Valley Bank scare affecting USDC's stability.
 
 Synthetic assets typically do not rely on custodians but may be backed excessively by unstable or questionable assets, which can cause inefficiency and raise the risk of losing their peg to the underlying asset. Additionally, their lack of usage fees may imply indirect costs for users.
 
-In contrast, Stup and Flip are fully backed by the network's native token and impose a funding rate, offering a trustless and censorship-resistant alternative, with the potential for lower rates on popular derivatives.
+In contrast, Stip & Flip are fully backed by the network's native token (ETC) and impose a funding rate, offering a trustless and censorship-resistant alternative, with the potential for competitive rates on popular derivatives.
 
-### Why ETC
+---
 
-ETC has a market cap of 2.9 billions dollars, and has one fifth the hashrate of ETH before the merge.
-it makes ETC a very secure network, and a very cheap one to use. ETC also has enough value to be used as collateral for synthetics.
+### Why Ethereum Classic (ETC)
 
-S&F deploys on ETC because it is the only censorhip resistent Smart Contract runtime.
-S&F is permissionless, anyone can decide to deploy a new pool tracking the price of anything.
+ETC has a market cap of ~$3 billion and significant hashrate (largest GPU-mined chain). This makes ETC:
 
-S&F is pure, as ETC is, it has no custodian, and no center point of failure. It does not rely on any centralised data provider, and does not require any governance.
+- **Secure**: PoW security with global mining distribution
+- **Affordable**: Gas costs pennies compared to Ethereum mainnet
+- **Sufficient collateral**: Large enough to back meaningful synthetic assets
 
-We can't rely on a bridge to bring asset to ETC, bridge are inherently centralised and dangerous, as was recently experimented by ETCSwap.
-If we want to bring different asset to ETC, the best is still to use synth, that's what S&F tries to achieve.
+Stip & Flip deploys on ETC because it is the most censorship-resistant smart contract platform with a truly immutable history. SF is:
 
-S&F wants to learn from what DeFi made wrong, and bring that knowledge to ETC. We hope S&F can serve as a solid building block for a new kind of DeFi on ETC.
+- **Permissionless**: Anyone can deploy new pools tracking any asset
+- **Pure**: No custodians, no center points of failure
+- **Governance-free**: No token voting, no admin upgrades
+- **Decentralized**: No reliance on centralized data providers
 
-### Oracle design
+We cannot rely on bridges to bring assets to ETC—bridges are inherently centralized and dangerous, as demonstrated by numerous bridge hacks. If we want to bring different assets to ETC, synthetic derivatives are the best approach. That's what Stip & Flip achieves.
 
-Oracles in the blockchain are currently centralized due to their isolated operation and lack of financial incentives.
+Stip & Flip learns from DeFi's mistakes and brings that knowledge to ETC. We hope SF can serve as a solid building block for a new kind of DeFi—one that prioritizes immutability, fairness, and true decentralization.
 
-S&F addresses this issue by funding its own oracles. As a pool gains more traction and value, more revenue is directed to the oracle.
+---
 
-This payment model motivates a greater number of data providers to participate, which in turn makes the oracle system more robust and decentralized.
+### Oracle Design
 
-As the pool's total value locked (TVL) and usage grow, the oracle receives more compensation, attracting additional data providers and enhancing the oracle's decentralization and reliability.
+Blockchain oracles are currently centralized due to their isolated operation and lack of sustainable financial incentives.
 
-The security of the oracle is directly linked to the pool's value.
+Stip & Flip addresses this by funding its own oracle:
+- **30% of swap fees** go to oracle data providers
+- **Security scales with TVL**: As a pool gains traction and value, more revenue flows to the oracle
+- **More value → More providers → More decentralization**
+
+**How it works**:
+1. Data providers stake ETC to submit prices
+2. Providers accumulate MANA (reputation) for correct submissions
+3. Consensus price = submission with most MANA backing
+4. Wrong submissions get slashed (lose stake)
+5. Rewards distributed pro-rata based on MANA
+
+This creates a **positive flywheel**:
+```
+Pool TVL increases
+        ↓
+More trading fees generated
+        ↓
+More oracle rewards available
+        ↓
+More data providers attracted
+        ↓
+More decentralized and secure oracle
+        ↓
+More confidence in the protocol
+        ↓
+Pool TVL increases...
+```
+
+The oracle security is directly proportional to the pool's value. No external dependencies, no single points of failure.
+
+---
+
+### The "No Liquidation" Advantage
+
+Traditional perpetuals force you to monitor your position 24/7:
+- Market crashes 35% while you sleep → Liquidated
+- Exchange glitch → Liquidated  
+- Gas spike prevents adding margin → Liquidated
+
+**Stip & Flip eliminates this**:
+- Your position is a token you own
+- Price can drop to zero
+- You still own your tokens
+- No forced closure, ever
+
+This is possible through **power perpetuals** (BTC², BTC³) instead of margin borrowing. You trade maximum leverage (3x) for peace of mind.
+
+---
+
+### For the ETC Community
+
+ETC has been the "underdog" chain since 2016. But underdogs have advantages:
+
+1. **True immutability**: No DAO rollbacks, no hard fork bailouts
+2. **Code is law**: The original Ethereum vision, maintained
+3. **PoW security**: No staking centralization, no validator cartels
+4. **Untapped potential**: First serious DeFi protocol on ETC
+
+Stip & Flip chose ETC not despite its size, but because of its principles. The protocol aligns with ETC values: no admin keys, no upgradeability, no governance theater.
+
+**This is ETC's DeFi opportunity**: While Ethereum chases L2 fragmentation and Solana chases speed, ETC can own the niche of **immutable, unstoppable finance**.
+
+---
+
+### Key Differentiators Summary
+
+| Feature | Stip & Flip | Typical DeFi |
+|---------|-------------|--------------|
+| **Liquidation** | ❌ None | ✅ Yes |
+| **Admin keys** | ❌ None | ⚠️ Often yes |
+| **Upgradeable** | ❌ No | ✅ Usually |
+| **Governance** | ❌ None | ✅ Token voting |
+| **Custody** | ❌ None | ⚠️ Sometimes |
+| **Chain** | ETC (PoW) | Various (mostly PoS) |
+
+**Stip & Flip: Pure DeFi on the pure chain.**
+
+---
+
+*For technical architecture, see [intro.md](./intro.md)*
+*For competitive comparison, see [comparison.md](./comparison.md)*
